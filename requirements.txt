@@ -1,0 +1,6 @@
+camelot-py[base]
+gcsfs
+ghostscript
+opencv-python-headless
+paramiko
+plotly
