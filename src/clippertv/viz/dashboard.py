@@ -4,13 +4,68 @@ import pandas as pd
 import streamlit as st
 
 from ..config import config
-from ..data.store import data_store
 from .charts import (
     create_trip_chart,
     create_cost_chart,
     create_bike_walk_chart,
     create_comparison_chart
 )
+
+
+def _attribute_pass_costs_to_first_use(df):
+    """Attribute pass purchase costs to the month of first pass-covered ride.
+
+    Finds pass purchases and attributes their cost to the month when the pass
+    was first used (first exit covered by the pass). If no pass-covered rides
+    exist, attributes to the purchase month.
+
+    Returns:
+        DataFrame with columns [Transaction Date, Pass Cost] where Transaction Date
+        is set to the first pass-covered ride's date (or purchase date if no rides)
+    """
+    # Find pass purchases (any Caltrain pass product)
+    pass_purchases = df[
+        (df['Category'] == 'Reload') &
+        (df['Product'].str.contains('Caltrain', na=False)) &
+        (df['Product'].str.contains('Pass', na=False)) &
+        (df['Credit'] > 100)
+    ].copy()
+
+    if pass_purchases.empty:
+        return pd.DataFrame(columns=['Transaction Date', 'Pass Cost'])
+
+    # Find pass-covered rides (any Caltrain pass product)
+    pass_rides = df[
+        (df['Product'].str.contains('Caltrain', na=False)) &
+        (df['Product'].str.contains('Pass', na=False)) &
+        (df['Category'].str.contains('Caltrain', na=False)) &
+        (df['Transaction Type'] == 'exit')
+    ].copy()
+
+    attributed_costs = []
+
+    for _, purchase in pass_purchases.iterrows():
+        purchase_date = purchase['Transaction Date']
+        pass_cost = purchase['Credit']
+
+        # Find first pass-covered ride after purchase
+        subsequent_rides = pass_rides[pass_rides['Transaction Date'] >= purchase_date]
+
+        if not subsequent_rides.empty:
+            # Use the date of the first pass-covered ride
+            first_ride_date = subsequent_rides['Transaction Date'].min()
+            attributed_costs.append({
+                'Transaction Date': first_ride_date,
+                'Pass Cost': pass_cost
+            })
+        else:
+            # No pass-covered rides found, use purchase date
+            attributed_costs.append({
+                'Transaction Date': purchase_date,
+                'Pass Cost': pass_cost
+            })
+
+    return pd.DataFrame(attributed_costs)
 
 
 def create_pivot_year(df):
@@ -45,9 +100,8 @@ def create_pivot_month(df):
                   .unstack(fill_value=0)
                   )
 
-    # Sort by date and rename index to month and year
+    # Sort by date and rename index
     pivot_month.sort_index(ascending=False, inplace=True)
-    pivot_month.index = pivot_month.index.strftime('%b %Y')
     pivot_month.index.name = 'Month'
 
     # Reorder columns and remove 'Entrance' from column names
@@ -72,40 +126,39 @@ def create_pivot_year_cost(df):
         fill_value=0
     ))
 
-    if 'Caltrain Adult 3 Zone Monthly Pass' in df['Product'].unique():
-        # Calculate annual cost for Caltrain monthly pass
-        caltrain_pass_yearly = df.pivot_table(
-            index=df['Transaction Date'].dt.year,
-            columns='Product',
-            values='Debit',
-            aggfunc='sum',
-            fill_value=0
-        )[['Caltrain Adult 3 Zone Monthly Pass']]
-        
-        caltrain_pass_yearly.columns = pd.MultiIndex.from_tuples([('Debit', 'Caltrain Pass')])
+    # Attribute pass costs to month of first use
+    pass_costs_attributed = _attribute_pass_costs_to_first_use(df)
+
+    if not pass_costs_attributed.empty:
+        # Group attributed pass costs by year
+        caltrain_pass_yearly = (pass_costs_attributed
+                                .groupby(pass_costs_attributed['Transaction Date'].dt.year)['Pass Cost']
+                                .sum()
+                                .to_frame(('Debit', 'Caltrain Pass'))
+                                )
 
         # Add Caltrain pass cost to pivot table
         pivot_year_cost = pivot_year_cost.join(
-            caltrain_pass_yearly, on='Transaction Date'
+            caltrain_pass_yearly
         ).fillna(0)
 
         # Calculate net values for Caltrain
         pivot_year_cost[('Debit', 'Caltrain')] = (
-            pivot_year_cost[('Debit', 'Caltrain Entrance')] +
-            pivot_year_cost[('Debit', 'Caltrain Pass')] -
-            pivot_year_cost[('Credit', 'Caltrain Exit')]
+            pivot_year_cost.get(('Debit', 'Caltrain Entrance'), 0) +
+            pivot_year_cost.get(('Debit', 'Caltrain Pass'), 0) -
+            pivot_year_cost.get(('Credit', 'Caltrain Exit'), 0)
         )
     else:
         pivot_year_cost[('Debit', 'Caltrain')] = (
-            pivot_year_cost[('Debit', 'Caltrain Entrance')] -
-            pivot_year_cost[('Credit', 'Caltrain Exit')]
+            pivot_year_cost.get(('Debit', 'Caltrain Entrance'), 0) -
+            pivot_year_cost.get(('Credit', 'Caltrain Exit'), 0)
         )
 
     # Calculate net values for Ferry
     pivot_year_cost[('Debit', 'Ferry')] = (
-        pivot_year_cost[('Debit', 'Ferry Entrance')] +
-        pivot_year_cost[('Debit', 'Ferry Exit')] -
-        pivot_year_cost[('Credit', 'Ferry Exit')]
+        pivot_year_cost.get(('Debit', 'Ferry Entrance'), 0) +
+        pivot_year_cost.get(('Debit', 'Ferry Exit'), 0) -
+        pivot_year_cost.get(('Credit', 'Ferry Exit'), 0)
     )
 
     # Drop credit columns
@@ -134,45 +187,46 @@ def create_pivot_month_cost(df):
                         .unstack(fill_value=0)
                         )
 
-    if 'Caltrain Adult 3 Zone Monthly Pass' in df['Product'].unique():
-        # Calculate monthly cost for Caltrain pass
-        caltrain_pass_monthly = (df[(df['Product'] == 'Caltrain Adult 3 Zone Monthly Pass')
-                                 & (df['Category'].str.contains('Reload'))]
-                                 .groupby(pd.Grouper(key='Transaction Date', freq='ME'))['Credit']
+    # Attribute pass costs to month of first use
+    pass_costs_attributed = _attribute_pass_costs_to_first_use(df)
+
+    if not pass_costs_attributed.empty:
+        # Group attributed pass costs by month
+        caltrain_pass_monthly = (pass_costs_attributed
+                                 .groupby(pd.Grouper(key='Transaction Date', freq='ME'))['Pass Cost']
                                  .sum()
                                  .to_frame(('Debit', 'Caltrain Pass'))
                                  )
 
         # Add Caltrain pass cost to pivot table
         pivot_month_cost = pivot_month_cost.join(
-            caltrain_pass_monthly, on='Transaction Date'
+            caltrain_pass_monthly
         ).fillna(0)
 
         # Calculate net values for Caltrain
         pivot_month_cost[('Debit', 'Caltrain')] = (
-            pivot_month_cost[('Debit', 'Caltrain Entrance')] +
-            pivot_month_cost[('Debit', 'Caltrain Pass')] -
-            pivot_month_cost[('Credit', 'Caltrain Exit')]
+            pivot_month_cost.get(('Debit', 'Caltrain Entrance'), 0) +
+            pivot_month_cost.get(('Debit', 'Caltrain Pass'), 0) -
+            pivot_month_cost.get(('Credit', 'Caltrain Exit'), 0)
         )
     else:
         pivot_month_cost[('Debit', 'Caltrain')] = (
-            pivot_month_cost[('Debit', 'Caltrain Entrance')] -
-            pivot_month_cost[('Credit', 'Caltrain Exit')]
+            pivot_month_cost.get(('Debit', 'Caltrain Entrance'), 0) -
+            pivot_month_cost.get(('Credit', 'Caltrain Exit'), 0)
         )
 
     # Calculate net values for Ferry
     pivot_month_cost[('Debit', 'Ferry')] = (
-        pivot_month_cost[('Debit', 'Ferry Entrance')] +
-        pivot_month_cost[('Debit', 'Ferry Exit')] -
-        pivot_month_cost[('Credit', 'Ferry Exit')]
+        pivot_month_cost.get(('Debit', 'Ferry Entrance'), 0) +
+        pivot_month_cost.get(('Debit', 'Ferry Exit'), 0) -
+        pivot_month_cost.get(('Credit', 'Ferry Exit'), 0)
     )
 
     # Drop credit columns
     pivot_month_cost = pivot_month_cost['Debit']
 
-    # Sort by date and rename index to month and year
+    # Sort by date and rename index
     pivot_month_cost.sort_index(ascending=False, inplace=True)
-    pivot_month_cost.index = pivot_month_cost.index.strftime('%b %Y')
     pivot_month_cost.index.name = 'Month'
 
     # Reorder columns and rename BART Exit to BART
@@ -201,16 +255,20 @@ def process_data(df):
 
 def calculate_summary_stats(pivot_month, pivot_month_cost, df):
     """Calculate summary statistics for the dashboard."""
-    # Trips and cost for current month
-    trips_this_month = pivot_month.iloc[0].sum()
-    cost_this_month = pivot_month_cost.iloc[0].sum().round().astype(int)
-    
-    # Difference from previous month
-    trip_diff = pivot_month.iloc[1].sum() - pivot_month.iloc[0].sum()
+    current_month_trips = pivot_month.iloc[0]
+    current_month_costs = pivot_month_cost.iloc[0]
+    trips_this_month = current_month_trips.sum()
+    cost_this_month = current_month_costs.sum().round().astype(int)
+
+    has_previous_month = len(pivot_month) > 1
+    previous_month_trips = pivot_month.iloc[1].sum() if has_previous_month else trips_this_month
+    previous_month_costs = (pivot_month_cost.iloc[1].sum().round().astype(int)
+                            if has_previous_month else cost_this_month)
+
+    trip_diff = previous_month_trips - trips_this_month
     trip_diff_text = "fewer" if trip_diff >= 0 else "more"
-    
-    cost_diff = (pivot_month_cost.iloc[1].sum() - 
-                pivot_month_cost.iloc[0].sum()).round().astype(int)
+
+    cost_diff = previous_month_costs - cost_this_month
     cost_diff_text = "less" if cost_diff >= 0 else "more"
     
     # Most recent date and data for current month
@@ -249,7 +307,7 @@ def calculate_summary_stats(pivot_month, pivot_month_cost, df):
         'cost_diff_text': cost_diff_text,
         'most_recent_date': most_recent_date,
         'pass_upshot': pass_upshot,
-        'most_used_mode': pivot_month.iloc[0].idxmax()
+        'most_used_mode': current_month_trips.idxmax()
     }
 
 
@@ -308,14 +366,14 @@ def setup_dashboard_tabs(pivot_year, pivot_month, pivot_year_cost, pivot_month_c
         st.subheader('Annual trips by mode', anchor=False)
         st.dataframe(
             pivot_year,
-            use_container_width=True,
+            width="stretch",
             column_config={'Year': st.column_config.NumberColumn(format="%d", width=75)}
         )
         
         st.subheader('Annual trip cost by mode', anchor=False)
         st.dataframe(
             pivot_year_cost,
-            use_container_width=True,
+            width="stretch",
             column_config=config.column_config
         )
     
@@ -324,21 +382,21 @@ def setup_dashboard_tabs(pivot_year, pivot_month, pivot_year_cost, pivot_month_c
         st.subheader('Monthly trips by mode', anchor=False)
         st.dataframe(
             pivot_month,
-            use_container_width=True,
+            width="stretch",
             column_config={'Month': st.column_config.DateColumn(format="MMM YYYY", width=75)}
         )
         
         st.subheader('Monthly trip cost by mode', anchor=False)
         st.dataframe(
             pivot_month_cost,
-            use_container_width=True,
+            width="stretch",
             column_config=config.column_config
         )
     
     # Bike/walk tab
     with bike_walk_tab:
         if rider == 'K':
-            # st.plotly_chart(bike_walk_chart, use_container_width=True)
+            # st.plotly_chart(bike_walk_chart, width="stretch",)
             st.write('Coming soon!')
         else:
             st.write('Coming soon!')

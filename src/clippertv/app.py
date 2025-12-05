@@ -6,7 +6,7 @@ import pandas as pd
 import streamlit as st
 
 from clippertv.config import config
-from clippertv.data.store import data_store
+from clippertv.data.factory import get_data_store
 from clippertv.pdf.processor import process_pdf_statements, categorize_trips
 from clippertv.viz.charts import (
     create_trip_chart, 
@@ -38,22 +38,44 @@ def rider_selector():
     )
 
 
+@st.cache_resource(show_spinner=False)
+def get_cached_data_store():
+    """Return a cached data store instance for the app runtime."""
+    return get_data_store()
+
+
 def load_and_process_rider_data(rider):
     """Load rider data and process it for display."""
-    # Load data from data store
-    df = data_store.load_data(rider)
-    
-    # Process data into pivot tables
+    df = get_cached_data_store().load_data(rider)
     return process_data(df)
 
 
 def display_add_trips_section(rider):
     """Display the section for adding trips."""
     st.divider()
-    with st.expander('Add trips'):
+    with st.expander('Admin'):
+        data_store = get_cached_data_store()
+        refresh_col, spacer_col = st.columns([1, 3])
+        with refresh_col:
+            if st.button('Refresh data', use_container_width=True):
+                data_store.invalidate_cache(rider)
+                st.rerun()
+
         password = st.text_input('Enter password', type='password')
+        configured_password = (
+            st.secrets.get("streamlit", {})
+            .get("auth", {})
+            .get("password")
+        )
+        is_authorized = False
+
+        if configured_password is None:
+            st.info("No admin password configured; access allowed.", icon="ℹ️")
+            is_authorized = True
+        elif password == configured_password:
+            is_authorized = True
         
-        if password == st.secrets['password']:
+        if is_authorized:
             import_tab, manual_tab = st.tabs(['Import from pdf', 'Add manually'])
             
             with import_tab:
@@ -65,6 +87,7 @@ def display_add_trips_section(rider):
 
 def display_pdf_import_section(rider):
     """Display the PDF import section."""
+    data_store = get_cached_data_store()
     pdfs = st.file_uploader(
         'Upload Clipper activity pdf',
         type='pdf',
@@ -93,6 +116,7 @@ def display_pdf_import_section(rider):
 
 def display_manual_entry_section(rider):
     """Display the manual entry section."""
+    data_store = get_cached_data_store()
     col1, col2, col3 = st.columns(3)
     
     with col1:
@@ -182,6 +206,7 @@ def main():
     
     # Select rider
     rider = rider_selector()
+
     st.title('Welcome to Clipper TV!', anchor=False)
     
     # Load and process data
@@ -191,10 +216,10 @@ def main():
     trip_chart = create_trip_chart(pivot_month)
     cost_chart = create_cost_chart(pivot_month_cost)
     bike_walk_chart = create_bike_walk_chart()
-    comparison_chart = create_comparison_chart(config.riders)
+    comparison_chart = create_comparison_chart(config.riders, get_cached_data_store())
     
     # Calculate summary statistics
-    stats = calculate_summary_stats(pivot_month, pivot_month_cost, data_store.load_data(rider))
+    stats = calculate_summary_stats(pivot_month, pivot_month_cost, get_cached_data_store().load_data(rider))
     
     # Display summary statistics
     display_summary(rider, stats, pivot_month, pivot_year, pivot_year_cost)

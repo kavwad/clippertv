@@ -9,10 +9,6 @@ from clippertv.config import config
 
 def create_trip_chart(pivot_month):
     """Create chart showing monthly trips by category."""
-    # Convert index to datetime for proper display
-    pivot_month = pivot_month.copy()
-    pivot_month.index = pd.to_datetime(pivot_month.index, format='%b %Y')
-    
     # Create bar chart
     trip_chart = px.bar(
         pivot_month, 
@@ -36,10 +32,6 @@ def create_trip_chart(pivot_month):
 
 def create_cost_chart(pivot_month_cost):
     """Create chart showing monthly costs by category."""
-    # Convert index to datetime for proper display
-    pivot_month_cost = pivot_month_cost.copy()
-    pivot_month_cost.index = pd.to_datetime(pivot_month_cost.index, format='%b %Y')
-    
     # Create bar chart
     cost_chart = px.bar(
         pivot_month_cost, 
@@ -68,18 +60,22 @@ def create_bike_walk_chart():
     return None
 
 
-def create_comparison_chart(riders):
-    """Create chart comparing total trips between riders."""
-    from ..data.store import data_store
-    
+def create_comparison_chart(riders, data_store):
+    """Create chart comparing total trips between riders.
+
+    Args:
+        riders: List of rider IDs to compare
+        data_store: Data store instance to load rider data from
+    """
     comparison_chart = go.Figure()
-    
+
+    rider_data = data_store.load_multiple_riders(riders)
+
     start_date = None
     latest_date = None
-    
+
     # Find the overall date range across all riders
-    for rider in riders:
-        df = data_store.load_data(rider)
+    for rider, df in rider_data.items():
         rider_first_date = df['Transaction Date'].min()
         rider_last_date = df['Transaction Date'].max()
         
@@ -100,8 +96,8 @@ def create_comparison_chart(riders):
                    'B': config.transit_categories.color_map['AC Transit']}
                    
     for rider in riders:
-        df = data_store.load_data(rider)
-        
+        df = rider_data[rider]
+
         # Create monthly pivot table
         pivot_month = (df.groupby([pd.Grouper(key='Transaction Date', freq='ME'), 'Category'])
                       .size()
