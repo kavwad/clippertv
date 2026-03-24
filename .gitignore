@@ -1,10 +1,8 @@
-.streamlit/
+clipper.toml
+downloads/
 backups/
 tmp/
-
-# Scheduler-generated files
-pdf/
-logs/
+docs/
 
 # Python cache
 __pycache__/

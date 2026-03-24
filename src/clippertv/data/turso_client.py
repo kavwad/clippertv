@@ -7,7 +7,7 @@ from typing import Any, Optional
 try:
     import libsql
 except ImportError:
-    libsql = None
+    libsql = None  # ty: ignore[invalid-assignment]
 
 
 _conn_lock = Lock()
@@ -18,41 +18,26 @@ _db_initialized = False
 def _create_turso_client():
     """Create a new Turso client connection."""
     if libsql is None:
-        raise ImportError(
-            "libsql is not installed. "
-            "Install it with: uv add libsql"
-        )
+        raise ImportError("libsql is not installed. Install it with: uv add libsql")
 
-    # Get configuration from environment variables or Streamlit secrets
+    # Get configuration from environment variables
     db_url = os.environ.get("TURSO_DATABASE_URL")
     auth_token = os.environ.get("TURSO_AUTH_TOKEN")
-
-    # Try Streamlit secrets as fallback
-    if not db_url or not auth_token:
-        try:
-            import streamlit as st
-            connection_settings = (
-                st.secrets.get("connections", {}).get("turso", {})
-            )
-            db_url = db_url or connection_settings.get("database_url")
-            auth_token = auth_token or connection_settings.get("auth_token")
-        except (ImportError, FileNotFoundError, AttributeError):
-            pass
 
     if not db_url:
         raise ValueError(
             "TURSO_DATABASE_URL not set. "
-            "Set it via environment variable or Streamlit secrets."
+            "Set it via the TURSO_DATABASE_URL environment variable."
         )
 
     if not auth_token:
         raise ValueError(
             "TURSO_AUTH_TOKEN not set. "
-            "Set it via environment variable or Streamlit secrets."
+            "Set it via the TURSO_AUTH_TOKEN environment variable."
         )
 
     # Connect directly to remote (simpler, no cache issues)
-    return libsql.connect(db_url, auth_token=auth_token)
+    return libsql.connect(db_url, auth_token=auth_token)  # ty: ignore[unresolved-attribute]
 
 
 def get_turso_client():
@@ -164,6 +149,39 @@ def initialize_database(force: bool = False) -> None:
         if "content_hash" not in trips_columns:
             conn.execute("ALTER TABLE trips ADD COLUMN content_hash TEXT")
 
+        if "user_id" not in trips_columns:
+            conn.execute("ALTER TABLE trips ADD COLUMN user_id TEXT")
+
+        # CSV migration columns
+        csv_columns = {
+            "trip_id": "TEXT",
+            "end_datetime": "TEXT",
+            "start_location": "TEXT",
+            "end_location": "TEXT",
+            "fare": "REAL",
+            "operator": "TEXT",
+            "pass_type": "TEXT",
+            "source": "TEXT",
+            "category": "TEXT",
+        }
+        for col_name, col_type in csv_columns.items():
+            if col_name not in trips_columns:
+                conn.execute(f"ALTER TABLE trips ADD COLUMN {col_name} {col_type}")
+
+        # Backfill source for existing rows
+        conn.execute(
+            "UPDATE trips SET source = 'pdf' WHERE source IS NULL"
+            " AND transaction_date IS NOT NULL AND trip_id IS NULL"
+        )
+
+        # Index for trip_id dedup
+        conn.execute(
+            """
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_trip_id
+            ON trips(trip_id) WHERE trip_id IS NOT NULL
+            """
+        )
+
         # Create indices
         conn.execute("CREATE INDEX IF NOT EXISTS trips_rider_id_idx ON trips(rider_id)")
         conn.execute(
@@ -197,7 +215,7 @@ def initialize_database(force: bool = False) -> None:
             for name, display_name, color in transit_modes:
                 conn.execute(
                     "INSERT INTO transit_modes (name, display_name, color) VALUES (?, ?, ?)",
-                    [name, display_name, color]
+                    [name, display_name, color],
                 )
 
         # Commit changes once all setup is done
