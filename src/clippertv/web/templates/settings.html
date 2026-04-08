@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1>Settings</h1>
+
+{% if user.needs_reauth %}
+<div class="reauth-banner">
+    Your Clipper password may have changed. Please
+    <a href="/logout" onclick="event.preventDefault(); document.getElementById('logout-form').submit();">log out</a>
+    and log back in to update your credentials.
+</div>
+<form id="logout-form" method="post" action="/logout" style="display:none"></form>
+{% endif %}
+
+<section class="settings-section">
+    <h2>Clipper Cards</h2>
+
+    <div id="card-list">
+        {% for card in cards %}
+        {% include "partials/card_row.html" %}
+        {% endfor %}
+    </div>
+
+    {% if not cards %}
+    <p class="text-muted">No cards found. Try refreshing from Clipper.</p>
+    {% endif %}
+
+    <button class="form-button form-button-secondary"
+            hx-post="/settings/refresh-cards"
+            hx-target="#card-list"
+            hx-swap="innerHTML"
+            hx-indicator="#refresh-spinner">
+        Refresh cards from Clipper
+    </button>
+    <span id="refresh-spinner" class="htmx-indicator">Checking Clipper...</span>
+</section>
+
+<section class="settings-section">
+    <h2>Dashboard Categories</h2>
+    <p class="text-muted">Choose which transit categories appear on your dashboard. Unselected categories are grouped into "Other".</p>
+
+    <form hx-post="/settings/categories"
+          hx-swap="none"
+          hx-indicator="#categories-spinner"
+          hx-on::after-request="if(event.detail.successful) this.querySelector('.save-status').textContent = 'Saved'">
+        <div class="category-checkboxes">
+            {% for cat in all_categories %}
+            <label class="category-checkbox">
+                <input type="checkbox" name="categories" value="{{ cat }}"
+                       {{ "checked" if cat in selected_categories else "" }}>
+                {{ cat }}
+            </label>
+            {% endfor %}
+        </div>
+        <button type="submit" class="form-button form-button-secondary">
+            Save
+        </button>
+        <span id="categories-spinner" class="htmx-indicator">Saving...</span>
+        <span class="save-status"></span>
+    </form>
+</section>
+
+<section class="settings-section">
+    <h2>Account</h2>
+    <p class="text-muted">{{ user.email }}</p>
+</section>
+{% endblock %}

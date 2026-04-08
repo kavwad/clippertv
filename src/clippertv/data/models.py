@@ -1,36 +1,34 @@
 """Data models for ClipperTV."""
 
 from datetime import datetime
-from typing import Optional, Dict
-from pydantic import BaseModel, Field, EmailStr
+
+from pydantic import BaseModel, EmailStr, Field
 
 
 class User(BaseModel):
-    """User account model."""
+    """User account model — identity is a Clipper account."""
 
     id: str = Field(..., description="Unique user identifier")
-    email: EmailStr = Field(..., description="User email address")
-    name: Optional[str] = Field(None, description="User's display name")
-    created_at: datetime = Field(default_factory=datetime.now, description="Account creation timestamp")
-    updated_at: datetime = Field(default_factory=datetime.now, description="Last update timestamp")
+    email: EmailStr = Field(..., description="Clipper account email")
+    name: str | None = Field(None, description="User's display name")
+    credentials_encrypted: str | None = Field(
+        None, description="Fernet-encrypted Clipper password for scraping"
+    )
+    needs_reauth: bool = Field(
+        default=False, description="Set when scheduler detects stale credentials"
+    )
+    display_categories: list[str] | None = Field(
+        None, description="Ordered list of transit categories to show on dashboard"
+    )
+    created_at: datetime = Field(
+        default_factory=datetime.now, description="Account creation timestamp"
+    )
+    updated_at: datetime = Field(
+        default_factory=datetime.now, description="Last update timestamp"
+    )
 
     class Config:
         from_attributes = True
-
-
-class UserCreate(BaseModel):
-    """User registration payload."""
-
-    email: EmailStr = Field(..., description="User email address")
-    password: str = Field(..., description="User password (will be hashed before storage)", min_length=8)
-    name: Optional[str] = Field(None, description="User's display name")
-
-
-class UserLogin(BaseModel):
-    """User login payload."""
-
-    email: EmailStr = Field(..., description="User email address")
-    password: str = Field(..., description="User password")
 
 
 class ClipperCard(BaseModel):
@@ -38,23 +36,18 @@ class ClipperCard(BaseModel):
 
     id: str = Field(..., description="Unique card identifier")
     user_id: str = Field(..., description="ID of the user who owns this card")
-    card_number: str = Field(..., description="Clipper card number (last 9 digits)")
-    rider_name: str = Field(..., description="Friendly name for this card (e.g., 'Work Card')")
-    credentials_encrypted: Optional[str] = Field(None, description="Encrypted Clipper account credentials")
-    is_primary: bool = Field(default=False, description="Whether this is the user's primary card")
-    created_at: datetime = Field(default_factory=datetime.now, description="Card registration timestamp")
+    account_number: str = Field(
+        ..., description="Clipper account number (long form, e.g. '100000000002')"
+    )
+    rider_name: str = Field(
+        ..., description="Friendly name for this card (e.g., 'Card 1')"
+    )
+    created_at: datetime = Field(
+        default_factory=datetime.now, description="Card registration timestamp"
+    )
 
     class Config:
         from_attributes = True
-
-
-class ClipperCardCreate(BaseModel):
-    """Clipper card registration payload."""
-
-    card_number: str = Field(..., description="Clipper card number (last 9 digits)")
-    rider_name: str = Field(..., description="Friendly name for this card")
-    credentials: Optional[Dict[str, str]] = Field(None, description="Clipper account credentials (username, password)")
-    is_primary: bool = Field(default=False, description="Whether this is the primary card")
 
 
 class AuthToken(BaseModel):

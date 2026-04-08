@@ -1,326 +1,263 @@
 """User and Clipper card data access layer."""
 
-from typing import Optional, List
-from datetime import datetime
 import uuid
-from .models import User, UserCreate, ClipperCard, ClipperCardCreate
-from ..auth.service import AuthService
+from datetime import datetime
+
 from ..auth.crypto import CredentialEncryption
+from ..auth.service import AuthService
+from .models import ClipperCard, User
+
+
+def _parse_dt(val) -> datetime:
+    return datetime.fromisoformat(val) if val else datetime.now()
+
+
+def _parse_display_categories(val) -> list[str] | None:
+    if not val:
+        return None
+    import json
+
+    try:
+        cats = json.loads(val)
+        return cats if isinstance(cats, list) else None
+    except (json.JSONDecodeError, TypeError):
+        return None
+
+
+def _row_to_user(row) -> User:
+    """Map a row from the full user SELECT to a User model.
+
+    Expected columns: id, email, name, credentials_encrypted,
+    needs_reauth, display_categories, created_at, updated_at
+    """
+    return User(
+        id=row[0],
+        email=row[1],
+        name=row[2],
+        credentials_encrypted=row[3],
+        needs_reauth=bool(row[4]),
+        display_categories=_parse_display_categories(row[5]),
+        created_at=_parse_dt(row[6]),
+        updated_at=_parse_dt(row[7]),
+    )
+
+
+_USER_COLUMNS = (
+    "id, email, name, credentials_encrypted, needs_reauth,"
+    " display_categories, created_at, updated_at"
+)
+
+
+def _row_to_card(row) -> ClipperCard:
+    return ClipperCard(
+        id=row[0],
+        user_id=row[1],
+        account_number=row[2],
+        rider_name=row[3],
+        created_at=_parse_dt(row[4]),
+    )
+
+
+_CARD_COLUMNS = "id, user_id, account_number, rider_name, created_at"
 
 
 class UserStore:
     """Manage user accounts and Clipper cards."""
 
     def __init__(self, client, auth_service: AuthService, crypto: CredentialEncryption):
-        """
-        Initialize user store.
-
-        Args:
-            client: Turso database client
-            auth_service: Authentication service for password hashing
-            crypto: Credential encryption service
-        """
         self.client = client
         self.auth = auth_service
         self.crypto = crypto
 
-    def create_user(self, user_data: UserCreate) -> Optional[User]:
-        """
-        Register new user account.
+    @classmethod
+    def from_env(cls) -> "UserStore":
+        """Build a UserStore from environment config."""
+        from ..config import EnvConfig
+        from .turso_client import get_turso_client, initialize_database
 
-        Args:
-            user_data: User registration data
+        initialize_database()
+        key = EnvConfig.JWT_SECRET_KEY
+        enc_key = EnvConfig.ENCRYPTION_KEY
+        if not key or not enc_key:
+            raise ValueError("JWT_SECRET_KEY and ENCRYPTION_KEY must be set")
+        return cls(
+            client=get_turso_client(),
+            auth_service=AuthService(
+                secret_key=key,
+                algorithm=EnvConfig.JWT_ALGORITHM,
+                token_expiry_days=EnvConfig.JWT_EXPIRY_DAYS,
+            ),
+            crypto=CredentialEncryption(encryption_key=enc_key),
+        )
 
-        Returns:
-            Created User instance
+    # --- Users ---
 
-        Raises:
-            ValueError: If email already exists
-        """
-        # Check if user already exists
-        existing = self.get_user_by_email(user_data.email)
+    def create_user(self, email: str, password: str) -> User:
+        """Register new user from Clipper credentials."""
+        existing = self.get_user_by_email(email)
         if existing:
-            raise ValueError(f"User with email {user_data.email} already exists")
+            raise ValueError(f"User with email {email} already exists")
 
         user_id = str(uuid.uuid4())
-        password_hash = self.auth.hash_password(user_data.password)
+        password_hash = self.auth.hash_password(password)
+        credentials_encrypted = self.crypto.encrypt_credentials(email, password)
         now = datetime.now().isoformat()
 
         self.client.execute(
             """
-            INSERT INTO users (id, email, password_hash, name, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO users
+                (id, email, password_hash, name, credentials_encrypted,
+                 needs_reauth, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, 0, ?, ?)
             """,
-            [user_id, user_data.email, password_hash, user_data.name, now, now],
+            [user_id, email, password_hash, None, credentials_encrypted, now, now],
         )
         self.client.commit()
+        user = self.get_user_by_id(user_id)
+        assert user is not None
+        return user
 
-        return self.get_user_by_id(user_id)
-
-    def get_user_by_email(self, email: str) -> Optional[User]:
-        """
-        Find user by email address.
-
-        Args:
-            email: User email address
-
-        Returns:
-            User instance if found, None otherwise
-        """
+    def get_user_by_email(self, email: str) -> User | None:
+        """Find user by email address."""
         result = self.client.execute(
-            "SELECT id, email, name, created_at, updated_at FROM users WHERE email = ?",
+            f"SELECT {_USER_COLUMNS} FROM users WHERE email = ?",
             [email],
         )
         row = result.fetchone()
+        return _row_to_user(row) if row else None
 
-        if not row:
-            return None
-
-        return User(
-            id=row[0],
-            email=row[1],
-            name=row[2],
-            created_at=datetime.fromisoformat(row[3]) if row[3] else datetime.now(),
-            updated_at=datetime.fromisoformat(row[4]) if row[4] else datetime.now(),
-        )
-
-    def get_user_by_id(self, user_id: str) -> Optional[User]:
-        """
-        Find user by ID.
-
-        Args:
-            user_id: Unique user identifier
-
-        Returns:
-            User instance if found, None otherwise
-        """
+    def get_user_by_id(self, user_id: str) -> User | None:
+        """Find user by ID."""
         result = self.client.execute(
-            "SELECT id, email, name, created_at, updated_at FROM users WHERE id = ?",
+            f"SELECT {_USER_COLUMNS} FROM users WHERE id = ?",
             [user_id],
         )
         row = result.fetchone()
+        return _row_to_user(row) if row else None
 
-        if not row:
-            return None
-
-        return User(
-            id=row[0],
-            email=row[1],
-            name=row[2],
-            created_at=datetime.fromisoformat(row[3]) if row[3] else datetime.now(),
-            updated_at=datetime.fromisoformat(row[4]) if row[4] else datetime.now(),
-        )
-
-    def verify_user_credentials(self, email: str, password: str) -> Optional[User]:
-        """
-        Authenticate user with email and password.
-
-        Args:
-            email: User email address
-            password: Plain text password
-
-        Returns:
-            User instance if credentials are valid, None otherwise
-        """
+    def verify_user_credentials(self, email: str, password: str) -> User | None:
+        """Authenticate user with email and password (bcrypt check)."""
         result = self.client.execute(
-            "SELECT id, email, name, password_hash, created_at, updated_at FROM users WHERE email = ?",
+            f"SELECT password_hash, {_USER_COLUMNS} FROM users WHERE email = ?",
             [email],
         )
         row = result.fetchone()
-
         if not row:
             return None
-
-        password_hash = row[3]
-
-        if not self.auth.verify_password(password, password_hash):
+        if not self.auth.verify_password(password, row[0]):
             return None
+        # User columns start at index 1 (after password_hash)
+        return _row_to_user(row[1:])
 
-        return User(
-            id=row[0],
-            email=row[1],
-            name=row[2],
-            created_at=datetime.fromisoformat(row[4]) if row[4] else datetime.now(),
-            updated_at=datetime.fromisoformat(row[5]) if row[5] else datetime.now(),
-        )
-
-    def add_clipper_card(
-        self, user_id: str, card_data: ClipperCardCreate
-    ) -> Optional[ClipperCard]:
-        """
-        Associate Clipper card with user account.
-
-        Args:
-            user_id: ID of the user
-            card_data: Clipper card registration data
-
-        Returns:
-            Created ClipperCard instance
-
-        Raises:
-            ValueError: If card already exists for this user
-        """
-        # Check if card already exists for this user
-        existing = self.client.execute(
-            "SELECT id FROM clipper_cards WHERE user_id = ? AND card_number = ?",
-            [user_id, card_data.card_number],
-        ).fetchone()
-
-        if existing:
-            raise ValueError(
-                f"Card {card_data.card_number} already exists for this user"
-            )
-
-        card_id = str(uuid.uuid4())
+    def update_user_credentials(self, user_id: str, email: str, password: str) -> None:
+        """Update both bcrypt hash and encrypted creds (after Clipper re-auth)."""
+        password_hash = self.auth.hash_password(password)
+        credentials_encrypted = self.crypto.encrypt_credentials(email, password)
         now = datetime.now().isoformat()
-
-        # Encrypt credentials if provided
-        credentials_encrypted = None
-        if card_data.credentials:
-            credentials_encrypted = self.crypto.encrypt_credentials(
-                card_data.credentials["username"], card_data.credentials["password"]
-            )
-
-        # If this is primary card, unset other primary cards for this user
-        if card_data.is_primary:
-            self.client.execute(
-                "UPDATE clipper_cards SET is_primary = 0 WHERE user_id = ?", [user_id]
-            )
-
         self.client.execute(
-            """
-            INSERT INTO clipper_cards (id, user_id, card_number, rider_name, credentials_encrypted, is_primary, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            """,
-            [
-                card_id,
-                user_id,
-                card_data.card_number,
-                card_data.rider_name,
-                credentials_encrypted,
-                card_data.is_primary,
-                now,
-            ],
+            "UPDATE users SET password_hash = ?, credentials_encrypted = ?,"
+            " needs_reauth = 0, updated_at = ? WHERE id = ?",
+            [password_hash, credentials_encrypted, now, user_id],
         )
         self.client.commit()
 
-        return self.get_clipper_card(card_id)
+    def update_display_categories(
+        self, user_id: str, categories: list[str] | None
+    ) -> None:
+        """Update the user's display category preferences."""
+        import json
 
-    def get_clipper_card(self, card_id: str) -> Optional[ClipperCard]:
-        """
-        Get Clipper card by ID.
+        val = json.dumps(categories) if categories else None
+        now = datetime.now().isoformat()
+        self.client.execute(
+            "UPDATE users SET display_categories = ?, updated_at = ? WHERE id = ?",
+            [val, now, user_id],
+        )
+        self.client.commit()
 
-        Args:
-            card_id: Unique card identifier
+    def set_needs_reauth(self, user_id: str, value: bool) -> None:
+        """Toggle the needs_reauth flag on a user."""
+        self.client.execute(
+            "UPDATE users SET needs_reauth = ? WHERE id = ?",
+            [int(value), user_id],
+        )
+        self.client.commit()
 
-        Returns:
-            ClipperCard instance if found, None otherwise
-        """
+    def get_all_users_with_credentials(self) -> list[User]:
+        """Get all users that have stored Clipper credentials."""
         result = self.client.execute(
-            """
-            SELECT id, user_id, card_number, rider_name, credentials_encrypted, is_primary, created_at
-            FROM clipper_cards WHERE id = ?
-            """,
+            f"SELECT {_USER_COLUMNS} FROM users"
+            " WHERE credentials_encrypted IS NOT NULL"
+            " ORDER BY created_at ASC",
+        )
+        return [_row_to_user(row) for row in result.fetchall()]
+
+    def decrypt_user_credentials(self, user: User) -> dict | None:
+        """Decrypt Clipper credentials from a User object."""
+        if not user.credentials_encrypted:
+            return None
+        return self.crypto.decrypt_credentials(user.credentials_encrypted)
+
+    # --- Clipper Cards ---
+
+    def discover_and_sync_cards(
+        self, user_id: str, account_numbers: list[str]
+    ) -> list[ClipperCard]:
+        """Create card records for newly discovered account numbers.
+
+        Skips account numbers that already exist for this user.
+        New cards get auto-generated rider names ("Card 1", "Card 2", ...).
+        Returns all cards for the user after sync.
+        """
+        existing = self.get_user_clipper_cards(user_id)
+        existing_accounts = {c.account_number for c in existing}
+        next_num = len(existing) + 1
+
+        for acct in account_numbers:
+            if acct in existing_accounts:
+                continue
+            card_id = str(uuid.uuid4())
+            now = datetime.now().isoformat()
+            self.client.execute(
+                """
+                INSERT INTO clipper_cards
+                    (id, user_id, account_number, rider_name, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                [card_id, user_id, acct, f"Card {next_num}", now],
+            )
+            next_num += 1
+
+        self.client.commit()
+        return self.get_user_clipper_cards(user_id)
+
+    def get_clipper_card(self, card_id: str) -> ClipperCard | None:
+        """Get Clipper card by ID."""
+        result = self.client.execute(
+            f"SELECT {_CARD_COLUMNS} FROM clipper_cards WHERE id = ?",
             [card_id],
         )
         row = result.fetchone()
+        return _row_to_card(row) if row else None
 
-        if not row:
-            return None
-
-        return ClipperCard(
-            id=row[0],
-            user_id=row[1],
-            card_number=row[2],
-            rider_name=row[3],
-            credentials_encrypted=row[4],
-            is_primary=bool(row[5]),
-            created_at=datetime.fromisoformat(row[6]) if row[6] else datetime.now(),
-        )
-
-    def get_user_clipper_cards(self, user_id: str) -> List[ClipperCard]:
-        """
-        Get all Clipper cards for a user.
-
-        Args:
-            user_id: Unique user identifier
-
-        Returns:
-            List of ClipperCard instances
-        """
+    def get_user_clipper_cards(self, user_id: str) -> list[ClipperCard]:
+        """Get all Clipper cards for a user."""
         result = self.client.execute(
-            """
-            SELECT id, user_id, card_number, rider_name, credentials_encrypted, is_primary, created_at
-            FROM clipper_cards WHERE user_id = ? ORDER BY is_primary DESC, created_at ASC
-            """,
+            f"SELECT {_CARD_COLUMNS} FROM clipper_cards"
+            " WHERE user_id = ? ORDER BY created_at ASC",
             [user_id],
         )
+        return [_row_to_card(row) for row in result.fetchall()]
 
-        cards = []
-        for row in result.fetchall():
-            cards.append(
-                ClipperCard(
-                    id=row[0],
-                    user_id=row[1],
-                    card_number=row[2],
-                    rider_name=row[3],
-                    credentials_encrypted=row[4],
-                    is_primary=bool(row[5]),
-                    created_at=datetime.fromisoformat(row[6])
-                    if row[6]
-                    else datetime.now(),
-                )
-            )
-
-        return cards
-
-    def get_decrypted_credentials(self, card_id: str) -> Optional[dict]:
-        """
-        Get decrypted Clipper credentials for automated downloads.
-
-        Args:
-            card_id: Unique card identifier
-
-        Returns:
-            Dictionary with username and password if credentials exist, None otherwise
-        """
-        card = self.get_clipper_card(card_id)
-        if not card or not card.credentials_encrypted:
-            return None
-
-        return self.crypto.decrypt_credentials(card.credentials_encrypted)
-
-    def update_clipper_card_primary(self, card_id: str, is_primary: bool) -> None:
-        """
-        Update primary status of a Clipper card.
-
-        Args:
-            card_id: Unique card identifier
-            is_primary: Whether this should be the primary card
-        """
-        card = self.get_clipper_card(card_id)
-        if not card:
-            raise ValueError(f"Card {card_id} not found")
-
-        # If setting as primary, unset other primary cards for this user
-        if is_primary:
-            self.client.execute(
-                "UPDATE clipper_cards SET is_primary = 0 WHERE user_id = ?",
-                [card.user_id],
-            )
-
+    def update_card_rider_name(self, card_id: str, rider_name: str) -> None:
+        """Rename a Clipper card."""
         self.client.execute(
-            "UPDATE clipper_cards SET is_primary = ? WHERE id = ?",
-            [is_primary, card_id],
+            "UPDATE clipper_cards SET rider_name = ? WHERE id = ?",
+            [rider_name, card_id],
         )
         self.client.commit()
 
     def delete_clipper_card(self, card_id: str) -> None:
-        """
-        Delete a Clipper card.
-
-        Args:
-            card_id: Unique card identifier
-        """
+        """Delete a Clipper card."""
         self.client.execute("DELETE FROM clipper_cards WHERE id = ?", [card_id])
         self.client.commit()

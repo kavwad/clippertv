@@ -12,18 +12,16 @@ dependencies = [
     "cryptography>=46.0.3",
     "pandas>=2.0.0",
     "python-dotenv>=1.2.2",
-]
-
-[project.optional-dependencies]
-web = [
     "fastapi>=0.115.0",
     "jinja2>=3.1.0",
     "uvicorn>=0.34.0",
+    "python-multipart>=0.0.22",
 ]
 
 [project.scripts]
 clippertv-web = "clippertv.web.main:run"
 clipper-download = "clippertv.ingest.clipper:main"
+clippertv-ingest = "clippertv.scheduler.service:main"
 
 [build-system]
 requires = ["setuptools>=61.0"]
@@ -44,10 +42,22 @@ dev = [
 
 [tool.ruff]
 src = ["src"]
+target-version = "py313"
 line-length = 88
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP"]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/ingest/test_clipper.py" = ["E501"]
+"src/clippertv/web/routes.py" = ["B008"]  # Depends() in defaults is standard FastAPI
+"src/clippertv/web/settings_routes.py" = ["B008"]
+
+[tool.pytest.ini_options]
+markers = [
+    "prepush: fast tests that run before every commit",
+    "integration: tests that hit real APIs (skip in prepush)",
+]
 
 [tool.ty.environment]
 python-version = "3.13"
