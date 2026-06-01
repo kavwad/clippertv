@@ -4,8 +4,7 @@ The only Modal-specific module in the repo. Everything it needs lives in the
 portable ``clippertv`` package; this file just wires two workloads onto Modal:
 
 - ``web``   — the FastAPI dashboard as a scale-to-zero ASGI app.
-- ``ingest`` — the monthly Clipper ingestion as a native scheduled function
-              (replaced the old launchd plist + shell wrapper + Railway cron).
+- ``ingest`` — the monthly Clipper ingestion as a native scheduled function.
 
 Deploy:   uv run modal deploy -m modal_app
 Spike:    uv run modal run modal_app.py::ingest    # one-off ingest, no schedule
