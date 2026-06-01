@@ -3,7 +3,7 @@
 ## Quick Commands
 ```bash
 # Run FastAPI app
-uv sync --extra web
+uv sync
 uv run uvicorn clippertv.web.main:app --reload --host 0.0.0.0
 
 # Download and ingest Clipper card transactions
@@ -23,14 +23,14 @@ uv run python migrations/run_migration.py      # run SQL/Python migrations
 
 ## Dependencies
 
-**Core dependencies** (always installed):
+All runtime deps live in `[project.dependencies]` and install with `uv sync`:
 - Database: `libsql` (Turso client)
 - Auth: `pyjwt`, `bcrypt`, `cryptography`, `pydantic[email]`
 - HTTP: `requests`, `bs4`
 - Data: `pandas`
+- Web: `fastapi`, `jinja2`, `uvicorn`, `python-multipart`
 
-**Optional dependencies** (`--extra web`):
-- FastAPI UI: `fastapi`, `jinja2`, `uvicorn`
+Dev/deploy tooling is in the `dev` dependency-group: `pytest`, `ruff`, `ty`, `modal`.
 
 ## Architecture
 
@@ -39,9 +39,8 @@ uv run python migrations/run_migration.py      # run SQL/Python migrations
 - `pipeline.py` - Thin orchestrator: parse CSV → store (no category derivation)
 
 ### Scheduler (`src/clippertv/scheduler/`)
-- `service.py` - Platform-agnostic ingestion runner (`run_ingestion()`, `clippertv-ingest` CLI); reads Clipper credentials from DB
+- `service.py` - Platform-agnostic ingestion runner (`run_ingestion()`, `clippertv-ingest` CLI); reads Clipper credentials from DB. In production it runs as a monthly Modal cron in `modal_app.py` (see Deployment).
 - `__main__.py` - `python -m clippertv.scheduler` support
-- Production schedule lives in `modal_app.py` (Modal cron, 08:00 PT on the 1st)
 
 ### Data Layer (`src/clippertv/data/`)
 - `domain.py` - Typed dataclasses (Trip, AggregateBucket, RiderSummary, ComparisonPoint)
@@ -89,6 +88,28 @@ Required in `.env`:
 - `TURSO_AUTH_TOKEN` - Database auth token
 - `JWT_SECRET_KEY` - For JWT signing (generate: `openssl rand -hex 32`)
 - `ENCRYPTION_KEY` - For credential encryption (generate: `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`)
+
+## Deployment
+
+Hosted on **Modal** (serverless, scale-to-zero). Entry point: `modal_app.py` (repo root):
+- `web` — the FastAPI dashboard as a scale-to-zero ASGI app.
+- `ingest` — monthly cron (`modal.Cron`, 08:00 `America/Los_Angeles` on the 1st) calling `run_ingestion(days=65)`.
+
+```bash
+uv run modal deploy modal_app.py        # deploy both functions
+uv run modal run modal_app.py::ingest   # one-off ingest (e.g. backfill a gap)
+```
+
+- **Image**: built from `pyproject.toml` + `uv.lock` via `uv_sync()`; the `clippertv`
+  source is mounted with `add_local_dir("src", "/root/src")` + `PYTHONPATH=/root/src`
+  (uv_sync installs deps but not the local package).
+- **Secrets**: a Modal secret named `clippertv` supplies `TURSO_DATABASE_URL`,
+  `TURSO_AUTH_TOKEN`, `JWT_SECRET_KEY`, `ENCRYPTION_KEY`, `APP_URL` (+ optional `HEALTHCHECK_URL`).
+- **Public URL**: `https://transit.kavehwaddell.com` via a Cloudflare Worker reverse
+  proxy (Modal gates custom domains behind a paid plan; the Worker fetches the
+  `*.modal.run` origin so SNI/Host are correct and rewrites redirect headers).
+- **CI**: `.github/workflows/deploy.yml` runs `modal deploy` on push to `main`
+  (needs `MODAL_TOKEN_ID` / `MODAL_TOKEN_SECRET` GitHub secrets).
 
 ## Code Style
 - **Imports**: stdlib → third-party → local
