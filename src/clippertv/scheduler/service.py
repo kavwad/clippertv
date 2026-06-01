@@ -1,8 +1,8 @@
 """Scheduled ingestion service.
 
 Loads Clipper credentials from the users table, downloads recent
-transactions, and ingests them. Can be triggered by launchd,
-systemd, cron, Railway cron, or any other scheduler.
+transactions, and ingests them. In production it is triggered by the
+Modal cron in ``modal_app.py``; any other scheduler can call it too.
 """
 
 from __future__ import annotations
@@ -101,6 +101,11 @@ def run_ingestion(
                 log.exception("Failed to set needs_reauth for user %s", user.id)
             results.append(IngestionResult(account=email, new_rows=0, error=str(e)))
             continue
+
+        # Login + download succeeded, so the stored credentials are valid.
+        # Clear any stale reauth flag left by a past transient failure.
+        if user.needs_reauth:
+            store.set_needs_reauth(user.id, False)
 
         if dry_run:
             results.append(IngestionResult(account=email, new_rows=0))
