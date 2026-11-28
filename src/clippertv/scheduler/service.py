@@ -15,6 +15,8 @@ from datetime import date, timedelta
 import requests
 
 from clippertv.ingest.clipper import (
+    ClipperSession,
+    ClipperUnavailable,
     download_transactions,
     login,
     parse_csv,
@@ -77,20 +79,30 @@ def run_ingestion(
         creds = store.decrypt_user_credentials(user)
         if not creds:
             log.warning("Failed to decrypt credentials for user %s", user.id)
+            # Count it, so a rotated ENCRYPTION_KEY fails the run's health check
+            # instead of reporting "0 failure(s)".
+            results.append(
+                IngestionResult(
+                    account=user.id,
+                    new_rows=0,
+                    error="could not decrypt stored credentials",
+                )
+            )
             continue
 
         email = creds["username"]
         password = creds["password"]
         log.info("Processing account: %s", email)
 
-        session = requests.Session()
+        session = ClipperSession()
         try:
             login(session, email, password)
             downloads = download_transactions(
                 session, output_dir, start_date, end_date, dry_run
             )
-        except (requests.ConnectionError, requests.Timeout) as e:
-            log.error("Transient network error for %s: %s", email, e)
+        except (requests.ConnectionError, requests.Timeout, ClipperUnavailable) as e:
+            # Clipper or the network failed, not the credentials: no re-login.
+            log.error("Transient Clipper/network error for %s: %s", email, e)
             results.append(IngestionResult(account=email, new_rows=0, error=str(e)))
             continue
         except Exception as e:

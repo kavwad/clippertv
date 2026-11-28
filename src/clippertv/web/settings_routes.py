@@ -12,7 +12,7 @@ from fastapi.templating import Jinja2Templates
 
 from clippertv.config import config
 from clippertv.data.models import User
-from clippertv.ingest.clipper import validate_and_discover
+from clippertv.ingest.clipper import ClipperUnavailable, validate_and_discover
 from clippertv.web.auth import get_user_store, require_auth
 
 _ALL_CATEGORIES = [
@@ -85,12 +85,12 @@ async def delete_card(
 @router.post("/categories")
 async def save_categories(
     user: User = Depends(require_auth),
-    categories: Annotated[list[str], Form()] = [],
+    categories: Annotated[list[str] | None, Form()] = None,
 ):
     """Save display category preferences."""
     store = get_user_store()
     # None means "show all" (default behavior)
-    cats = categories if categories else None
+    cats = categories or None
     store.update_display_categories(user.id, cats)
     return Response(status_code=204)
 
@@ -107,9 +107,16 @@ async def refresh_cards(
     if not creds:
         return Response("No stored credentials", status_code=400)
 
-    account_numbers = await asyncio.to_thread(
-        validate_and_discover, creds["username"], creds["password"]
-    )
+    try:
+        account_numbers = await asyncio.to_thread(
+            validate_and_discover, creds["username"], creds["password"]
+        )
+    except ClipperUnavailable:
+        # Clipper's problem, not the password: don't flag a re-login.
+        return Response(
+            "Clipper isn't responding right now. Please try again in a few minutes.",
+            status_code=503,
+        )
 
     if account_numbers is None:
         store.set_needs_reauth(user.id, True)

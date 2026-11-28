@@ -2,7 +2,9 @@
 
 from unittest.mock import patch
 
-from clippertv.ingest.clipper import validate_and_discover
+import pytest
+
+from clippertv.ingest.clipper import ClipperUnavailable, validate_and_discover
 
 _SAMPLE_CSV = (
     "ACCOUNT NUMBER,START DATE/TIME,END DATE/TIME,"
@@ -73,3 +75,18 @@ def test_validate_deduplicates_accounts(mock_login, mock_download):
 
     result = validate_and_discover("user@example.com", "password")
     assert result == ["1234"]
+
+
+@patch("clippertv.ingest.clipper.download_csv")
+@patch("clippertv.ingest.clipper.login")
+def test_validate_clipper_unavailable_propagates(mock_login, mock_download):
+    """Clipper refusing (on login or download) is neither "bad credentials"
+    (None) nor "no cards" ([]): it propagates so the routes can say so."""
+    mock_login.side_effect = ClipperUnavailable("Could not get login page: 403")
+    with pytest.raises(ClipperUnavailable):
+        validate_and_discover("user@example.com", "password")
+
+    mock_login.side_effect = None
+    mock_download.side_effect = ClipperUnavailable("CSV download failed: 503")
+    with pytest.raises(ClipperUnavailable):
+        validate_and_discover("user@example.com", "password")

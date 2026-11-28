@@ -12,5 +12,8 @@
         ]
       }
     ]
+  },
+  "env": {
+    "MODAL_PROFILE": "kavwad"
   }
 }

@@ -27,6 +27,29 @@ log = logging.getLogger(__name__)
 HOST = "https://www.clippercard.com"
 USER_AGENT = "clipper-downloader/0.3"
 
+
+class ClipperUnavailable(RuntimeError):
+    """clippercard.com refused or failed a request for reasons of its own.
+
+    Raised only where the failure can't be the account's credentials: the login
+    page refused or replaced by a block page (before credentials are sent), 429
+    or 5xx, and Clipper's 50x page served as a 404. Anything ambiguous stays a
+    plain RuntimeError. Callers should retry later, not ask for a re-login.
+    """
+
+
+class ClipperSession(requests.Session):
+    """A requests Session for clippercard.com that keeps the CSRF token.
+
+    ``login()`` fills in ``csrf_token``; ``download_csv()`` sends it back.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.headers.update({"User-Agent": USER_AGENT})
+        self.csrf_token: str | None = None
+
+
 _NA_VALUES = {"N/A", "NONE", ""}
 _DATE_FMT = "%m/%d/%Y %H:%M:%S"
 
@@ -116,7 +139,7 @@ def find_csrf_token(html_text: str) -> str:
     return str(token["value"])
 
 
-def login(session: requests.Session, email: str, password: str) -> requests.Session:
+def login(session: ClipperSession, email: str, password: str) -> ClipperSession:
     """Login to clippercard.com using the /web-login flow."""
     resp = session.get(
         f"{HOST}/web-login",
@@ -124,8 +147,12 @@ def login(session: requests.Session, email: str, password: str) -> requests.Sess
         timeout=30,
     )
     if resp.status_code != 200:
-        raise RuntimeError(f"Could not get login page: {resp.status_code}")
-    csrf = find_csrf_token(resp.text)
+        raise ClipperUnavailable(f"Could not get login page: {resp.status_code}")
+    try:
+        csrf = find_csrf_token(resp.text)
+    except RuntimeError as e:
+        # No credentials sent yet: a page without the form is a block/challenge.
+        raise ClipperUnavailable(f"Login page has no login form: {e}") from e
 
     data = {
         "_csrf": csrf,
@@ -143,10 +170,12 @@ def login(session: requests.Session, email: str, password: str) -> requests.Sess
         },
         timeout=30,
     )
+    if resp2.status_code == 429 or resp2.status_code >= 500:
+        raise ClipperUnavailable(f"Could not login: {resp2.status_code}")
     if resp2.status_code not in (200, 302):
         raise RuntimeError(f"Could not login: {resp2.status_code}")
 
-    session.csrf_token = find_csrf_token(resp2.text)  # type: ignore[attr-defined]
+    session.csrf_token = find_csrf_token(resp2.text)
     return session
 
 
@@ -155,12 +184,15 @@ def validate_and_discover(email: str, password: str) -> list[str] | None:
 
     Tries a 7-day window first, then 30 days if no cards found.
     Returns account_number list on success, or None if auth fails.
+    Raises ClipperUnavailable when Clipper itself refuses or fails, so callers
+    can say "try later" instead of "wrong password" or "no cards".
     """
-    session = requests.Session()
-    session.headers.update({"User-Agent": USER_AGENT})
+    session = ClipperSession()
 
     try:
         login(session, email, password)
+    except ClipperUnavailable:
+        raise
     except Exception:
         return None
 
@@ -173,6 +205,8 @@ def validate_and_discover(email: str, password: str) -> list[str] | None:
 
         try:
             csv_content = download_csv(session, start, end)
+        except ClipperUnavailable:
+            raise
         except Exception:
             return []
 
@@ -197,7 +231,7 @@ def format_clip_date(date_str: str) -> str:
 
 
 def download_csv(
-    session: requests.Session,
+    session: ClipperSession,
     start_date: str,
     end_date: str,
     dry_run: bool = False,
@@ -222,7 +256,7 @@ def download_csv(
         print(f"[DRY RUN] Would download CSV with filter: {filter_period}")
         return None
 
-    csrf_token = getattr(session, "csrf_token", None)
+    csrf_token = session.csrf_token
     if not csrf_token:
         raise RuntimeError("No CSRF token available - login may have failed")
 
@@ -279,13 +313,24 @@ def download_csv(
 
         break
 
+    if is_transient_404:
+        raise ClipperUnavailable(
+            "CSV download endpoint returned Clipper's 50x page as a 404."
+            f" Response: {resp.text[:200]}"
+        )
     if resp.status_code == 404:
         raise RuntimeError(
             "CSV download endpoint returned 404."
             " This is a known Clipper server issue."
             f" Response: {resp.text[:200]}"
         )
+    if resp.status_code >= 500:
+        raise ClipperUnavailable(
+            f"CSV download failed: {resp.status_code} - {resp.text[:200]}"
+        )
     if resp.status_code != 200:
+        # Other 4xx after login may mean the session or credentials were
+        # refused, so leave it to the caller to treat as a re-login case.
         raise RuntimeError(
             f"CSV download failed: {resp.status_code} - {resp.text[:200]}"
         )
@@ -313,7 +358,7 @@ def _monthly_chunks(start_date: str, end_date: str) -> list[tuple[str, str]]:
 
 
 def download_transactions(
-    session: requests.Session,
+    session: ClipperSession,
     output_dir: str,
     start_date: str,
     end_date: str,
@@ -526,8 +571,7 @@ def main() -> int:
         name, email, pw = account["name"], account["email"], account["password"]
         if len(accounts) > 1:
             print(f"\n=== Processing account: {name} ({email}) ===")
-        session = requests.Session()
-        session.headers.update({"User-Agent": USER_AGENT})
+        session = ClipperSession()
         try:
             login(session, email, pw)
             results = download_transactions(
