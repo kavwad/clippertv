@@ -15,6 +15,7 @@ from datetime import date, timedelta
 import requests
 
 from clippertv.ingest.clipper import (
+    ClipperSession,
     ClipperUnavailable,
     download_transactions,
     login,
@@ -93,7 +94,7 @@ def run_ingestion(
         password = creds["password"]
         log.info("Processing account: %s", email)
 
-        session = requests.Session()
+        session = ClipperSession()
         try:
             login(session, email, password)
             downloads = download_transactions(

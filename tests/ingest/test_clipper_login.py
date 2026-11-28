@@ -4,7 +4,12 @@ import pytest
 import requests
 from requests.adapters import BaseAdapter
 
-from clippertv.ingest.clipper import ClipperUnavailable, download_csv, login
+from clippertv.ingest.clipper import (
+    ClipperSession,
+    ClipperUnavailable,
+    download_csv,
+    login,
+)
 
 _LOGIN_FORM = b'<form><input name="_csrf" value="tok"></form>'
 
@@ -54,7 +59,7 @@ class _StatusAdapter(BaseAdapter):
 def test_login_page_refused_is_clipper_unavailable(status: int) -> None:
     """A non-200 on the login page (before credentials are sent) is Clipper's
     doing, so it must not look like a credentials failure."""
-    session = requests.Session()
+    session = ClipperSession()
     session.mount("https://", _StatusAdapter(status))
 
     with pytest.raises(ClipperUnavailable, match=str(status)):
@@ -63,7 +68,7 @@ def test_login_page_refused_is_clipper_unavailable(status: int) -> None:
 
 def test_login_page_without_form_is_clipper_unavailable() -> None:
     """A 200 block/challenge page with no login form: still Clipper's doing."""
-    session = requests.Session()
+    session = ClipperSession()
     session.mount("https://", _StatusAdapter(200, b"<html>checking browser</html>"))
 
     with pytest.raises(ClipperUnavailable, match="no login form"):
@@ -86,9 +91,9 @@ def test_download_csv_failure_classification(
 ) -> None:
     """Only clearly site-side download failures skip the re-login flag."""
     monkeypatch.setattr("clippertv.ingest.clipper.time.sleep", lambda s: None)
-    session = requests.Session()
+    session = ClipperSession()
     session.mount("https://", _StatusAdapter(status, body))
-    session.csrf_token = "token"  # type: ignore[attr-defined]
+    session.csrf_token = "token"
 
     with pytest.raises(RuntimeError) as info:
         download_csv(session, "2026-11-01", "2026-11-28")
@@ -100,7 +105,7 @@ def test_download_csv_failure_classification(
 )
 def test_login_post_failure_classification(status: int, site_side: bool) -> None:
     """After credentials are posted, only rate limits and 5xx are Clipper's."""
-    session = requests.Session()
+    session = ClipperSession()
     session.mount("https://", _StatusAdapter(200, post=status))
 
     with pytest.raises(RuntimeError) as info:

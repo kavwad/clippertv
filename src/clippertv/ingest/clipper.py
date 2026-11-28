@@ -38,6 +38,18 @@ class ClipperUnavailable(RuntimeError):
     """
 
 
+class ClipperSession(requests.Session):
+    """A requests Session for clippercard.com that keeps the CSRF token.
+
+    ``login()`` fills in ``csrf_token``; ``download_csv()`` sends it back.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.headers.update({"User-Agent": USER_AGENT})
+        self.csrf_token: str | None = None
+
+
 _NA_VALUES = {"N/A", "NONE", ""}
 _DATE_FMT = "%m/%d/%Y %H:%M:%S"
 
@@ -127,7 +139,7 @@ def find_csrf_token(html_text: str) -> str:
     return str(token["value"])
 
 
-def login(session: requests.Session, email: str, password: str) -> requests.Session:
+def login(session: ClipperSession, email: str, password: str) -> ClipperSession:
     """Login to clippercard.com using the /web-login flow."""
     resp = session.get(
         f"{HOST}/web-login",
@@ -163,7 +175,7 @@ def login(session: requests.Session, email: str, password: str) -> requests.Sess
     if resp2.status_code not in (200, 302):
         raise RuntimeError(f"Could not login: {resp2.status_code}")
 
-    session.csrf_token = find_csrf_token(resp2.text)  # type: ignore[attr-defined]
+    session.csrf_token = find_csrf_token(resp2.text)
     return session
 
 
@@ -175,8 +187,7 @@ def validate_and_discover(email: str, password: str) -> list[str] | None:
     Raises ClipperUnavailable when Clipper itself refuses or fails, so callers
     can say "try later" instead of "wrong password" or "no cards".
     """
-    session = requests.Session()
-    session.headers.update({"User-Agent": USER_AGENT})
+    session = ClipperSession()
 
     try:
         login(session, email, password)
@@ -220,7 +231,7 @@ def format_clip_date(date_str: str) -> str:
 
 
 def download_csv(
-    session: requests.Session,
+    session: ClipperSession,
     start_date: str,
     end_date: str,
     dry_run: bool = False,
@@ -245,7 +256,7 @@ def download_csv(
         print(f"[DRY RUN] Would download CSV with filter: {filter_period}")
         return None
 
-    csrf_token = getattr(session, "csrf_token", None)
+    csrf_token = session.csrf_token
     if not csrf_token:
         raise RuntimeError("No CSRF token available - login may have failed")
 
@@ -347,7 +358,7 @@ def _monthly_chunks(start_date: str, end_date: str) -> list[tuple[str, str]]:
 
 
 def download_transactions(
-    session: requests.Session,
+    session: ClipperSession,
     output_dir: str,
     start_date: str,
     end_date: str,
@@ -560,8 +571,7 @@ def main() -> int:
         name, email, pw = account["name"], account["email"], account["password"]
         if len(accounts) > 1:
             print(f"\n=== Processing account: {name} ({email}) ===")
-        session = requests.Session()
-        session.headers.update({"User-Agent": USER_AGENT})
+        session = ClipperSession()
         try:
             login(session, email, pw)
             results = download_transactions(
