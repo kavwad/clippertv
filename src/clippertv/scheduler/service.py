@@ -78,6 +78,15 @@ def run_ingestion(
         creds = store.decrypt_user_credentials(user)
         if not creds:
             log.warning("Failed to decrypt credentials for user %s", user.id)
+            # Count it, so a rotated ENCRYPTION_KEY fails the run's health check
+            # instead of reporting "0 failure(s)".
+            results.append(
+                IngestionResult(
+                    account=user.id,
+                    new_rows=0,
+                    error="could not decrypt stored credentials",
+                )
+            )
             continue
 
         email = creds["username"]

@@ -90,6 +90,22 @@ def test_run_ingestion_clipper_unavailable_keeps_credentials(
     store.set_needs_reauth.assert_not_called()
 
 
+@patch("clippertv.data.turso_store.TursoStore")
+@patch("clippertv.scheduler.service._build_user_store")
+def test_run_ingestion_undecryptable_credentials_count_as_failure(
+    mock_build, mock_turso
+):
+    """A user whose credentials can't be decrypted is a failed account, so the
+    health check doesn't report a clean run."""
+    store = _mock_user_store()
+    store.decrypt_user_credentials.return_value = None
+    mock_build.return_value = store
+
+    results = run_ingestion(days=30)
+
+    assert [r.error for r in results] == ["could not decrypt stored credentials"]
+
+
 @patch("clippertv.scheduler.service.login")
 @patch("clippertv.scheduler.service._build_user_store")
 def test_run_ingestion_dry_run(mock_build, mock_login):
