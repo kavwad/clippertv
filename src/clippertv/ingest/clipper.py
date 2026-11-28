@@ -172,12 +172,16 @@ def validate_and_discover(email: str, password: str) -> list[str] | None:
 
     Tries a 7-day window first, then 30 days if no cards found.
     Returns account_number list on success, or None if auth fails.
+    Raises ClipperUnavailable when Clipper itself refuses or fails, so callers
+    can say "try later" instead of "wrong password" or "no cards".
     """
     session = requests.Session()
     session.headers.update({"User-Agent": USER_AGENT})
 
     try:
         login(session, email, password)
+    except ClipperUnavailable:
+        raise
     except Exception:
         return None
 
@@ -190,6 +194,8 @@ def validate_and_discover(email: str, password: str) -> list[str] | None:
 
         try:
             csv_content = download_csv(session, start, end)
+        except ClipperUnavailable:
+            raise
         except Exception:
             return []
 

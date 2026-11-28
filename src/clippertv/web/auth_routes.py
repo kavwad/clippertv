@@ -9,7 +9,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
-from clippertv.ingest.clipper import validate_and_discover
+from clippertv.ingest.clipper import ClipperUnavailable, validate_and_discover
 from clippertv.web.auth import (
     COOKIE_MAX_AGE,
     COOKIE_NAME,
@@ -47,9 +47,12 @@ async def login_submit(
     existing = store.get_user_by_email(email)
     if existing:
         # Existing user, wrong password — try Clipper (maybe password changed)
-        account_numbers = await asyncio.to_thread(
-            validate_and_discover, email, password
-        )
+        try:
+            account_numbers = await asyncio.to_thread(
+                validate_and_discover, email, password
+            )
+        except ClipperUnavailable:
+            return _login_error(request, _CLIPPER_DOWN)
         if account_numbers is not None:
             store.update_user_credentials(existing.id, email, password)
             if account_numbers:
@@ -59,7 +62,12 @@ async def login_submit(
         return _login_error(request, "Invalid credentials")
 
     # New user — must validate against Clipper
-    account_numbers = await asyncio.to_thread(validate_and_discover, email, password)
+    try:
+        account_numbers = await asyncio.to_thread(
+            validate_and_discover, email, password
+        )
+    except ClipperUnavailable:
+        return _login_error(request, _CLIPPER_DOWN)
     if account_numbers is None:
         return _login_error(request, "Invalid Clipper credentials")
     if not account_numbers:
@@ -96,6 +104,12 @@ def _set_cookie_and_redirect(request: Request, user) -> Response:
         path="/",
     )
     return response
+
+
+_CLIPPER_DOWN = (
+    "Clipper isn't responding right now, so we couldn't check your account."
+    " Please try again in a few minutes."
+)
 
 
 def _login_error(request: Request, error: str):

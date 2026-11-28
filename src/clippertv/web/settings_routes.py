@@ -12,7 +12,7 @@ from fastapi.templating import Jinja2Templates
 
 from clippertv.config import config
 from clippertv.data.models import User
-from clippertv.ingest.clipper import validate_and_discover
+from clippertv.ingest.clipper import ClipperUnavailable, validate_and_discover
 from clippertv.web.auth import get_user_store, require_auth
 
 _ALL_CATEGORIES = [
@@ -107,9 +107,16 @@ async def refresh_cards(
     if not creds:
         return Response("No stored credentials", status_code=400)
 
-    account_numbers = await asyncio.to_thread(
-        validate_and_discover, creds["username"], creds["password"]
-    )
+    try:
+        account_numbers = await asyncio.to_thread(
+            validate_and_discover, creds["username"], creds["password"]
+        )
+    except ClipperUnavailable:
+        # Clipper's problem, not the password: don't flag a re-login.
+        return Response(
+            "Clipper isn't responding right now. Please try again in a few minutes.",
+            status_code=503,
+        )
 
     if account_numbers is None:
         store.set_needs_reauth(user.id, True)
