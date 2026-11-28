@@ -4,6 +4,7 @@ from datetime import datetime
 from unittest.mock import MagicMock, patch
 
 from clippertv.data.models import User
+from clippertv.ingest.clipper import ClipperUnavailable
 from clippertv.scheduler.service import IngestionResult, main, run_ingestion
 
 _SAMPLE_USER = User(
@@ -69,6 +70,24 @@ def test_run_ingestion_login_failure(mock_build, mock_login, mock_turso):
     assert results[0].error == "bad credentials"
     assert results[0].new_rows == 0
     store.set_needs_reauth.assert_called_once_with("user-1", True)
+
+
+@patch("clippertv.data.turso_store.TursoStore")
+@patch("clippertv.scheduler.service.login")
+@patch("clippertv.scheduler.service._build_user_store")
+def test_run_ingestion_clipper_unavailable_keeps_credentials(
+    mock_build, mock_login, mock_turso
+):
+    """Clipper refusing the request (e.g. 403 on the login page) is not a
+    credentials problem: record the error but don't ask for a re-login."""
+    store = _mock_user_store()
+    mock_build.return_value = store
+    mock_login.side_effect = ClipperUnavailable("Could not get login page: 403")
+
+    results = run_ingestion(days=30)
+
+    assert results[0].error == "Could not get login page: 403"
+    store.set_needs_reauth.assert_not_called()
 
 
 @patch("clippertv.scheduler.service.login")

@@ -27,6 +27,17 @@ log = logging.getLogger(__name__)
 HOST = "https://www.clippercard.com"
 USER_AGENT = "clipper-downloader/0.3"
 
+
+class ClipperUnavailable(RuntimeError):
+    """clippercard.com refused or failed a request for reasons of its own.
+
+    Raised only where the failure can't be the account's credentials: the login
+    page refused or replaced by a block page (before credentials are sent), 429
+    or 5xx, and Clipper's 50x page served as a 404. Anything ambiguous stays a
+    plain RuntimeError. Callers should retry later, not ask for a re-login.
+    """
+
+
 _NA_VALUES = {"N/A", "NONE", ""}
 _DATE_FMT = "%m/%d/%Y %H:%M:%S"
 
@@ -124,8 +135,12 @@ def login(session: requests.Session, email: str, password: str) -> requests.Sess
         timeout=30,
     )
     if resp.status_code != 200:
-        raise RuntimeError(f"Could not get login page: {resp.status_code}")
-    csrf = find_csrf_token(resp.text)
+        raise ClipperUnavailable(f"Could not get login page: {resp.status_code}")
+    try:
+        csrf = find_csrf_token(resp.text)
+    except RuntimeError as e:
+        # No credentials sent yet: a page without the form is a block/challenge.
+        raise ClipperUnavailable(f"Login page has no login form: {e}") from e
 
     data = {
         "_csrf": csrf,
@@ -143,6 +158,8 @@ def login(session: requests.Session, email: str, password: str) -> requests.Sess
         },
         timeout=30,
     )
+    if resp2.status_code == 429 or resp2.status_code >= 500:
+        raise ClipperUnavailable(f"Could not login: {resp2.status_code}")
     if resp2.status_code not in (200, 302):
         raise RuntimeError(f"Could not login: {resp2.status_code}")
 
@@ -279,13 +296,24 @@ def download_csv(
 
         break
 
+    if is_transient_404:
+        raise ClipperUnavailable(
+            "CSV download endpoint returned Clipper's 50x page as a 404."
+            f" Response: {resp.text[:200]}"
+        )
     if resp.status_code == 404:
         raise RuntimeError(
             "CSV download endpoint returned 404."
             " This is a known Clipper server issue."
             f" Response: {resp.text[:200]}"
         )
+    if resp.status_code >= 500:
+        raise ClipperUnavailable(
+            f"CSV download failed: {resp.status_code} - {resp.text[:200]}"
+        )
     if resp.status_code != 200:
+        # Other 4xx after login may mean the session or credentials were
+        # refused, so leave it to the caller to treat as a re-login case.
         raise RuntimeError(
             f"CSV download failed: {resp.status_code} - {resp.text[:200]}"
         )
