@@ -95,6 +95,9 @@ Hosted on **Modal** (serverless, scale-to-zero). Entry point: `modal_app.py` (re
 - `web` — the FastAPI dashboard as a scale-to-zero ASGI app.
 - `ingest` — monthly cron (`modal.Cron`, 08:00 `America/Los_Angeles` on the 1st) calling `run_ingestion(days=65)`.
 
+The app lives in the `kavwad` Modal workspace, not the CLI's global default profile:
+`.envrc` (direnv) and `.claude/settings.json` set `MODAL_PROFILE=kavwad`.
+
 ```bash
 uv run modal deploy modal_app.py        # deploy both functions
 uv run modal run modal_app.py::ingest   # one-off ingest (e.g. backfill a gap)
