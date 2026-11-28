@@ -85,12 +85,12 @@ async def delete_card(
 @router.post("/categories")
 async def save_categories(
     user: User = Depends(require_auth),
-    categories: Annotated[list[str], Form()] = [],
+    categories: Annotated[list[str] | None, Form()] = None,
 ):
     """Save display category preferences."""
     store = get_user_store()
     # None means "show all" (default behavior)
-    cats = categories if categories else None
+    cats = categories or None
     store.update_display_categories(user.id, cats)
     return Response(status_code=204)
 
