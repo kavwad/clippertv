@@ -37,6 +37,9 @@ clippertv_secret = modal.Secret.from_name("clippertv")
 @app.function(
     image=image,
     secrets=[clippertv_secret],
+    # US regions only: the dashboard calls Clipper too (signup, card refresh),
+    # and an Amsterdam address was refused by Clipper (see ingest below).
+    region="us",
     # Scale to zero when idle; one container fields many concurrent requests.
     scaledown_window=300,
 )
@@ -58,6 +61,11 @@ def web():
     # NOTE: when a staging environment is added later, gate this schedule so a
     # staging deploy does not double-ingest into the shared Turso DB.
     schedule=modal.Cron("0 8 1 * *", timezone="America/Los_Angeles"),
+    # Keep the ingest in US regions. Unpinned, Modal placed a run in Amsterdam
+    # (Azure), whose address got a 403 from Clipper's login page; 30 probes from
+    # US regions and default placement all got 200. Narrows where it runs, so it
+    # is not a guarantee. Broad-region pinning costs 1.15x on a ~1 min job.
+    region="us",
     # Generous ceiling: accounts run serially, each 65-day pull is three CSV
     # requests with up to 3x60s retries, and Modal bills only actual runtime.
     timeout=3600,
