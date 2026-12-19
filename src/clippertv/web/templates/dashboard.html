@@ -11,4 +11,7 @@
 {% if stats is not none %}
 <script>loadCharts();</script>
 {% endif %}
+{% if import_state == "running" %}
+<script>watchImport({{ back_to|tojson }});</script>
+{% endif %}
 {% endblock %}

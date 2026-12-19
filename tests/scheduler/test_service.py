@@ -11,6 +11,7 @@ from clippertv.data.migrate import migrate
 from clippertv.data.models import User
 from clippertv.ingest.clipper import ClipperAuthError, ClipperUnavailable
 from clippertv.scheduler.service import (
+    HISTORY_START,
     MAX_CATCHUP_DAYS,
     REAUTH_AFTER_FAILURES,
     IngestionResult,
@@ -63,7 +64,7 @@ def _mock_user_store():
 
 
 @patch("clippertv.data.db.get_database")
-@patch("clippertv.scheduler.service.download_transactions")
+@patch("clippertv.scheduler.service.iter_transactions")
 @patch("clippertv.scheduler.service.login")
 @patch("clippertv.scheduler.service._build_user_store")
 def test_run_ingestion_success(mock_build, mock_login, mock_download, mock_turso):
@@ -196,7 +197,7 @@ def test_run_ingestion_no_users(mock_build):
 
 
 @patch("clippertv.data.db.get_database")
-@patch("clippertv.scheduler.service.download_transactions")
+@patch("clippertv.scheduler.service.iter_transactions")
 @patch("clippertv.scheduler.service.login")
 @patch("clippertv.scheduler.service._build_user_store")
 def test_run_ingestion_discovers_cards(
@@ -231,7 +232,7 @@ def test_cli_exit_code_failure(mock_run):
 
 @patch("clippertv.scheduler.service._start_run", return_value=None)
 @patch("clippertv.data.db.get_database")
-@patch("clippertv.scheduler.service.download_transactions")
+@patch("clippertv.scheduler.service.iter_transactions")
 @patch("clippertv.scheduler.service.login")
 @patch("clippertv.scheduler.service._build_user_store")
 def test_store_failure_fails_only_that_account(
@@ -248,7 +249,12 @@ def test_store_failure_fails_only_that_account(
         created_at=datetime.now(),
         updated_at=datetime.now(),
     )
-    store.get_all_users_with_credentials.return_value = [_SAMPLE_USER, other]
+    # Fetched before, so no first-import rebuilds along the way.
+    users = [
+        u.model_copy(update={"last_fetched_at": datetime.now()})
+        for u in (_SAMPLE_USER, other)
+    ]
+    store.get_all_users_with_credentials.return_value = users
     mock_build.return_value = store
     mock_download.side_effect = [
         ["not,a,clipper,csv\n1,2,3,4\n"],
@@ -294,7 +300,7 @@ def test_a_ride_corrected_later_updates_raw_csv():
 
 
 @patch("clippertv.data.db.get_database")
-@patch("clippertv.scheduler.service.download_transactions")
+@patch("clippertv.scheduler.service.iter_transactions")
 @patch("clippertv.scheduler.service.login")
 @patch("clippertv.scheduler.service._build_user_store")
 def test_a_failed_rebuild_fails_the_run(mock_build, mock_login, mock_download, mock_db):
@@ -312,7 +318,7 @@ def test_a_failed_rebuild_fails_the_run(mock_build, mock_login, mock_download, m
 
 
 @patch("clippertv.data.db.get_database")
-@patch("clippertv.scheduler.service.download_transactions")
+@patch("clippertv.scheduler.service.iter_transactions")
 @patch("clippertv.scheduler.service.login")
 @patch("clippertv.scheduler.service._build_user_store")
 def test_a_successful_fetch_is_recorded(mock_build, mock_login, mock_download, mock_db):
@@ -344,7 +350,7 @@ def test_flagged_users_wait_for_the_weekly_run(mock_build, mock_login):
 
 
 @patch("clippertv.data.db.get_database")
-@patch("clippertv.scheduler.service.download_transactions")
+@patch("clippertv.scheduler.service.iter_transactions")
 @patch("clippertv.scheduler.service.login")
 @patch("clippertv.scheduler.service._build_user_store")
 def test_download_reaches_back_to_the_last_fetch(
@@ -369,17 +375,16 @@ def test_lookback_start():
     assert lookback_start(today, 7, datetime(2026, 12, 18, 13)) == date(2026, 12, 12)
     # Last fetched ten days ago: back to the day before it.
     assert lookback_start(today, 7, datetime(2026, 12, 9, 13)) == date(2026, 12, 8)
-    # Never fetched: the window alone.
-    assert lookback_start(today, 7, None) == date(2026, 12, 12)
+    # Never fetched: all of Clipper's history.
+    assert lookback_start(today, 7, None) == HISTORY_START
     # A long gap is capped.
     assert lookback_start(today, 7, datetime(2020, 1, 1)) == date(2026, 10, 15)
     # A longer window asked for by hand is honoured, not capped.
-    assert lookback_start(today, 90, None) == date(2026, 9, 20)
     assert lookback_start(today, 90, datetime(2020, 1, 1)) == date(2026, 9, 20)
 
 
 @patch("clippertv.data.db.get_database")
-@patch("clippertv.scheduler.service.download_transactions")
+@patch("clippertv.scheduler.service.iter_transactions")
 @patch("clippertv.scheduler.service.login")
 @patch("clippertv.scheduler.service._build_user_store")
 def test_rows_seen_and_newest_ride_are_reported_and_logged(
@@ -441,7 +446,7 @@ def test_only_runs_one_user(mock_build, mock_login):
 
 
 @patch("clippertv.data.db.get_database")
-@patch("clippertv.scheduler.service.download_transactions")
+@patch("clippertv.scheduler.service.iter_transactions")
 @patch("clippertv.scheduler.service.login")
 @patch("clippertv.scheduler.service._build_user_store")
 def test_a_clipper_hiccup_is_retried_in_the_same_run(
@@ -461,7 +466,7 @@ def test_a_clipper_hiccup_is_retried_in_the_same_run(
 
 
 @patch("clippertv.scheduler.service._store_downloads")
-@patch("clippertv.scheduler.service.download_transactions")
+@patch("clippertv.scheduler.service.iter_transactions")
 @patch("clippertv.scheduler.service.login")
 @patch("clippertv.scheduler.service._build_user_store")
 def test_a_retry_that_fails_on_our_side_reports_that(
@@ -523,7 +528,7 @@ _NEW_AGENCY_CSV = _SAMPLE_CSV + (
 
 
 @patch("clippertv.data.db.get_database")
-@patch("clippertv.scheduler.service.download_transactions")
+@patch("clippertv.scheduler.service.iter_transactions")
 @patch("clippertv.scheduler.service.login")
 @patch("clippertv.scheduler.service._build_user_store")
 def test_an_operator_or_pass_is_reported_the_first_time_only(
@@ -548,3 +553,70 @@ def test_an_operator_or_pass_is_reported_the_first_time_only(
     assert detail[0]["new_operators"] == ["County Connection"]
 
     assert run_ingestion(days=7)[0].first_sightings == []
+
+
+@patch("clippertv.data.db.get_database")
+@patch("clippertv.scheduler.service.iter_transactions")
+@patch("clippertv.scheduler.service.login")
+@patch("clippertv.scheduler.service._build_user_store")
+def test_first_import_reaches_back_to_history_start(
+    mock_build, mock_login, mock_download, mock_turso
+):
+    """A never-fetched user gets everything since 2023, chunks spaced out."""
+    mock_build.return_value = _mock_user_store()
+    mock_download.return_value = [_SAMPLE_CSV]
+    mock_turso.return_value = _memory_db()
+
+    run_ingestion(days=7, retry_after=-1)
+
+    assert mock_download.call_args.args[1] == HISTORY_START.isoformat()
+    assert mock_download.call_args.kwargs["pause"] > 0
+
+
+@patch("clippertv.data.db.get_database")
+@patch("clippertv.scheduler.service.iter_transactions")
+@patch("clippertv.scheduler.service.login")
+@patch("clippertv.scheduler.service._build_user_store")
+def test_run_ingestion_user_id(mock_build, mock_login, mock_download, mock_turso):
+    """user_id runs just that user, even one waiting on a re-login."""
+    other = _SAMPLE_USER.model_copy(update={"id": "user-2", "needs_reauth": True})
+    store = _mock_user_store()
+    store.get_all_users_with_credentials.return_value = [_SAMPLE_USER, other]
+    mock_build.return_value = store
+    mock_download.return_value = [_SAMPLE_CSV]
+    mock_turso.return_value = _memory_db()
+
+    results = run_ingestion(user_id="user-2", retry_flagged=False)
+
+    assert [r.user_id for r in results] == ["user-2"]
+    with pytest.raises(ValueError):
+        run_ingestion(user_id="nobody")
+
+
+@patch("clippertv.scheduler.service._rebuild", return_value=None)
+@patch("clippertv.data.db.get_database")
+@patch("clippertv.scheduler.service.iter_transactions")
+@patch("clippertv.scheduler.service.login")
+@patch("clippertv.scheduler.service._build_user_store")
+def test_first_import_stores_newest_first_and_rebuilds_along_the_way(
+    mock_build, mock_login, mock_iter, mock_db, mock_rebuild
+):
+    store = _mock_user_store()
+    mock_build.return_value = store
+    db = mock_db.return_value = _memory_db()
+
+    def chunks(*args, **kwargs):
+        for n in range(7):
+            yield _SAMPLE_CSV.replace("11047705", f"trip-{n}")
+        raise ClipperUnavailable("Clipper fell over")
+
+    mock_iter.side_effect = chunks
+    [result] = run_ingestion(days=7, retry_after=-1)
+
+    assert mock_iter.call_args.kwargs["newest_first"] is True
+    # Failed on Clipper's side, but the seven months it sent are kept.
+    assert result.retryable and result.seen_rows == 7
+    assert db.execute("SELECT COUNT(*) FROM raw_csv").fetchone()[0] == 7
+    store.record_fetch_success.assert_not_called()
+    # After chunks 1, 3 and 6, then once at the end of the run.
+    assert mock_rebuild.call_count == 4

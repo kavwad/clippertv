@@ -255,3 +255,24 @@ document.body.addEventListener('click', function(event) {
         loadComparisonChart();
     }
 });
+
+// While a new user's first import runs, check every few seconds and reload
+// when it reaches further back or finishes, so the page fills in by itself.
+function watchImport(backTo) {
+    const check = async () => {
+        try {
+            const resp = await fetch("/api/import-status", { cache: "no-store" });
+            if (resp.ok) {
+                const status = await resp.json();
+                if (status.state !== "running" || status.back_to !== backTo) {
+                    location.reload();
+                    return;
+                }
+            }
+        } catch (e) {
+            // A dropped request: try again next time.
+        }
+        setTimeout(check, 5000);
+    };
+    setTimeout(check, 5000);
+}

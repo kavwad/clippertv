@@ -203,3 +203,32 @@ def test_long_ranges_come_back_one_csv_per_chunk(monkeypatch) -> None:
         ("2026-12-02", "2026-12-15"),
     ]
     assert texts == ["ACCOUNT NUMBER,TRIP ID\n1,t\n"]  # empty chunks dropped
+
+
+def test_chunks_are_spaced_out(monkeypatch) -> None:
+    from clippertv.ingest import clipper
+
+    waits: list[float] = []
+    monkeypatch.setattr(clipper, "download_csv", lambda s, a, b: "H\n")
+    monkeypatch.setattr(clipper.time, "sleep", waits.append)
+    clipper.download_transactions(
+        ClipperSession(), "2026-10-01", "2026-12-15", pause=2.0
+    )
+
+    # A wait between chunks, none before the first.
+    assert len(waits) == 2
+    assert all(1.0 <= w <= 3.0 for w in waits)
+
+
+def test_newest_first_reverses_the_chunks(monkeypatch) -> None:
+    from clippertv.ingest import clipper
+
+    asked = []
+    monkeypatch.setattr(
+        clipper, "download_csv", lambda s, a, b: asked.append(a) or "H\n"
+    )
+    chunks = clipper.iter_transactions(
+        ClipperSession(), "2026-10-01", "2026-12-15", newest_first=True
+    )
+    assert list(chunks) == ["H\n"] * 3
+    assert asked == ["2026-12-02", "2026-11-01", "2026-10-01"]

@@ -1,16 +1,26 @@
+{% set bank_card_note %}Rides paid by tapping a bank card or phone wallet aren't in your Clipper account, so they won't show up here.{% endset %}
 {% if stats is none %}
 <div class="page-heading panorama">
     <h1>Hi, {{ rider }}</h1>
 </div>
 <div class="panel empty-state">
     <span class="empty-card" aria-hidden="true"></span>
+    {% if import_state == "running" %}
+    <h2>Importing your rides</h2>
+    <p class="text-muted">We're downloading your ride history from Clipper. This page will update shortly.</p>
+    {% elif import_state == "stalled" %}
     <h2>No rides yet</h2>
-    {% if has_cards %}
-    <p class="text-muted">Your rides will appear here after the first import.</p>
+    <p class="text-muted">We weren't able to import your rides. We'll try again tomorrow morning.</p>
+    <a class="button" href="/settings">Manage cards</a>
+    {% elif has_cards %}
+    <h2>No rides yet</h2>
+    <p class="text-muted">New rides show up the morning after you take them. Cards you've hidden in Settings stay off the dashboard.</p>
     <a class="button" href="/settings">Manage cards</a>
     {% else %}
-    <p class="text-muted">Connect your Clipper account and your ride history will show up here.</p>
-    <a class="button" href="/settings#clipper-account">Connect Clipper</a>
+    <h2>No rides found</h2>
+    <p class="text-muted">Your Clipper account is connected, but it has no rides since January 2023. New rides will show up the morning after you take them.</p>
+    <p class="text-muted">{{ bank_card_note }}</p>
+    <a class="button" href="/settings">Settings</a>
     {% endif %}
 </div>
 {% else %}
@@ -25,6 +35,11 @@
     {% endif %}
 {% endmacro %}
 
+{% if import_state == "running" %}
+<div class="banner banner-info" role="status">Still importing older rides from Clipper{% if back_to_label %}: back to {{ back_to_label }} so far{% endif %}. This page will continue to update.</div>
+{% elif import_state == "stalled" %}
+<div class="banner banner-warn" role="status">Importing got stuck partway.{% if back_to_label %} We have your rides back to {{ back_to_label }}.{% endif %} We'll try again tomorrow morning.</div>
+{% endif %}
 <header class="panorama">
     <p class="eyebrow">{{ stats.most_recent_month }} {{ stats.year }}</p>
     <h1{% if rider|length > 6 %} class="long-name"{% endif %}>{{ rider }}’s <em>transit</em></h1>

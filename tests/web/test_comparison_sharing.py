@@ -1,5 +1,7 @@
 """End-to-end tests for comparison sharing through the web routes."""
 
+from datetime import datetime
+
 import libsql
 import pytest
 from fastapi.testclient import TestClient
@@ -53,9 +55,10 @@ def _client(store, user) -> TestClient:
 
 
 def _connected_user(store, email: str):
-    """A user who has connected Clipper, so / shows the dashboard."""
+    """A user who has connected Clipper and been fetched since."""
     user = store.create_user(email)
     store.set_clipper_credentials(user.id, "clipper@example.com", "pw")
+    store.record_fetch_success(user.id, datetime(2026, 12, 1, 13))
     return user
 
 
