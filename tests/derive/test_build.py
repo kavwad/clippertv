@@ -402,3 +402,14 @@ def test_a_manual_ride_does_not_split_a_chain_across_midnight():
     manual = {b.journey for b in built.boardings if b.source == "manual"}
     assert len(tapped) == 1
     assert manual.isdisjoint(tapped)
+
+
+def test_a_rebate_days_after_an_open_entry_is_ignored():
+    built = run(
+        statements=[
+            stmt(K1, "2024-04-08T08:21:00", "Entry Tag", "Caltrain", "$14.45"),
+            stmt(K1, "2024-04-10T09:00:00", "Rebate on Exit Tag", "Caltrain", "$6.75"),
+        ]
+    )
+    [b] = built.boardings
+    assert b.fare == pytest.approx(14.45)

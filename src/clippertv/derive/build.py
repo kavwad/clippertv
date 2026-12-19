@@ -248,13 +248,11 @@ def from_statements(
             elif t == "Rebate on Exit Tag":
                 # Caltrain and ferries charge the maximum fare at entry and
                 # print the refund at exit, often with no Exit Tag row.
-                b = open_entry.pop(r.participant, None)
-                if b is None:
-                    # No open entry: the operator's latest boarding, if it is
-                    # from the last few hours and not rebated already.
-                    b = last.get(op)
-                    if b is None or r.ts - b.ts > REBATE_WINDOW or id(b) in rebated:
-                        continue
+                # The open entry, else the operator's latest boarding; either
+                # way only one from the last few hours, and rebated once.
+                b = open_entry.pop(r.participant, None) or last.get(op)
+                if b is None or r.ts - b.ts > REBATE_WINDOW or id(b) in rebated:
+                    continue
                 rebated.add(id(b))
                 b.fare -= value
                 b.end_location = b.end_location or r.location or None
