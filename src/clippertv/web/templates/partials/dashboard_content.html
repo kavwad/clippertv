@@ -38,11 +38,11 @@
             <dd>{{ change(stats.cost_diff, stats.cost_diff_text, "$") }}</dd>
         </div>
     </dl>
+    {% if stats.updated %}
+    <p class="updated" title="When your rides were last fetched from Clipper">Updated {{ stats.updated }}</p>
+    {% endif %}
 </header>
 <div class="summary">
-    {% if stats.updated %}
-    <p class="updated" title="When your rides were last fetched from Clipper">Updated <strong>{{ stats.updated }}</strong></p>
-    {% endif %}
     <p>Most ridden {{ stats.month_phrase }} <strong>{{ stats.most_used_mode }}</strong>, {{ most_used_count }} {{ "ride" if most_used_count == 1 else "rides" }}</p>
     {% if saved_month.saved >= 1 %}
     <p title="{{ saved_month.free }} free and {{ saved_month.reduced }} reduced-fare {{ "transfer" if saved_month.count == 1 else "transfers" }}, compared with what you usually pay for the same ride"><strong>${{ "{:,.0f}".format(saved_month.saved) }}</strong> saved on transfers {{ stats.month_phrase }}</p>

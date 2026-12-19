@@ -150,7 +150,7 @@ def test_headline_compares_month_to_date(rider):
     assert "December 2026" in html
     assert "rides so far" in html
     assert "1 more than this point in November" in html
-    assert "Updated <strong>Dec 6</strong>" in html
+    assert "Updated Dec 6" in html
 
 
 def test_headline_uses_whole_months_once_the_data_moves_on(store):
@@ -162,7 +162,7 @@ def test_headline_uses_whole_months_once_the_data_moves_on(store):
     assert "November 2026" in html
     assert "so far" not in html
     assert "Most ridden in November" in html
-    assert "Updated <strong>Dec 1</strong>" in html
+    assert "Updated Dec 1" in html
 
 
 def test_headline_shows_transfer_savings(store):
