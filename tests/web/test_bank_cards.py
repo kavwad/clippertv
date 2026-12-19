@@ -144,3 +144,19 @@ def test_a_stale_bank_card_holds_back_data_as_of(env):
     assert ql.data_as_of(accounts) == datetime(2026, 11, 24, 18, 0)
     # A bank-card-only rider is as fresh as their last upload.
     assert ql.data_as_of([card.account_number]) == datetime(2026, 11, 24, 18, 0)
+
+
+def test_a_bank_card_only_rider_is_pointed_to_uploads(env):
+    store, _db = env
+    user = store.create_user("a@example.com")
+    store.create_bank_card(user.id, "Visa")
+    r = _client(user).get("/", follow_redirects=False)
+    assert r.status_code == 200
+    assert "Upload your bank card rides in Settings" in r.text
+
+
+def test_the_connect_form_points_bank_card_riders_below(env):
+    store, _db = env
+    user = store.create_user("a@example.com")
+    r = _client(user).get("/settings")
+    assert 'href="#bank-cards">upload them below</a>' in r.text
