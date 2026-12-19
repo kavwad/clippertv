@@ -7,11 +7,12 @@ Modal cron in ``modal_app.py``; any other scheduler can call it too.
 
 from __future__ import annotations
 
+import json
 import logging
 import random
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
 import requests
@@ -48,6 +49,10 @@ class IngestionResult:
     # A failure that is likely to clear by itself (Clipper or the network,
     # first time in a row). Health checks can let these pass.
     transient: bool = False
+    user_id: str | None = None
+    # Rows Clipper sent, new or not, and each card's newest ride among them.
+    seen_rows: int = 0
+    newest: dict[str, str] = field(default_factory=dict)
 
 
 def lookback_start(today: date, days: int, last_fetched: datetime | None) -> date:
@@ -79,6 +84,10 @@ def _store_downloads(store, user_id: str, downloads: list[dict]) -> StoreResult:
         result = store_rides(get_database(), parse_csv(download["content"]))
         total.new += result.new
         total.updated += result.updated
+        total.seen += result.seen
+        for account, when in result.newest.items():
+            if when > total.newest.get(account, ""):
+                total.newest[account] = when
         accounts.update(result.accounts)
     if accounts:
         store.discover_and_sync_cards(user_id, sorted(accounts))
@@ -93,8 +102,13 @@ def run_ingestion(
     dry_run: bool = False,
     retry_flagged: bool = True,
     pause: float = 0.0,
+    only: str | None = None,
+    trigger: str = "cli",
 ) -> list[IngestionResult]:
     """Download and ingest recent transactions for all users with credentials.
+
+    Each run (not dry runs) is logged in ``ingest_runs`` with ``trigger``, so
+    a run can be found after the scheduler's own logs expire.
 
     Reads Clipper credentials from the users table. Each user corresponds
     to one Clipper account. Downloads all cards' transactions and auto-discovers
@@ -109,12 +123,45 @@ def run_ingestion(
         retry_flagged: If False, skip users already asked to reconnect Clipper,
             so a daily run doesn't keep trying a password that may be wrong.
         pause: Seconds (jittered) to wait between accounts' logins.
+        only: Run just the user whose sign-in email starts with this
+            (case-insensitive). Raises ValueError unless exactly one matches.
+        trigger: What started the run, as logged (e.g. "daily", "manual").
 
     Returns:
         Per-account results with row counts or errors.
     """
+    if dry_run:
+        return _run(days, output_dir, dry_run, retry_flagged, pause, only)
+    run_id = _start_run(trigger, only)
+    try:
+        results = _run(days, output_dir, dry_run, retry_flagged, pause, only)
+    except BaseException:
+        _finish_run(run_id, [], crashed=True)
+        raise
+    _finish_run(run_id, results)
+    return results
+
+
+def _run(
+    days: int,
+    output_dir: str,
+    dry_run: bool,
+    retry_flagged: bool,
+    pause: float,
+    only: str | None,
+) -> list[IngestionResult]:
     store = _build_user_store()
     users = store.get_all_users_with_credentials()
+    if only:
+        wanted = only.strip().lower()
+        matches = [u for u in users if u.email.lower().startswith(wanted)]
+        if len(matches) != 1:
+            raise ValueError(
+                f"--only {only!r} matches {len(matches)} user(s) with Clipper"
+                " credentials; it must match exactly one"
+            )
+        users = matches
+        retry_flagged = True  # asked for by name
     if not users:
         log.warning("No users with credentials in database")
         return []
@@ -135,7 +182,11 @@ def run_ingestion(
             log.exception("Failed to record the failure for user %s", user_id)
         results.append(
             IngestionResult(
-                account=account, new_rows=0, error=error, transient=streak == 1
+                account=account,
+                new_rows=0,
+                error=error,
+                transient=streak == 1,
+                user_id=user_id,
             )
         )
 
@@ -157,6 +208,7 @@ def run_ingestion(
                     account=user.id,
                     new_rows=0,
                     error="could not decrypt stored credentials",
+                    user_id=user.id,
                 )
             )
             continue
@@ -192,13 +244,16 @@ def run_ingestion(
             log.exception("Download failed for %s", email)
             results.append(
                 IngestionResult(
-                    account=email, new_rows=0, error=f"{type(e).__name__}: {e}"
+                    account=email,
+                    new_rows=0,
+                    error=f"{type(e).__name__}: {e}",
+                    user_id=user.id,
                 )
             )
             continue
 
         if dry_run:
-            results.append(IngestionResult(account=email, new_rows=0))
+            results.append(IngestionResult(account=email, new_rows=0, user_id=user.id))
             continue
         fetched_at = datetime.now(UTC)
         try:
@@ -211,19 +266,95 @@ def run_ingestion(
             log.exception("Storing rides failed for %s", email)
             results.append(
                 IngestionResult(
-                    account=email, new_rows=0, error=f"{type(e).__name__}: {e}"
+                    account=email,
+                    new_rows=0,
+                    error=f"{type(e).__name__}: {e}",
+                    user_id=user.id,
                 )
             )
             continue
 
-        log.info("%s: %d new ride(s), %d corrected", email, stored.new, stored.updated)
-        results.append(IngestionResult(account=email, new_rows=stored.new))
+        log.info(
+            "%s: %d row(s) from Clipper, %d new, %d corrected; newest %s",
+            email,
+            stored.seen,
+            stored.new,
+            stored.updated,
+            stored.newest or "none",
+        )
+        results.append(
+            IngestionResult(
+                account=email,
+                new_rows=stored.new,
+                user_id=user.id,
+                seen_rows=stored.seen,
+                newest=stored.newest,
+            )
+        )
 
     if not dry_run and any(r.error is None for r in results):
         failed = _rebuild()
         if failed:
             results.append(failed)
     return results
+
+
+def _now() -> str:
+    return datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _start_run(trigger: str, only: str | None) -> int | None:
+    """Log the start of a run in ingest_runs; best effort (None on failure)."""
+    from clippertv.data.db import get_database
+
+    label = f"{trigger} --only {only}" if only else trigger
+    try:
+        db = get_database()
+        with db.transaction():
+            cur = db.execute(
+                "INSERT INTO ingest_runs (started_at, trigger, status)"
+                " VALUES (?, ?, 'running')",
+                [_now(), label],
+            )
+        return cur.lastrowid
+    except Exception:
+        log.exception("Could not log the start of the run")
+        return None
+
+
+def _finish_run(
+    run_id: int | None, results: list[IngestionResult], *, crashed: bool = False
+) -> None:
+    """Record a run's outcome. Account emails stay out; user ids identify."""
+    if run_id is None:
+        return
+    from clippertv.data.db import get_database
+
+    failures = [r for r in results if r.error]
+    status = "crashed" if crashed else ("failed" if failures else "ok")
+    detail = [
+        {k: v for k, v in asdict(r).items() if k != "account"}
+        | ({"step": r.account} if r.user_id is None else {})
+        for r in results
+    ]
+    try:
+        db = get_database()
+        with db.transaction():
+            db.execute(
+                "UPDATE ingest_runs SET finished_at = ?, status = ?, accounts = ?,"
+                " new_rows = ?, failures = ?, detail = ? WHERE id = ?",
+                [
+                    _now(),
+                    status,
+                    len(results),
+                    sum(r.new_rows for r in results),
+                    len(failures),
+                    json.dumps(detail),
+                    run_id,
+                ],
+            )
+    except Exception:
+        log.exception("Could not log the end of run %s", run_id)
 
 
 def _rebuild() -> IngestionResult | None:
@@ -256,6 +387,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--output", default="downloads", help="Download directory")
     parser.add_argument("--dry-run", action="store_true", help="Validate login only")
+    parser.add_argument(
+        "--only",
+        metavar="EMAIL_PREFIX",
+        help="Run just the user whose sign-in email starts with this",
+    )
     parser.add_argument("--verbose", "-v", action="store_true", help="Verbose logging")
     args = parser.parse_args(argv)
 
@@ -269,6 +405,7 @@ def main(argv: list[str] | None = None) -> int:
         days=args.days,
         output_dir=args.output,
         dry_run=args.dry_run,
+        only=args.only,
     )
 
     total_new = 0
@@ -279,7 +416,13 @@ def main(argv: list[str] | None = None) -> int:
             log.error("FAIL %s: %s", r.account, r.error)
         else:
             total_new += r.new_rows
-            log.info("OK   %s: %d new rows", r.account, r.new_rows)
+            log.info(
+                "OK   %s: %d row(s) from Clipper, %d new; newest %s",
+                r.account,
+                r.seen_rows,
+                r.new_rows,
+                r.newest or "none",
+            )
 
     log.info(
         "Done: %d account(s), %d new rows, %d failure(s)",

@@ -35,6 +35,10 @@ class StoreResult:
     new: int = 0
     updated: int = 0
     accounts: list[str] = field(default_factory=list)
+    # Rows Clipper sent (new, corrected or unchanged) and each card's newest
+    # ride in them, so "0 new" can be told apart from "Clipper sent nothing".
+    seen: int = 0
+    newest: dict[str, str] = field(default_factory=dict)
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -110,8 +114,15 @@ def store_rides(db: Database, rides: Sequence[CsvRide]) -> StoreResult:
                 [now, *part],
             )
 
+    newest: dict[str, str] = {}
+    for ride in latest.values():
+        when = _iso(ride.start_datetime)
+        if when and when > newest.get(ride.account_number, ""):
+            newest[ride.account_number] = when
     return StoreResult(
         new=len(new_rows),
         updated=len(changed),
         accounts=sorted({ride.account_number for ride in rides}),
+        seen=len(latest),
+        newest=newest,
     )

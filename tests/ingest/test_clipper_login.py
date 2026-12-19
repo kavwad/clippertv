@@ -81,8 +81,11 @@ def test_login_page_without_form_is_clipper_unavailable() -> None:
     [
         (503, b"unavailable", True),  # server error, after retries
         (404, b"<a href=/50x.html>", True),  # Clipper's 50x page as a 404
-        (404, b"not found", False),  # a plain 404 could be a refused session
-        (200, b"", False),  # empty data could be a refused session too
+        # The login was accepted moments before, and a wrong password fails at
+        # login, so these are Clipper's faults (a dropped session retries
+        # tomorrow anyway).
+        (404, b"not found", True),
+        (200, b"", True),
         (401, b"denied", False),  # may be the session or credentials: re-login
         (403, b"denied", False),
     ],

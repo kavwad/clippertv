@@ -113,15 +113,21 @@ LOGIN_SPACING_SECONDS = 20
     # requests with up to 3x60s retries, and Modal bills only actual runtime.
     timeout=3600,
 )
-def ingest(weekly: bool = False) -> dict[str, int]:
-    """Fetch recent rides for every account; ``weekly`` forces the long run."""
+def ingest(weekly: bool = False, only: str = "") -> dict[str, int]:
+    """Fetch recent rides for every account.
+
+    ``weekly`` forces the long run; ``only`` runs just the user whose sign-in
+    email starts with it (``modal run modal_app.py::ingest --only kavwad``).
+    """
     from datetime import datetime
     from zoneinfo import ZoneInfo
 
     from clippertv.scheduler.service import run_ingestion
 
     today = datetime.now(ZoneInfo("America/Los_Angeles"))
+    asked = weekly or bool(only)
     weekly = weekly or today.weekday() == WEEKLY_RUN_DAY
+    trigger = ("manual " if asked else "") + ("weekly" if weekly else "daily")
     healthcheck = os.environ.get("HEALTHCHECK_URL")
     try:
         results = run_ingestion(
@@ -129,6 +135,8 @@ def ingest(weekly: bool = False) -> dict[str, int]:
             output_dir="/tmp/downloads",
             retry_flagged=weekly,
             pause=LOGIN_SPACING_SECONDS,
+            only=only or None,
+            trigger=trigger,
         )
     except Exception as e:
         # Exception type only: its message can carry DB URLs or row data, and
@@ -141,14 +149,20 @@ def ingest(weekly: bool = False) -> dict[str, int]:
     # A first-time Clipper hiccup retries tomorrow, so it doesn't fail the
     # health check; a second day in a row, or anything else, does.
     alarming = [r for r in failures if not r.transient]
+    seen = sum(r.seen_rows for r in results)
+    newest = max((w for r in results for w in r.newest.values()), default="none")
     head = (
-        f"{'weekly' if weekly else 'daily'} ingest complete: "
-        f"{len(results)} account(s), {total_new} new row(s), "
+        f"{trigger} ingest complete: {len(results)} account(s), "
+        f"{seen} row(s) from Clipper, {total_new} new, newest ride {newest}; "
         f"{len(failures)} failure(s), {len(alarming)} not transient"
     )
     print(head)
-    for r in failures:
-        print(f"  FAILED {r.account}: {r.error}")
+    for r in results:
+        if r.error:
+            print(f"  FAILED {r.account}: {r.error}")
+        else:
+            cards = ", ".join(f"…{a[-4:]} {w}" for a, w in sorted(r.newest.items()))
+            print(f"  {r.account}: {r.seen_rows} seen, {r.new_rows} new; {cards}")
 
     # Ping success, or /fail if a failure needs attention. The summary goes in
     # the ping body so healthchecks.io keeps each run's outcome after Modal's

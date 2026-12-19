@@ -228,7 +228,7 @@ def validate_and_discover(email: str, password: str) -> list[str] | None:
             csv_content = download_csv(session, start, end)
         except ClipperAuthError:
             # Logged in, but the history request was refused: keep the
-            # credentials and let the monthly import find the cards later.
+            # credentials and let the daily import find the cards later.
             return []
         except requests.RequestException as e:
             raise ClipperUnavailable(f"Could not reach Clipper: {e}") from e
@@ -342,7 +342,10 @@ def download_csv(
             f" Response: {resp.text[:200]}"
         )
     if resp.status_code == 404:
-        raise ClipperAuthError(
+        # A known Clipper server fault, not a refused login: the session was
+        # accepted moments ago. Counting it against the password is what put
+        # the "reconnect Clipper" banner up after a bad Clipper day.
+        raise ClipperUnavailable(
             "CSV download endpoint returned 404."
             " This is a known Clipper server issue."
             f" Response: {resp.text[:200]}"
@@ -359,7 +362,8 @@ def download_csv(
         )
 
     if not resp.text:
-        raise ClipperAuthError(
+        # A CSV with no rides still has its header, so empty means Clipper failed.
+        raise ClipperUnavailable(
             "CSV download returned empty content."
             " This appears to be a Clipper server issue."
             " The endpoint exists but is not returning data."
