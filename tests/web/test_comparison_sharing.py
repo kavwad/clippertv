@@ -5,9 +5,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from clippertv.auth.crypto import CredentialEncryption
+from clippertv.data.db import Database
 from clippertv.data.migrate import migrate
 from clippertv.data.queries import QueryLayer
 from clippertv.data.user_store import UserStore
+from clippertv.derive.rebuild import rebuild
 from clippertv.web import auth as web_auth
 from clippertv.web.cf_access import HEADER_NAME, AccessVerifier
 from clippertv.web.deps import get_queries, get_user_store
@@ -34,13 +36,16 @@ def store(monkeypatch):
 
 
 def _add_trips(store, account: str, months: list[str]) -> None:
+    """Store one CSV ride per month and rebuild the totals the dashboard reads."""
     for i, month in enumerate(months):
         store.client.execute(
-            "INSERT INTO trips (account_number, trip_id, start_datetime, operator)"
-            " VALUES (?, ?, ?, 'BART')",
-            [account, f"{account}-{i}", f"{month}-05T08:00:00"],
+            "INSERT INTO raw_csv (trip_id, account_number, start_datetime, fare,"
+            " operator) VALUES (?, ?, ?, 2.5, 'BART')",
+            [f"{account}-{i}", account, f"{month}-05T08:00:00"],
         )
     store.client.commit()
+    conn = store.client
+    rebuild(Database(lambda: conn))
 
 
 def _client(store, user) -> TestClient:
@@ -112,7 +117,7 @@ def test_viewer_without_cards_still_sees_linked_friend(store, people):
     [invite] = store.get_incoming_invites(bob)
     store.accept_invite(bob, invite.share.id)
     for card in store.get_user_clipper_cards(alice.id):
-        store.delete_clipper_card(card.id)
+        store.set_card_hidden(card.id, True)
 
     assert _labels(_client(store, alice)) == ["Bob"]
 
@@ -203,3 +208,41 @@ def test_signed_out_page_needs_no_database(store):
     app.dependency_overrides[get_user_store] = broken
     resp = TestClient(app, follow_redirects=False).get("/login")
     assert resp.status_code == 401
+
+
+def test_hiding_a_card_leaves_its_trips_out_and_showing_brings_them_back(store):
+    user = _connected_user(store, "hider@example.com")
+    [card] = store.discover_and_sync_cards(user.id, ["777"])
+    _add_trips(store, "777", ["2026-01", "2026-02"])
+    client = _client(store, user)
+    assert sum(client.get("/api/trips").json()["datasets"][0]["data"]) == 2
+
+    resp = client.post(f"/settings/cards/{card.id}/visibility", data={"hidden": "true"})
+    assert resp.status_code == 200
+    assert "hidden from the dashboard" in resp.text
+    assert client.get("/api/trips").json()["datasets"] == []
+    assert "No trips yet" in client.get("/").text
+    # Still listed in Settings, so it can be shown again.
+    assert "777" in client.get("/settings").text
+
+    client.post(f"/settings/cards/{card.id}/visibility", data={"hidden": "false"})
+    assert sum(client.get("/api/trips").json()["datasets"][0]["data"]) == 2
+
+
+def test_someone_else_cannot_hide_your_card(store):
+    owner = _connected_user(store, "owner@example.com")
+    [card] = store.discover_and_sync_cards(owner.id, ["888"])
+    other = _connected_user(store, "other@example.com")
+    resp = _client(store, other).post(
+        f"/settings/cards/{card.id}/visibility", data={"hidden": "true"}
+    )
+    assert resp.status_code == 404
+    assert not store.get_clipper_card(card.id).hidden
+
+
+def test_summary_shows_journeys(store):
+    user = _connected_user(store, "journeys@example.com")
+    store.discover_and_sync_cards(user.id, ["999"])
+    _add_trips(store, "999", ["2026-03"])
+    html = _client(store, user).get("/").text
+    assert "1</strong> journey this month" in html

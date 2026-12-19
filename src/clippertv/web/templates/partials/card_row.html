@@ -1,4 +1,4 @@
-<div class="list-row" id="card-{{ card.id }}">
+<div class="list-row{% if card.hidden %} is-hidden{% endif %}" id="card-{{ card.id }}">
     <span class="mini-card" aria-hidden="true"></span>
     <div class="list-row-main">
         <form class="card-rename-form"
@@ -6,18 +6,27 @@
               hx-target="#card-{{ card.id }}"
               hx-swap="outerHTML">
             <input type="text"
-                   name="rider_name"
-                   value="{{ card.rider_name }}"
+                   name="card_name"
+                   value="{{ card.card_name }}"
                    maxlength="50"
                    class="card-name-input"
                    aria-label="Card name"
                    title="Click to rename">
         </form>
-        <span class="list-row-sub mono">{{ card.account_number }}</span>
+        <span class="list-row-sub mono">{{ card.account_number }}{% if card.hidden %} · hidden from the dashboard{% endif %}</span>
     </div>
+    {% if card.hidden %}
+    <button class="button-text"
+            hx-post="/settings/cards/{{ card.id }}/visibility"
+            hx-vals='{"hidden": "false"}'
+            hx-target="#card-{{ card.id }}"
+            hx-swap="outerHTML">Show</button>
+    {% else %}
     <button class="button-text danger"
-            hx-delete="/settings/cards/{{ card.id }}"
+            hx-post="/settings/cards/{{ card.id }}/visibility"
+            hx-vals='{"hidden": "true"}'
             hx-target="#card-{{ card.id }}"
             hx-swap="outerHTML"
-            hx-confirm="Delete this card?">Delete</button>
+            hx-confirm="Hide this card? Its trips leave your dashboard, and you can show it again here.">Hide</button>
+    {% endif %}
 </div>

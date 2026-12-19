@@ -1,24 +1,6 @@
 """Domain objects for the ClipperTV data pipeline."""
 
 from dataclasses import dataclass
-from datetime import datetime
-
-
-@dataclass(frozen=True)
-class Trip:
-    """Single trip record from the database."""
-
-    id: int
-    account_number: str
-    trip_id: str | None
-    start_datetime: datetime
-    end_datetime: datetime | None
-    start_location: str | None
-    end_location: str | None
-    fare: float | None
-    operator: str
-    pass_type: str | None
-    category: str  # derived via category_rules at query time
 
 
 @dataclass(frozen=True)
@@ -27,8 +9,9 @@ class AggregateBucket:
 
     period: str  # "2026-03", "2026", etc.
     category: str
-    count: int
-    total_fare: float
+    count: int  # boardings
+    total_fare: float  # spend: fares + passes + adjustments
+    journeys: int = 0
 
 
 @dataclass(frozen=True)

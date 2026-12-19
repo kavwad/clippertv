@@ -828,6 +828,11 @@ tbody tr:hover td {
     border-bottom: 1px solid var(--hairline);
 }
 
+.list-row.is-hidden .card-name-input,
+.list-row.is-hidden .mini-card {
+    opacity: 0.5;
+}
+
 .list-row:last-child {
     border-bottom: none;
 }

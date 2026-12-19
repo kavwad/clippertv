@@ -39,8 +39,9 @@
 </header>
 <div class="summary">
     <p>Most ridden <strong>{{ stats.most_used_mode }}</strong> · {{ most_used_count }} {{ "trip" if most_used_count == 1 else "trips" }}</p>
+    <p title="Taps within two hours of the first one count as one journey"><strong>{{ journeys_this_month }}</strong> {{ "journey" if journeys_this_month == 1 else "journeys" }} this month</p>
     {% if not stats.most_recent_month_is_january %}
-    <p>Year to date <strong>{{ "{:,}".format(yearly_trip_total) }} trips</strong> · ${{ "{:,}".format(yearly_cost_total) }} spent</p>
+    <p>Year to date <strong>{{ "{:,}".format(yearly_trip_total) }} trips</strong> · {{ "{:,}".format(yearly_journey_total) }} journeys · ${{ "{:,}".format(yearly_cost_total) }} spent</p>
     {% endif %}
 </div>
 

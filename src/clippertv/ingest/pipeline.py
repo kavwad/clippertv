@@ -27,9 +27,6 @@ _COLUMNS = (
     "operator",
     "pass_type",
 )
-# Until the dashboard reads the derived tables, new rides also go to the
-# old trips table, which it still reads.
-_LEGACY_COLUMNS = _COLUMNS[1:] + ("trip_id",)
 _IN_CHUNK = 200
 
 
@@ -112,16 +109,6 @@ def store_rides(db: Database, rides: Sequence[CsvRide]) -> StoreResult:
                 f"UPDATE raw_csv SET last_seen = ? WHERE trip_id IN ({marks})",
                 [now, *part],
             )
-
-        # Changed rows too: one stored without a start time is missing there,
-        # and OR IGNORE leaves rows the old table already has alone.
-        insert_rows(
-            db,
-            "trips",
-            _LEGACY_COLUMNS,
-            [v[1:] + (v[0],) for v in new_rows + changed if v[2] is not None],
-            verb="INSERT OR IGNORE",
-        )
 
     return StoreResult(
         new=len(new_rows),
