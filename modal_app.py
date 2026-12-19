@@ -137,62 +137,6 @@ def ingest() -> dict[str, int]:
     }
 
 
-# One-time history backfill. The statement files hold personal trip history, so
-# they never go in the repo: upload them to this Volume with a manifest.json
-# saying which account each file belongs to, then call the deployed function:
-#
-#   [{"kind": "statement", "file": "card-1.csv", "account": "100000000002"},
-#    {"kind": "monthly", "file": "data_k.csv", "account": "100000000002"}]
-#
-#   modal.Function.from_name("clippertv", "backfill").remote()
-#
-# "statement" files are what `clippertv-backfill parse-statement` writes from
-# Card Transaction History PDFs; "monthly" files are old-app monthly-statement
-# CSVs. Loading is idempotent, so running it twice adds nothing.
-backfill_volume = modal.Volume.from_name("clippertv-backfill", create_if_missing=True)
-
-
-@app.function(
-    image=image,
-    secrets=[clippertv_secret],
-    volumes={"/backfill": backfill_volume},
-    timeout=900,
-)
-def backfill() -> list[str]:
-    import json
-    from pathlib import Path
-
-    from clippertv.data.db import get_database
-    from clippertv.ingest.backfill import (
-        load_monthly,
-        load_statement,
-        read_monthly_csv,
-        read_statement_csv,
-    )
-
-    data = Path("/backfill")
-    db = get_database()
-    report = []
-    for entry in json.loads((data / "manifest.json").read_text()):
-        path = data / entry["file"]
-        if entry["kind"] == "statement":
-            new = load_statement(db, read_statement_csv(path), entry["account"])
-        elif entry["kind"] == "monthly":
-            rows = read_monthly_csv(path, entry.get("name"))
-            new = load_monthly(db, rows, entry["account"])
-        else:
-            raise ValueError(f"unknown kind: {entry['kind']}")
-        report.append(f"{entry['file']}: {new} new row(s)")
-        print(report[-1])
-
-    from clippertv.derive.rebuild import rebuild
-
-    built = rebuild(db)
-    report.append(f"rebuilt from {len(built.boardings)} boardings")
-    print(report[-1])
-    return report
-
-
 @app.function(image=image, secrets=[clippertv_secret], timeout=900)
 def rebuild() -> int:
     """Rebuild the derived tables by hand (the ingest does it after each run)."""

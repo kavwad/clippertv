@@ -47,7 +47,7 @@ See [CLAUDE.md](CLAUDE.md#deployment) for image/secret/CI details.
 ```
 clippertv/
 ├── src/clippertv/
-│   ├── ingest/            # CSV download, raw storage, one-time statement backfill
+│   ├── ingest/            # CSV download and raw storage
 │   ├── data/              # Models, Turso storage, DB client, user store, migrations
 │   ├── auth/              # Clipper credential encryption
 │   ├── analytics/         # Pass costs, categories, comparison, summary

@@ -21,7 +21,6 @@ clippertv-web = "clippertv.web.main:run"
 clipper-download = "clippertv.ingest.clipper:main"
 clippertv-ingest = "clippertv.scheduler.service:main"
 clippertv-migrate = "clippertv.data.migrate:main"
-clippertv-backfill = "clippertv.ingest.backfill:main"
 clippertv-rebuild = "clippertv.derive.rebuild:main"
 
 [build-system]
@@ -42,7 +41,6 @@ where = ["src"]
 dev = [
     "httpx>=0.29.0",
     "modal>=1.7.0",
-    "pdfplumber>=0.11.11",
     "pytest>=9.2.0",
     "ruff>=0.17.7",
     "ty>=1.4.0",
@@ -58,7 +56,6 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/ingest/test_clipper.py" = ["E501"]
-"tests/ingest/test_backfill.py" = ["E501"]
 
 [tool.ruff.lint.flake8-bugbear]
 # FastAPI's dependency markers belong in parameter defaults.

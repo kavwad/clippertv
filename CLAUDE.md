@@ -29,17 +29,18 @@ All runtime deps live in `[project.dependencies]` and install with `uv sync`:
 - HTTP: `requests`, `beautifulsoup4`
 - Web: `fastapi`, `jinja2`, `uvicorn`, `python-multipart`
 
-Dev/deploy tooling is in the `dev` dependency-group: `pytest`, `ruff`, `ty`, `modal`,
-`pdfplumber` (only for parsing statement PDFs in the one-time backfill).
+Dev/deploy tooling is in the `dev` dependency-group: `pytest`, `ruff`, `ty`, `modal`.
 
 ## Architecture
 
 ### Ingestion (`src/clippertv/ingest/`)
 - `clipper.py` - CSV downloader, `parse_csv()` → `CsvRide` rows, CLI entry point (`clipper-download`)
 - `pipeline.py` - `store_rides()`: upserts CSV rows into `raw_csv` on TRIP ID, exactly as delivered
-- `backfill.py` - One-time history backfill (`clippertv-backfill`): Card Transaction History PDFs → `raw_statement`, old-app monthly statements → `raw_monthly`
-
 Raw tables hold each source exactly as Clipper delivered it; nothing derived is stored there.
+`raw_statement` (Card Transaction History PDFs) and `raw_monthly` (the old app's parsed
+monthly statements) hold history older than the CSV. They were loaded once in Dec 2026 and
+nothing writes to them now, but every rebuild reads them, so never drop them. The loader
+that filled them is in git history (`src/clippertv/ingest/backfill.py`, removed after use).
 
 ### Scheduler (`src/clippertv/scheduler/`)
 - `service.py` - Platform-agnostic ingestion runner (`run_ingestion()`, `clippertv-ingest` CLI); reads Clipper credentials from DB. In production it runs as a monthly Modal cron in `modal_app.py` (see Deployment).
@@ -50,7 +51,7 @@ Raw tables hold each source exactly as Clipper delivered it; nothing derived is 
 - `migrate.py` - Migration runner (`clippertv-migrate`); applied versions live in `schema_migrations`
 - `migrations/` - Numbered `NNNN_name.sql` / `.py` (`up(conn)`) files; never edit one that has shipped, add a new one
 - `queries.py` - Dashboard queries: every number reads `monthly_totals` (plus the latest date from `boardings`)
-- `db.py` - `Database` (web, ingest, backfill): one connection per thread, stale-stream retry, rollback on failure, `transaction()`; `get_database()`; `insert_rows()` for multi-row inserts
+- `db.py` - `Database` (web, ingest, rebuild): one connection per thread, stale-stream retry, rollback on failure, `transaction()`; `get_database()`; `insert_rows()` for multi-row inserts
 - `turso_client.py` - Opens the Turso connection
 - `models.py` - Pydantic models (User, ClipperCard)
 - `user_store.py` - User/ClipperCard CRUD operations
@@ -58,7 +59,7 @@ Raw tables hold each source exactly as Clipper delivered it; nothing derived is 
 ### Derived layer (`src/clippertv/derive/`)
 - `modes.py` - Operator names and Muni mode (bus / Metro / streetcar / cable car) as tested code
 - `build.py` - Pure functions: raw rows → `boardings` (one per tap-on, exits folded in, journeys within 120 min), `purchases` (passes, reloads, adjustments) and `monthly_totals` per card, month and category. Source precedence and dedup rules are in its docstring
-- `rebuild.py` - `rebuild(db)`: replaces the derived tables in one transaction (`clippertv-rebuild`). Runs after every ingest and backfill, never from a web request
+- `rebuild.py` - `rebuild(db)`: replaces the derived tables in one transaction (`clippertv-rebuild`). Runs after every ingest, never from a web request
 
 Counts are boardings (every tap-on, $0 transfers included); journeys are a separate count. Spend = fares + passes + adjustments; reloads fund fares and are not spend.
 
@@ -91,7 +92,7 @@ Sign-in is handled by **Cloudflare Access** in front of `transit.kavehwaddell.co
 
 ### Identifier Conventions
 - **account_number** (long, e.g. `100000000002`): canonical Clipper account ID, stored in `trips.account_number` and `clipper_cards.account_number`. This is the join key.
-- **card_serial** (short, e.g. `1200000001`): physical card serial number. Only statement rows carry it (`raw_statement.card_serial`); the backfill files them under an account number.
+- **card_serial** (short, e.g. `1200000001`): physical card serial number. Only statement rows carry it (`raw_statement.card_serial`), filed under an account number.
 - **card_name** (display, e.g. `Card 1`, `Work`): the card's label, stored in `clipper_cards.card_name`. It names a card, never a person: whose rides they are comes from `clipper_cards.user_id`.
 - **hidden**: a hidden card keeps its stored rides but is left out of the dashboard, and the import won't re-add it.
 
@@ -112,7 +113,6 @@ Hosted on **Modal** (serverless; warm by day, scale-to-zero overnight). Entry po
   overnight and back to 1 in the morning (a deploy resets it to 1). Hours are
   `WARM_START_HOUR` / `WARM_END_HOUR` in `modal_app.py`.
 - `ingest` — monthly cron (`modal.Cron`, 08:00 `America/Los_Angeles` on the 1st) calling `run_ingestion(days=65)`.
-- `backfill` — not scheduled; loads the one-time history backfill from the `clippertv-backfill` Volume, then rebuilds.
 - `rebuild` — not scheduled; rebuilds the derived tables by hand.
 
 The app lives in the `kavwad` Modal workspace, not the CLI's global default profile:
@@ -122,7 +122,6 @@ The app lives in the `kavwad` Modal workspace, not the CLI's global default prof
 uv run modal run modal_migrate.py       # apply pending DB migrations (CD does this first)
 uv run modal deploy modal_app.py        # deploy both functions
 uv run modal run modal_app.py::ingest   # one-off ingest (e.g. backfill a gap)
-uv run modal run modal_app.py::backfill # load statement files from the clippertv-backfill Volume
 ```
 
 - **Image**: built from `pyproject.toml` + `uv.lock` via `uv_sync()`; the `clippertv`

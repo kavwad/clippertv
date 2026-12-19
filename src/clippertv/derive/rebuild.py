@@ -1,6 +1,6 @@
 """Rebuild the derived tables from the raw ones, in one transaction.
 
-Runs after every ingest and backfill, never from a web request, so the
+Runs after every ingest, never from a web request, so the
 dashboard reads either the old totals or the new ones, never a half-written
 mix.
 
