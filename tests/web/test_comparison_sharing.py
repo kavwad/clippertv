@@ -192,3 +192,15 @@ def test_page_shows_signed_in_user_and_reauth_banner(store):
     assert "Signed in as banner@example.com" in html
     html = _client(store, user).get("/").text
     assert "Your Clipper password needs updating" in html
+
+
+def test_signed_out_page_needs_no_database(store):
+    """Anonymous requests never build the user store, so /login still renders
+    when the database or ENCRYPTION_KEY is unavailable."""
+
+    def broken():
+        raise RuntimeError("database unavailable")
+
+    app.dependency_overrides[get_user_store] = broken
+    resp = TestClient(app, follow_redirects=False).get("/login")
+    assert resp.status_code == 401

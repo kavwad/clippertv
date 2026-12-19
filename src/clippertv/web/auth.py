@@ -69,14 +69,23 @@ def get_identity() -> AccessIdentity:
     return _identity
 
 
+def _user_store(request: Request) -> UserStore:
+    """``get_user_store``, honouring test overrides, built only when needed.
+
+    Not a ``Depends`` parameter: FastAPI would build it before the token is
+    checked, so a signed-out request would need a working database.
+    """
+    factory = request.app.dependency_overrides.get(get_user_store, get_user_store)
+    return factory()
+
+
 def current_user(
     request: Request,
     identity: AccessIdentity = Depends(get_identity),
-    store: UserStore = Depends(get_user_store),
 ) -> User | None:
     """The signed-in user, or None. Also kept on ``request.state`` for templates."""
     email = identity.email_for(request)
-    user = store.get_or_create_user_by_email(email) if email else None
+    user = _user_store(request).get_or_create_user_by_email(email) if email else None
     request.state.user = user
     return user
 
