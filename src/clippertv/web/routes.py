@@ -46,8 +46,11 @@ def _dashboard_context(user: User, accounts: list[str], ql: QueryLayer) -> dict:
     if not monthly:
         return {"rider": rider, "stats": None, "has_cards": bool(accounts)}
 
-    # Current and previous month for summary
-    all_periods = sorted({b.period for b in monthly})
+    # Current and previous month for summary: months with rides, so a pass
+    # bought on the 1st doesn't make an empty month "this month".
+    all_periods = sorted({b.period for b in monthly if b.count}) or sorted(
+        {b.period for b in monthly}
+    )
     current_period = all_periods[-1]
     prev_period = all_periods[-2] if len(all_periods) > 1 else None
 

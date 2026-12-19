@@ -246,3 +246,16 @@ def test_summary_shows_journeys(store):
     _add_trips(store, "999", ["2026-03"])
     html = _client(store, user).get("/").text
     assert "1</strong> journey this month" in html
+
+
+def test_a_month_with_only_a_pass_is_not_this_month(store):
+    user = _connected_user(store, "passholder@example.com")
+    store.discover_and_sync_cards(user.id, ["1010"])
+    _add_trips(store, "1010", ["2026-02"])
+    store.client.execute(
+        "INSERT INTO monthly_totals VALUES ('1010', '2026-03', 'Caltrain', 0, 0,"
+        " 0, 184.8, 0)"
+    )
+    store.client.commit()
+    html = _client(store, user).get("/").text
+    assert "February 2026" in html
