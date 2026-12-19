@@ -143,16 +143,28 @@ class QueryLayer:
     def data_as_of(self, account_numbers: list[str]) -> datetime | None:
         """When Clipper's ride history for these cards was last fetched (UTC).
 
-        Every import touches ``last_seen`` on each row it downloads, so the
-        latest one is when the data was current.
+        The daily import stamps ``users.last_fetched_at`` on each successful
+        fetch, rides or not; with several owners, the oldest stamp counts.
+        Cards whose owner has never been stamped fall back to the newest
+        ``raw_csv.last_seen``, which every import touches on the rows it
+        downloads.
         """
         if not account_numbers:
             return None
         ph = _placeholders(len(account_numbers))
         row = self.conn.execute(
-            f"SELECT MAX(last_seen) FROM raw_csv WHERE account_number IN ({ph})",
+            f"""
+            SELECT MIN(u.last_fetched_at)
+            FROM clipper_cards c JOIN users u ON u.id = c.user_id
+            WHERE c.account_number IN ({ph}) AND u.last_fetched_at IS NOT NULL
+            """,
             account_numbers,
         ).fetchone()
+        if not row or not row[0]:
+            row = self.conn.execute(
+                f"SELECT MAX(last_seen) FROM raw_csv WHERE account_number IN ({ph})",
+                account_numbers,
+            ).fetchone()
         if not row or not row[0]:
             return None
         return datetime.fromisoformat(row[0])
