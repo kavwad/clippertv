@@ -24,6 +24,32 @@ OPERATORS = {
     "Golden Gate Transit": "Golden Gate Transit",
     "VTA": "VTA",
     "Marin Transit": "Marin Transit",
+    # Other Clipper agencies, named ahead of anyone riding them. The CSV's
+    # exact strings for these are guesses (statements and the CSV agree on
+    # every name seen so far except Muni's): the ingest reports any operator
+    # it has never stored before, so a wrong guess shows up and can be fixed.
+    "County Connection": "County Connection",
+    "CCCTA": "County Connection",
+    "Tri Delta Transit": "Tri Delta Transit",
+    "Tri Delta": "Tri Delta Transit",
+    "WestCAT": "WestCAT",
+    "SolTrans": "SolTrans",
+    "FAST": "FAST",
+    "Fairfield and Suisun Transit": "FAST",
+    "VINE": "VINE",
+    "Napa VINE": "VINE",
+    "Napa Vine": "VINE",
+    "SMART": "SMART",
+    "Sonoma-Marin Area Rail Transit": "SMART",
+    "Santa Rosa CityBus": "Santa Rosa CityBus",
+    "Sonoma County Transit": "Sonoma County Transit",
+    "Petaluma Transit": "Petaluma Transit",
+    "Union City Transit": "Union City Transit",
+    "Vacaville City Coach": "Vacaville City Coach",
+    "City Coach": "Vacaville City Coach",
+    "Wheels": "Wheels",
+    "LAVTA": "Wheels",
+    "Dumbarton Express": "Dumbarton Express",
 }
 
 MUNI_BUS = "Muni Bus"

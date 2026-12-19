@@ -39,6 +39,10 @@ class StoreResult:
     # ride in them, so "0 new" can be told apart from "Clipper sent nothing".
     seen: int = 0
     newest: dict[str, str] = field(default_factory=dict)
+    # Operator and PASS names stored for the first time ever, so a new agency
+    # or fare product (a youth pass, BayPass) can be checked by a person.
+    new_operators: list[str] = field(default_factory=list)
+    new_passes: list[str] = field(default_factory=list)
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -73,6 +77,18 @@ def _existing(db: Database, trip_ids: Sequence[str]) -> dict[str, tuple[Any, ...
     return found
 
 
+def _unseen(db: Database, column: str, values: set[str]) -> list[str]:
+    """Which of ``values`` no stored row has in ``column`` yet."""
+    if not values:
+        return []
+    marks = ", ".join("?" * len(values))
+    rows = db.execute(
+        f"SELECT DISTINCT {column} FROM raw_csv WHERE {column} IN ({marks})",
+        sorted(values),
+    ).fetchall()
+    return sorted(values - {row[0] for row in rows})
+
+
 def store_rides(db: Database, rides: Sequence[CsvRide]) -> StoreResult:
     """Upsert rides into raw_csv in one transaction; report new and changed."""
     if not rides:
@@ -93,6 +109,9 @@ def store_rides(db: Database, rides: Sequence[CsvRide]) -> StoreResult:
             elif old != values:
                 changed.append(values)
 
+        # Before the insert, so "never stored" means before this batch.
+        new_operators = _unseen(db, "operator", {v[7] for v in new_rows if v[7]})
+        new_passes = _unseen(db, "pass_type", {v[8] for v in new_rows if v[8]})
         insert_rows(
             db,
             "raw_csv",
@@ -125,4 +144,6 @@ def store_rides(db: Database, rides: Sequence[CsvRide]) -> StoreResult:
         accounts=sorted({ride.account_number for ride in rides}),
         seen=len(latest),
         newest=newest,
+        new_operators=new_operators,
+        new_passes=new_passes,
     )
