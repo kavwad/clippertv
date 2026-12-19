@@ -63,6 +63,7 @@ Dev/deploy tooling is in the `dev` dependency-group: `pytest`, `ruff`, `ty`, `mo
 ### Web UI (`src/clippertv/web/`)
 - `main.py` - FastAPI app with Starlette `AuthenticationMiddleware`
 - `cf_access.py` - Verifies Cloudflare Access JWTs (signature, audience, issuer)
+- `same_origin.py` - Refuses cross-site POST/DELETE (CSRF) via `Sec-Fetch-Site` / `Origin`
 - `auth.py` - Access auth backend (creates a user on first sign-in), `require_auth`
 - `auth_routes.py` - "Not signed in" page and logout (ends the Access session)
 - `settings_routes.py` - Connect Clipper account, card management, categories
