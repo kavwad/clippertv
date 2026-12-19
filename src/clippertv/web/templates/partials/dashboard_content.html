@@ -38,9 +38,6 @@
             <dd>{{ change(stats.cost_diff, stats.cost_diff_text, "$") }}</dd>
         </div>
     </dl>
-    {% if stats.updated %}
-    <p class="updated" title="When your rides were last fetched from Clipper">Updated {{ stats.updated }}</p>
-    {% endif %}
 </header>
 <div class="summary">
     <p>Most ridden {{ stats.month_phrase }} <strong>{{ stats.most_used_mode }}</strong>, {{ most_used_count }} {{ "ride" if most_used_count == 1 else "rides" }}</p>
@@ -51,6 +48,9 @@
     <p>Year to date <strong>{{ "{:,}".format(yearly_trip_total) }} rides</strong>, ${{ "{:,}".format(yearly_cost_total) }} spent{% if saved_year.saved >= 1 %}, ${{ "{:,.0f}".format(saved_year.saved) }} saved on transfers{% endif %}</p>
     {% endif %}
 </div>
+{% if stats.updated %}
+<p class="updated" title="When your rides were last fetched from Clipper">Updated {{ stats.updated }}</p>
+{% endif %}
 
 <section class="chart-panel">
     <div class="chart-header">
