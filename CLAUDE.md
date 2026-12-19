@@ -47,7 +47,8 @@ Dev/deploy tooling is in the `dev` dependency-group: `pytest`, `ruff`, `ty`, `mo
 - `schema.py` - V2 table DDL (trips, manual_trips, category_rules) and seed data
 - `queries.py` - SQL query layer with category_rules JOIN, returns typed objects
 - `turso_store.py` - CSV transaction storage with trip_id dedup
-- `turso_client.py` - Database connection management
+- `db.py` - `Database`: one connection per thread, stale-stream retry, `transaction()`; `get_database()`
+- `turso_client.py` - Opens the Turso connection
 - `models.py` - Pydantic models (User, ClipperCard)
 - `user_store.py` - User/ClipperCard CRUD operations
 
@@ -61,10 +62,11 @@ Dev/deploy tooling is in the `dev` dependency-group: `pytest`, `ruff`, `ty`, `mo
 - `crypto.py` - CredentialEncryption (Fernet encryption for Clipper credentials)
 
 ### Web UI (`src/clippertv/web/`)
-- `main.py` - FastAPI app with Starlette `AuthenticationMiddleware`
+- `main.py` - FastAPI app: CSRF middleware, static files, routers
+- `deps.py` - Shared dependencies (`get_user_store`, `get_queries`); tests swap them via `app.dependency_overrides`
 - `cf_access.py` - Verifies Cloudflare Access JWTs (signature, audience, issuer)
 - `same_origin.py` - Refuses cross-site POST/DELETE (CSRF) via `Sec-Fetch-Site` / `Origin`
-- `auth.py` - Access auth backend (creates a user on first sign-in), `require_auth`
+- `auth.py` - `current_user` / `require_auth` dependencies (verify the Access token, create the user on first sign-in). Routes are sync `def`s, so blocking DB calls run in FastAPI's thread pool
 - `auth_routes.py` - "Not signed in" page and logout (ends the Access session)
 - `settings_routes.py` - Connect Clipper account, card management, categories
 - `routes.py` - Dashboard and API endpoints (uses queries + analytics, no pandas)

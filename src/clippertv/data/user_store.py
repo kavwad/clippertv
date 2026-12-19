@@ -96,14 +96,13 @@ class UserStore:
     def from_env(cls) -> "UserStore":
         """Build a UserStore from environment config."""
         from ..config import EnvConfig
-        from .turso_client import get_turso_client, initialize_database
+        from .db import get_database
 
-        initialize_database()
         enc_key = EnvConfig.ENCRYPTION_KEY
         if not enc_key:
             raise ValueError("ENCRYPTION_KEY must be set")
         return cls(
-            client=get_turso_client(),
+            client=get_database(),
             crypto=CredentialEncryption(encryption_key=enc_key),
         )
 

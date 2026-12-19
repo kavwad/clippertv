@@ -1,6 +1,5 @@
 """Tests for Cloudflare Access sign-in."""
 
-import asyncio
 import time
 from types import SimpleNamespace
 
@@ -9,7 +8,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from clippertv.web import auth as auth_module
-from clippertv.web.auth import AccessAuthBackend
+from clippertv.web.auth import AccessIdentity
 from clippertv.web.cf_access import AccessVerifier
 
 TEAM = "example.cloudflareaccess.com"
@@ -70,81 +69,50 @@ class TestAccessVerifier:
         assert v.issuer == f"https://{TEAM}"
 
 
-class _FakeStore:
-    def __init__(self):
-        self.emails: list[str] = []
-
-    def get_or_create_user_by_email(self, email):
-        self.emails.append(email)
-        return SimpleNamespace(id="u1", email=email, name=None, needs_reauth=False)
-
-
-@pytest.fixture
-def store(monkeypatch):
-    s = _FakeStore()
-    monkeypatch.setattr(auth_module, "get_user_store", lambda: s)
-    return s
-
-
 def _conn(headers=None, cookies=None):
     return SimpleNamespace(headers=headers or {}, cookies=cookies or {})
 
 
-def _auth(backend, conn):
-    return asyncio.run(backend.authenticate(conn))  # ty: ignore[invalid-argument-type]
-
-
-class TestAccessAuthBackend:
-    def test_header_token_signs_user_in(self, verifier, signing_key, store):
-        backend = AccessAuthBackend(verifier)
+class TestAccessIdentity:
+    def test_header_token_signs_user_in(self, verifier, signing_key):
         conn = _conn(headers={"cf-access-jwt-assertion": _token(signing_key)})
-        result = _auth(backend, conn)
-        assert result is not None
-        assert result[1].identity == "u1"
-        assert store.emails == ["rider@example.com"]
+        assert AccessIdentity(verifier).email_for(conn) == "rider@example.com"
 
-    def test_cookie_token_signs_user_in(self, verifier, signing_key, store):
-        backend = AccessAuthBackend(verifier)
+    def test_cookie_token_signs_user_in(self, verifier, signing_key):
         conn = _conn(cookies={"CF_Authorization": _token(signing_key)})
-        assert _auth(backend, conn) is not None
+        assert AccessIdentity(verifier).email_for(conn) == "rider@example.com"
 
-    def test_no_token_is_anonymous(self, verifier, store):
-        assert _auth(AccessAuthBackend(verifier), _conn()) is None
-        assert store.emails == []
+    def test_no_token_is_anonymous(self, verifier):
+        assert AccessIdentity(verifier).email_for(_conn()) is None
 
-    def test_bad_token_is_anonymous(self, verifier, store):
+    def test_bad_token_is_anonymous(self, verifier):
         conn = _conn(headers={"cf-access-jwt-assertion": "forged"})
-        assert _auth(AccessAuthBackend(verifier), conn) is None
-        assert store.emails == []
+        assert AccessIdentity(verifier).email_for(conn) is None
 
-    def test_unconfigured_without_dev_email_fails_closed(self, store, monkeypatch):
+    def test_unconfigured_without_dev_email_fails_closed(self, monkeypatch):
         cfg = auth_module.EnvConfig
         monkeypatch.setattr(cfg, "CF_ACCESS_TEAM_DOMAIN", None)
         monkeypatch.setattr(cfg, "CF_ACCESS_AUD", None)
         monkeypatch.setattr(cfg, "DEV_AUTH_EMAIL", None)
-        assert _auth(AccessAuthBackend(), _conn()) is None
+        assert AccessIdentity().email_for(_conn()) is None
 
-    def test_dev_email_used_only_when_access_unconfigured(self, store, monkeypatch):
+    def test_dev_email_used_only_when_access_unconfigured(self, monkeypatch):
         cfg = auth_module.EnvConfig
         monkeypatch.setattr(cfg, "CF_ACCESS_TEAM_DOMAIN", None)
         monkeypatch.setattr(cfg, "CF_ACCESS_AUD", None)
         monkeypatch.setattr(cfg, "DEV_AUTH_EMAIL", "Dev@Example.com")
-        assert _auth(AccessAuthBackend(), _conn()) is not None
-        assert store.emails == ["dev@example.com"]
+        assert AccessIdentity().email_for(_conn()) == "dev@example.com"
 
-    def test_dev_email_ignored_when_access_configured(
-        self, verifier, store, monkeypatch
-    ):
+    def test_dev_email_ignored_when_access_configured(self, verifier, monkeypatch):
         monkeypatch.setattr(auth_module.EnvConfig, "DEV_AUTH_EMAIL", "dev@x.com")
-        assert _auth(AccessAuthBackend(verifier), _conn()) is None
+        assert AccessIdentity(verifier).email_for(_conn()) is None
 
     @pytest.mark.parametrize(
         "team, aud", [("example.cloudflareaccess.com", None), (None, "aud")]
     )
-    def test_half_configured_access_fails_closed(self, store, monkeypatch, team, aud):
+    def test_half_configured_access_fails_closed(self, monkeypatch, team, aud):
         cfg = auth_module.EnvConfig
         monkeypatch.setattr(cfg, "CF_ACCESS_TEAM_DOMAIN", team)
         monkeypatch.setattr(cfg, "CF_ACCESS_AUD", aud)
         monkeypatch.setattr(cfg, "DEV_AUTH_EMAIL", "dev@example.com")
-        assert _auth(AccessAuthBackend(), _conn()) is None
-        assert store.emails == []
+        assert AccessIdentity().email_for(_conn()) is None

@@ -9,8 +9,8 @@ from clippertv.data.queries import QueryLayer
 from clippertv.data.schema import create_tables, seed_category_rules
 from clippertv.data.user_store import UserStore
 from clippertv.web import auth as web_auth
-from clippertv.web import routes as web_routes
 from clippertv.web.cf_access import HEADER_NAME, AccessVerifier
+from clippertv.web.deps import get_queries, get_user_store
 from clippertv.web.main import app
 
 
@@ -23,14 +23,15 @@ def store(monkeypatch):
         client=conn,
         crypto=CredentialEncryption(CredentialEncryption.generate_key()),
     )
-    monkeypatch.setattr(web_auth, "_user_store", store)
-    monkeypatch.setattr(web_routes, "_ql", QueryLayer(conn))
+    app.dependency_overrides[get_user_store] = lambda: store
+    app.dependency_overrides[get_queries] = lambda: QueryLayer(conn)
     # Stand in for Cloudflare Access: the "token" is just the signed-in email.
     # Signature checks are covered in test_access_auth.py.
     monkeypatch.setattr(web_auth.EnvConfig, "CF_ACCESS_TEAM_DOMAIN", "t.example")
     monkeypatch.setattr(web_auth.EnvConfig, "CF_ACCESS_AUD", "aud")
     monkeypatch.setattr(AccessVerifier, "email_from_token", lambda _self, t: t)
-    return store
+    yield store
+    app.dependency_overrides.clear()
 
 
 def _add_trips(store, account: str, months: list[str]) -> None:
@@ -158,3 +159,36 @@ def test_dashboard_compares_recorded_months(store):
     assert "January 2026" in html
     assert "Same as Nov 2025" in html
     assert "Year to date" not in html
+
+
+def test_static_files_skip_sign_in(store, monkeypatch):
+    """Static assets never resolve a user, so they never touch the database."""
+
+    def fail(_email):
+        raise AssertionError("static file looked up a user")
+
+    monkeypatch.setattr(store, "get_or_create_user_by_email", fail)
+    resp = TestClient(app, headers={HEADER_NAME: "a@example.com"}).get(
+        "/static/style.css"
+    )
+    assert resp.status_code == 200
+
+
+def test_signed_out_requests_go_to_login(store):
+    client = TestClient(app, follow_redirects=False)
+    resp = client.get("/")
+    assert resp.status_code == 303
+    assert resp.headers["location"] == "/login"
+    resp = client.get("/api/trips", headers={"HX-Request": "true"})
+    assert resp.status_code == 401
+    assert resp.headers["HX-Redirect"] == "/login"
+    assert client.get("/login").status_code == 401
+
+
+def test_page_shows_signed_in_user_and_reauth_banner(store):
+    user = _connected_user(store, "banner@example.com")
+    store.set_needs_reauth(user.id, True)
+    html = _client(store, user).get("/settings").text
+    assert "Signed in as banner@example.com" in html
+    html = _client(store, user).get("/").text
+    assert "Your Clipper password needs updating" in html

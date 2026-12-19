@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
+from fastapi import Request
 from fastapi.templating import Jinja2Templates
 
 WEB_DIR = Path(__file__).parent
@@ -33,9 +34,20 @@ def static_url(name: str) -> str:
     return f"/static/{name}?v={_ASSET_VERSION}"
 
 
+def _current_user(request: Request) -> dict:
+    """``current_user`` for every template: the signed-in User, or None.
+
+    Set by the ``current_user`` dependency; pages that don't ask for it (the
+    signed-out page, errors) render as signed out.
+    """
+    return {"current_user": getattr(request.state, "user", None)}
+
+
 def make_templates() -> Jinja2Templates:
     """Templates with ``static()`` available for cache-busted asset URLs."""
-    templates = Jinja2Templates(directory=WEB_DIR / "templates")
+    templates = Jinja2Templates(
+        directory=WEB_DIR / "templates", context_processors=[_current_user]
+    )
     # Jinja's globals are typed narrowly; any callable works at runtime.
     templates.env.globals["static"] = static_url  # ty: ignore[invalid-assignment]
     return templates

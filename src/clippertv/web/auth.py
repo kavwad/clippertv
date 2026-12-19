@@ -1,73 +1,35 @@
-"""Authentication backend and dependencies for ClipperTV web app.
+"""Who is signed in, as FastAPI dependencies.
 
 Sign-in is handled by Cloudflare Access in front of the app; see cf_access.py.
+The user is resolved by the ``current_user`` dependency, so only routes that
+ask for it pay for the token check and the user lookup: static files and the
+CSRF check never touch the database.
 """
 
 from __future__ import annotations
 
-import asyncio
 import logging
-from typing import TYPE_CHECKING
 
-from fastapi import Request
+from fastapi import Depends, Request
 from fastapi.responses import RedirectResponse, Response
-from starlette.authentication import (
-    AuthCredentials,
-    AuthenticationBackend,
-    BaseUser,
-)
+from starlette.requests import HTTPConnection
 
 from clippertv.config import EnvConfig
+from clippertv.data.models import User
 from clippertv.data.user_store import UserStore
 from clippertv.web.cf_access import COOKIE_NAME as ACCESS_COOKIE
 from clippertv.web.cf_access import HEADER_NAME as ACCESS_HEADER
 from clippertv.web.cf_access import AccessVerifier
-
-if TYPE_CHECKING:
-    from starlette.requests import HTTPConnection
-
-    from clippertv.data.models import User
+from clippertv.web.deps import get_user_store
 
 log = logging.getLogger(__name__)
 
-_user_store: UserStore | None = None
 
-
-def get_user_store() -> UserStore:
-    global _user_store
-    if _user_store is None:
-        _user_store = UserStore.from_env()
-    return _user_store
-
-
-class AuthenticatedUser(BaseUser):
-    """Wraps a clippertv User model for Starlette's auth system."""
-
-    def __init__(self, user: User) -> None:
-        self.user = user
-
-    @property
-    def is_authenticated(self) -> bool:
-        return True
-
-    @property
-    def display_name(self) -> str:
-        return self.user.name or self.user.email
-
-    @property
-    def identity(self) -> str:
-        return self.user.id
-
-    @property
-    def needs_reauth(self) -> bool:
-        return self.user.needs_reauth
-
-
-class AccessAuthBackend(AuthenticationBackend):
-    """Resolve the Cloudflare Access identity on each request to a User.
+class AccessIdentity:
+    """Turn a request's Cloudflare Access token into the signed-in email.
 
     Sign-in itself happens at Cloudflare, so a first visit by a new email
-    creates that user here (they connect Clipper afterwards in Settings).
+    creates that user (they connect Clipper afterwards in Settings).
     """
 
     def __init__(self, verifier: AccessVerifier | None = None) -> None:
@@ -81,7 +43,7 @@ class AccessAuthBackend(AuthenticationBackend):
                 self._verifier = AccessVerifier(team, aud)
         return self._verifier
 
-    async def _email_for(self, conn: HTTPConnection) -> str | None:
+    def email_for(self, request: HTTPConnection) -> str | None:
         verifier = self._get_verifier()
         if verifier is None:
             if EnvConfig.CF_ACCESS_TEAM_DOMAIN or EnvConfig.CF_ACCESS_AUD:
@@ -92,31 +54,39 @@ class AccessAuthBackend(AuthenticationBackend):
             dev_email = EnvConfig.DEV_AUTH_EMAIL
             return dev_email.strip().lower() if dev_email else None
 
-        token = conn.headers.get(ACCESS_HEADER) or conn.cookies.get(ACCESS_COOKIE)
+        token = request.headers.get(ACCESS_HEADER) or request.cookies.get(ACCESS_COOKIE)
         if not token:
             return None
-        # The first call fetches Cloudflare's signing keys over the network.
-        return await asyncio.to_thread(verifier.email_from_token, token)
-
-    async def authenticate(
-        self, conn: HTTPConnection
-    ) -> tuple[AuthCredentials, BaseUser] | None:
-        email = await self._email_for(conn)
-        if not email:
-            return None
-
-        user = get_user_store().get_or_create_user_by_email(email)
-        return AuthCredentials(["authenticated"]), AuthenticatedUser(user)
+        # The first call fetches Cloudflare's signing keys over the network;
+        # sync dependencies run in the thread pool, so that doesn't block.
+        return verifier.email_from_token(token)
 
 
-def require_auth(request: Request) -> User:
-    """FastAPI dependency — returns User or redirects to /login."""
-    if request.user.is_authenticated:
-        return request.user.user
+_identity = AccessIdentity()
 
+
+def get_identity() -> AccessIdentity:
+    return _identity
+
+
+def current_user(
+    request: Request,
+    identity: AccessIdentity = Depends(get_identity),
+    store: UserStore = Depends(get_user_store),
+) -> User | None:
+    """The signed-in user, or None. Also kept on ``request.state`` for templates."""
+    email = identity.email_for(request)
+    user = store.get_or_create_user_by_email(email) if email else None
+    request.state.user = user
+    return user
+
+
+def require_auth(request: Request, user: User | None = Depends(current_user)) -> User:
+    """The signed-in user; anyone else is sent to /login."""
+    if user is not None:
+        return user
     if request.headers.get("HX-Request"):
         raise _htmx_login_redirect()
-
     raise _html_login_redirect()
 
 

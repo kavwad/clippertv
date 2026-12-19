@@ -7,10 +7,12 @@ sign-out, which ends the Cloudflare Access session.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from clippertv.config import EnvConfig
+from clippertv.data.models import User
+from clippertv.web.auth import current_user
 from clippertv.web.templating import make_templates
 
 router = APIRouter()
@@ -21,9 +23,9 @@ ACCESS_LOGOUT_PATH = "/cdn-cgi/access/logout"
 
 
 @router.get("/login", response_class=HTMLResponse)
-async def login_page(request: Request):
+def login_page(request: Request, user: User | None = Depends(current_user)):
     """Point unauthenticated visitors at the public, Access-protected URL."""
-    if request.user.is_authenticated:
+    if user is not None:
         return RedirectResponse("/", status_code=303)
     return templates.TemplateResponse(
         request, "login.html", {"app_url": EnvConfig.APP_URL}, status_code=401
@@ -31,7 +33,7 @@ async def login_page(request: Request):
 
 
 @router.post("/logout")
-async def logout():
+def logout():
     """End the Cloudflare Access session (or just go home in local dev)."""
     behind_access = EnvConfig.CF_ACCESS_TEAM_DOMAIN and EnvConfig.CF_ACCESS_AUD
     target = ACCESS_LOGOUT_PATH if behind_access else "/"

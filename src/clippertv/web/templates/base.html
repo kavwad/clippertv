@@ -19,12 +19,12 @@
             <img src="{{ static('favicon.svg') }}" width="42" height="36" alt="">
             <span class="brand-name">Clipper<span class="brand-tv">TV</span></span>
         </a>
-        {% if request.user.is_authenticated %}
+        {% if current_user %}
         <nav class="site-nav">
             <a href="/" {% if request.url.path == "/" %}aria-current="page"{% endif %}><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg><span>Dashboard</span></a>
             <a href="/settings" {% if request.url.path == "/settings" %}aria-current="page"{% endif %}><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z"/></svg><span>Settings</span></a>
             <form method="post" action="/logout">
-                <button type="submit" class="nav-logout" title="Signed in as {{ request.user.user.email }}"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5"/></svg><span>Log out</span></button>
+                <button type="submit" class="nav-logout" title="Signed in as {{ current_user.email }}"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5"/></svg><span>Log out</span></button>
             </form>
         </nav>
         {% endif %}
@@ -32,7 +32,7 @@
     </div>
 
     <main class="page">
-        {% if request.user.is_authenticated and request.user.needs_reauth
+        {% if current_user and current_user.needs_reauth
               and request.url.path != "/settings" %}
         <div class="banner banner-warn">
             Your Clipper password needs updating.

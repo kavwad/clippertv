@@ -4,10 +4,9 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
-from starlette.middleware.authentication import AuthenticationMiddleware
 
 from clippertv.config import EnvConfig
-from clippertv.web.auth import AccessAuthBackend, auth_exception_handlers
+from clippertv.web.auth import auth_exception_handlers
 from clippertv.web.auth_routes import router as auth_router
 from clippertv.web.routes import router
 from clippertv.web.same_origin import SameOriginMiddleware
@@ -15,11 +14,9 @@ from clippertv.web.settings_routes import router as settings_router
 
 app = FastAPI(title="ClipperTV", description="Transit trip dashboard")
 
-# Authentication middleware — populates request.user on every request
-app.add_middleware(AuthenticationMiddleware, backend=AccessAuthBackend())  # type: ignore[arg-type]
-
-# Added last so it runs first: refuse forged cross-site form posts before auth.
-# ty can't match Starlette's ParamSpec middleware factory, as with auth above.
+# Refuse forged cross-site form posts before any route runs. Sign-in is checked
+# per route by the require_auth / current_user dependencies (web/auth.py), so
+# static files and refused posts never reach the database.
 app.add_middleware(
     SameOriginMiddleware,
     trusted_origins=[EnvConfig.APP_URL],
