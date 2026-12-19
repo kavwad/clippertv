@@ -15,10 +15,15 @@ Where sources overlap, each boarding is counted once:
    matched against all of the owner's cards.
    Contactless bank-card rows (uploaded by the rider) are taken whole: no
    other source has those taps.
-4. Hand-entered rides are added last. Two lists of them (the manual_trips
+4. Hand-entered rides are added next. Two lists of them (the manual_trips
    table and old monthly statements) can hold the same ride, so per owner,
    day and mode the larger count wins. A manual Caltrain, BART or ferry ride
    on a day with a tapped ride of that operator is taken to be that ride.
+
+5. Lyft Bike rides come from their own receipts and overlap nothing. They
+   belong to a person, not a card, so they sit under a per-user account key
+   (``bike_account``) and chain into journeys only with each other. A
+   receipt forwarded twice counts once.
 
 A month of CSV rides on a monthly pass that no statement purchase of that
 system covers (see ``inferred_passes``) gets one pass purchase
@@ -37,6 +42,7 @@ from datetime import date, datetime, timedelta
 
 from clippertv.derive.modes import (
     CALTRAIN_STATIONS,
+    LYFT_BIKE,
     MUNI_BUS,
     OPERATORS,
     SUBWAY_STATIONS,
@@ -105,6 +111,33 @@ class ManualRow:
     operator: str
 
 
+@dataclass(frozen=True)
+class BikeRide:
+    user_id: str
+    receipt: str
+    start: datetime
+    start_location: str | None
+    end_location: str | None
+    cost: float  # before Lyft Pass credits, like a Clipper fare paid pre-tax
+
+
+@dataclass(frozen=True)
+class BikeMembership:
+    user_id: str
+    ref: str
+    ts: datetime
+    product: str
+    amount: float
+
+
+BIKE_ACCOUNT_PREFIX = "lyftbike:"
+
+
+def bike_account(user_id: str) -> str:
+    """Account key for a user's Lyft Bike rides in the derived tables."""
+    return f"{BIKE_ACCOUNT_PREFIX}{user_id}"
+
+
 # --- Outputs ---
 
 
@@ -118,7 +151,7 @@ class Boarding:
     location: str | None
     route: str | None
     fare: float
-    source: str  # csv | bankcard | statement | monthly | manual
+    source: str  # csv | bankcard | statement | monthly | manual | lyft
     source_ref: str
     end_location: str | None = None
     journey: int = 0
@@ -570,6 +603,47 @@ def inferred_passes(
     return out
 
 
+def from_bikes(
+    rides: Iterable[BikeRide], memberships: Iterable[BikeMembership]
+) -> tuple[list[Boarding], list[Purchase]]:
+    boardings: list[Boarding] = []
+    seen: set[tuple[str, str]] = set()
+    for r in sorted(rides, key=lambda x: (x.start, x.receipt)):
+        if (r.user_id, r.receipt) in seen:
+            continue
+        seen.add((r.user_id, r.receipt))
+        boardings.append(
+            Boarding(
+                bike_account(r.user_id),
+                r.user_id,
+                r.start,
+                LYFT_BIKE,
+                LYFT_BIKE,
+                r.start_location,
+                None,
+                r.cost,
+                "lyft",
+                f"lyft:{r.receipt}",
+                end_location=r.end_location,
+            )
+        )
+    purchases = [
+        Purchase(
+            bike_account(m.user_id),
+            m.user_id,
+            m.ts,
+            "pass",
+            m.product,
+            m.amount,
+            LYFT_BIKE,
+            "lyft",
+            m.ref,
+        )
+        for m in memberships
+    ]
+    return boardings, purchases
+
+
 def add_journeys(boardings: list[Boarding]) -> None:
     """Number journeys: tapped boardings within 120 min of the chain's first one.
 
@@ -603,6 +677,8 @@ def build(
     manual_rows: Sequence[ManualRow],
     owners: dict[str, str],
     bank_rows: Sequence[CsvRow] = (),
+    bike_rides: Sequence[BikeRide] = (),
+    bike_memberships: Sequence[BikeMembership] = (),
 ) -> Built:
     stmt_b, stmt_p = from_statements(statement_rows, owners)
     kept: list[Boarding] = list(stmt_b)
@@ -656,6 +732,11 @@ def build(
 
     # 4. Hand-entered rides.
     kept.extend(manual_boardings(manual_rows, monthly_rows, kept, owners))
+
+    # 5. Lyft Bike rides and memberships.
+    bike_b, bike_p = from_bikes(bike_rides, bike_memberships)
+    kept.extend(bike_b)
+    purchases.extend(bike_p)
 
     add_journeys(kept)
     return Built(kept, purchases, monthly_totals(kept, purchases))

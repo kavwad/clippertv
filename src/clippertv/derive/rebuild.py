@@ -16,6 +16,8 @@ from datetime import UTC, date, datetime
 
 from clippertv.data.db import Database, insert_rows
 from clippertv.derive.build import (
+    BikeMembership,
+    BikeRide,
     Built,
     CsvRow,
     ManualRow,
@@ -23,6 +25,7 @@ from clippertv.derive.build import (
     StatementRow,
     build,
 )
+from clippertv.ingest.lyft_bike import parse_renewal, parse_ride
 from clippertv.stations.aliases import Resolver
 from clippertv.stations.fares import FareTable
 from clippertv.stations.gtfs import Distance, Station
@@ -48,6 +51,41 @@ def _owners(db: Database) -> dict[str, str]:
         " ORDER BY created_at DESC, user_id DESC"
     ).fetchall()
     return {account: user for account, user in rows}
+
+
+def _bikes(db: Database) -> tuple[list[BikeRide], list[BikeMembership]]:
+    """Ride and membership receipts among the stored Lyft Bike emails."""
+    rides: list[BikeRide] = []
+    memberships: list[BikeMembership] = []
+    rows = db.execute(
+        "SELECT message_id, user_id, received_at, body FROM raw_lyft_email"
+    ).fetchall()
+    for message_id, user_id, received_at, body in rows:
+        ride = parse_ride(body)
+        if ride is not None:
+            rides.append(
+                BikeRide(
+                    user_id,
+                    ride.receipt,
+                    ride.start,
+                    ride.start_location,
+                    ride.end_location,
+                    ride.cost,
+                )
+            )
+            continue
+        renewal = parse_renewal(body, datetime.fromisoformat(received_at))
+        if renewal is not None:
+            memberships.append(
+                BikeMembership(
+                    user_id,
+                    f"lyft-email:{message_id}",
+                    renewal.ts,
+                    renewal.product,
+                    renewal.total,
+                )
+            )
+    return rides, memberships
 
 
 def load(db: Database) -> Built:
@@ -99,6 +137,7 @@ def load(db: Database) -> Built:
             "SELECT id, account_number, start_datetime, operator FROM manual_trips"
         ).fetchall()
     ]
+    bike_rides, bike_memberships = _bikes(db)
     return build(
         csv_rows=csv_rows,
         statement_rows=statement_rows,
@@ -106,6 +145,8 @@ def load(db: Database) -> Built:
         manual_rows=manual_rows,
         owners=_owners(db),
         bank_rows=bank_rows,
+        bike_rides=bike_rides,
+        bike_memberships=bike_memberships,
     )
 
 

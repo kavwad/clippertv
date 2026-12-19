@@ -514,3 +514,23 @@ def test_bank_card_taps_are_boardings_of_their_own_card():
     # The Clipper card's ride is untouched, and counted on its own card.
     assert sum(t.boardings for k, t in built.totals.items() if k[0] == K1) == 1
     assert built.totals[(bank, "2026-12", "Ferry")].fares == pytest.approx(5.10)
+
+
+def test_bike_rides_are_their_own_journeys_and_dedupe_by_receipt():
+    from clippertv.derive.build import BikeRide, bike_account
+
+    ride = BikeRide("kaveh", "r1", ts("2026-12-01 08:00"), "Home", "16th St BART", 2.0)
+    built = build(
+        csv_rows=[csv_row(K1, "2026-12-01 08:20", "BART", 3.0, loc="16th St")],
+        statement_rows=[],
+        monthly_rows=[],
+        manual_rows=[],
+        owners=OWNERS,
+        bike_rides=[ride, ride],
+    )
+    bike = [b for b in built.boardings if b.source == "lyft"]
+    assert len(bike) == 1
+    assert bike[0].account_number == bike_account("kaveh")
+    assert bike[0].mode == "Lyft Bike"
+    # Journeys chain per account, so a ride to BART doesn't join the BART trip.
+    assert len({b.journey for b in built.boardings}) == 2

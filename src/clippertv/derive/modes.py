@@ -54,6 +54,7 @@ OPERATORS = {
     "Dumbarton Express": "Dumbarton Express",
 }
 
+LYFT_BIKE = "Lyft Bike"
 MUNI_BUS = "Muni Bus"
 MUNI_METRO = "Muni Metro"
 STREETCAR = "Historic Streetcar"  # the F (and the E, when it runs)
