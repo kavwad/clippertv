@@ -4,13 +4,15 @@ from datetime import date, datetime
 
 import pytest
 
-from clippertv.analytics.transfers import transfer_savings
+from clippertv.analytics.transfers import discounted_transfer, transfer_savings
 from clippertv.data.domain import Ride
 
 _ids = iter(range(1, 10_000))
 
 
-def ride(ts, operator, fare, *, transfer=False, start=None, end=None, src="csv"):
+def ride(
+    ts, operator, fare, *, transfer=False, start=None, end=None, src="csv", prev=None
+):
     return Ride(
         id=next(_ids),
         account_number="A",
@@ -24,6 +26,7 @@ def ride(ts, operator, fare, *, transfer=False, start=None, end=None, src="csv")
         source=src,
         journey=0,
         transfer=transfer,
+        prev_operator=prev,
     )
 
 
@@ -79,3 +82,43 @@ def test_only_counts_transfers_in_the_span():
         ride("2026-11-01T09:30", "Muni", 0.0, transfer=True),
     ]
     assert transfer_savings(rides, *DEC).count == 0
+
+
+YEAR_2021 = (date(2021, 1, 1), date(2022, 1, 1))
+
+
+def test_cross_operator_transfers_before_regional_discounts_save_nothing():
+    # A BART fare after Muni was a full fare before 2025-12-10, even if an
+    # older, cheaper fare sits in the history to compare against.
+    rides = [
+        ride("2021-03-01T08:00", "BART", 4.0, start="A", end="B"),
+        ride("2021-06-01T08:00", "Muni", 2.5),
+        ride(
+            "2021-06-01T08:20",
+            "BART",
+            3.7,
+            transfer=True,
+            start="A",
+            end="B",
+            prev="Muni",
+        ),
+    ]
+    assert transfer_savings(rides, *YEAR_2021).count == 0
+    assert not discounted_transfer(rides[2])
+
+
+def test_same_operator_transfers_count_in_any_year():
+    rides = [
+        ride("2021-05-01T09:00", "Muni", 2.5),
+        ride("2021-06-01T09:00", "Muni", 2.5),
+        ride("2021-06-01T09:30", "Muni", 0.0, transfer=True, prev="Muni"),
+    ]
+    got = transfer_savings(rides, *YEAR_2021)
+    assert (got.free, got.saved) == (1, pytest.approx(2.5))
+
+
+def test_regional_transfers_count_from_launch_day():
+    before = ride("2025-12-09T08:20", "BART", 1.55, transfer=True, prev="Muni")
+    after = ride("2025-12-10T08:20", "BART", 1.55, transfer=True, prev="Muni")
+    assert not discounted_transfer(before)
+    assert discounted_transfer(after)
