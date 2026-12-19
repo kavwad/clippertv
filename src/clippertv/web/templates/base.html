@@ -4,38 +4,56 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="htmx-config" content='{"globalViewTransitions": true}'>
-    <title>ClipperTV</title>
+    <meta name="theme-color" content="#006963">
+    <title>{% block title %}ClipperTV{% endblock %}</title>
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/static/style.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <script src="https://unpkg.com/htmx.org@2.0.4"></script>
     <script src="https://unpkg.com/htmx-ext-preload@2.1.0"></script>
 </head>
 <body hx-ext="preload">
-    {% if request.user.is_authenticated %}
-    <nav class="site-nav">
-        <span class="nav-user">{{ request.user.display_name }}</span>
-        <div class="nav-links">
-            <a href="/settings">Settings</a>
-            <form method="post" action="/logout" style="display:inline">
-                <button type="submit" class="nav-logout">Log out</button>
+    <div class="masthead">
+    <header class="site-header">
+        <a class="brand" href="/">
+            <img src="/static/favicon.svg" width="42" height="36" alt="">
+            <span class="brand-name">Clipper<span class="brand-tv">TV</span></span>
+        </a>
+        {% if request.user.is_authenticated %}
+        <nav class="site-nav">
+            <a href="/" {% if request.url.path == "/" %}aria-current="page"{% endif %}><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg><span>Dashboard</span></a>
+            <a href="/settings" {% if request.url.path == "/settings" %}aria-current="page"{% endif %}><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z"/></svg><span>Settings</span></a>
+            <form method="post" action="/logout">
+                <button type="submit" class="nav-logout" title="Signed in as {{ request.user.user.email }}"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5"/></svg><span>Log out</span></button>
             </form>
-        </div>
-    </nav>
-    {% if request.user.needs_reauth %}
-    <div class="reauth-banner">
-        Your Clipper credentials need updating.
-        <a href="/settings">Go to Settings</a> or log out and back in.
+        </nav>
+        {% endif %}
+    </header>
     </div>
-    {% endif %}
-    {% endif %}
-    {% block content %}{% endblock %}
+
+    <main class="page">
+        {% if request.user.is_authenticated and request.user.needs_reauth
+              and request.url.path != "/settings" %}
+        <div class="banner banner-warn">
+            Your Clipper password needs updating.
+            <a href="/settings#clipper-account">Update it in Settings</a>.
+        </div>
+        {% endif %}
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="site-footer">
+        ClipperTV is an unofficial project and isn't affiliated with Clipper or MTC.
+    </footer>
 
     <script>
         // Tab switching (used by dashboard.js)
         function switchTab(tabGroup, tabName) {
             const group = document.getElementById(tabGroup);
             group.querySelectorAll('.tab-btn').forEach(btn => {
-                btn.classList.toggle('active', btn.dataset.tab === tabName);
+                const on = btn.dataset.tab === tabName;
+                btn.classList.toggle('active', on);
+                btn.setAttribute('aria-selected', on);
             });
             group.querySelectorAll('.tab-content').forEach(content => {
                 content.classList.toggle('active', content.id === tabName);

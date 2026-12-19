@@ -1,55 +1,21 @@
-// Chart.js dark theme defaults
-Chart.defaults.color = '#a0a0a0';
-Chart.defaults.borderColor = '#2d3139';
+// Chart.js defaults to match style.css
+Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+Chart.defaults.font.size = 12;
+Chart.defaults.color = '#5d6c7c';
+Chart.defaults.borderColor = '#d8d8c9';
+Chart.defaults.plugins.legend.labels.usePointStyle = true;
+Chart.defaults.plugins.legend.labels.pointStyle = 'rectRounded';
+Chart.defaults.plugins.tooltip.backgroundColor = '#0d2238';
+Chart.defaults.plugins.tooltip.padding = 10;
+Chart.defaults.plugins.tooltip.cornerRadius = 8;
+Chart.defaults.plugins.tooltip.boxPadding = 4;
+Chart.defaults.plugins.tooltip.usePointStyle = true;
+
+// Month labels like "Jan 2025": skip some rather than tilt them
+const monthTicks = { maxRotation: 0, autoSkip: true, autoSkipPadding: 12 };
 
 // Track chart instances for cleanup on rider switch
 const charts = {};
-
-function getChartOptions() {
-    const mobile = window.innerWidth < 640;
-    return {
-        responsive: true,
-        maintainAspectRatio: true,
-        aspectRatio: mobile ? 1.2 : 2,
-        interaction: {
-            mode: 'index',
-            intersect: false,
-        },
-        plugins: {
-            legend: {
-                position: mobile ? 'bottom' : 'top',
-                labels: {
-                    boxWidth: 12,
-                    padding: 8,
-                }
-            },
-            tooltip: {
-                yAlign: 'bottom',
-                caretPadding: 32,
-                filter: item => item.raw !== 0,
-                callbacks: {
-                    footer: items => {
-                        const total = items.reduce((sum, item) => sum + item.raw, 0);
-                        return `Total: ${total}`;
-                    }
-                }
-            }
-        },
-        scales: {
-            x: {
-                stacked: true,
-                ticks: {
-                    maxRotation: 45,
-                    minRotation: 45,
-                }
-            },
-            y: {
-                stacked: true,
-                beginAtZero: true,
-            }
-        }
-    };
-}
 
 function destroyChart(name) {
     if (charts[name]) {
@@ -58,92 +24,104 @@ function destroyChart(name) {
     }
 }
 
-function revealChart(canvasId, skeletonId) {
-    const skeleton = document.getElementById(skeletonId);
-    const canvas = document.getElementById(canvasId);
-    if (skeleton) skeleton.style.display = 'none';
-    if (canvas) canvas.style.display = '';
+// API labels are English abbreviated months followed by a four-digit year.
+function monthIndex(label) {
+    const [month, year] = label.split(' ');
+    return year * 12 + 'JanFebMarAprMayJunJulAugSepOctNovDec'.indexOf(month) / 3;
 }
 
 function loadCharts() {
-    destroyChart('trip');
-    destroyChart('cost');
+    destroyChart('activity');
+    const canvas = document.getElementById('activity');
+    if (!canvas) return;
+    const status = canvas.previousElementSibling;
+    const range = document.getElementById('history');
+    const buttons = document.querySelectorAll('[data-metric]');
+    const cache = {};
+    let metric = 'trips';
 
-    const opts = getChartOptions();
+    function render() {
+        const source = cache[metric];
+        const money = metric === 'costs';
+        const format = value => (money ? '$' : '') + value.toLocaleString('en-US', {
+            maximumFractionDigits: money ? 2 : 0
+        });
+        const months = Number(range.value);
+        const last = monthIndex(source.labels.at(-1));
+        const start = months ? source.labels.findIndex(label => monthIndex(label) > last - months) : 0;
+        const labels = source.labels.slice(start);
+        const datasets = source.datasets.map(series => ({
+            ...series, data: series.data.slice(start)
+        })).filter(series => series.data.some(Boolean));
 
-    // Trip chart
-    const tripCanvas = document.getElementById('tripChart');
-    if (tripCanvas) {
-        fetch('/api/trips')
-            .then(r => r.json())
-            .then(data => {
-                revealChart('tripChart', 'tripSkeleton');
-                charts.trip = new Chart(tripCanvas, {
-                    type: 'bar',
-                    data: data,
-                    options: {
-                        ...opts,
-                        plugins: {
-                            ...opts.plugins,
-                            title: {
-                                display: true,
-                                text: 'Monthly trips',
-                                align: 'start',
-                                font: { size: 16, weight: 'normal' }
-                            }
+        destroyChart('activity');
+        status.hidden = true;
+        canvas.hidden = false;
+        canvas.setAttribute('aria-label', (money ? 'Spending' : 'Trips') + ' by month and transit service');
+        charts.activity = new Chart(canvas, {
+            type: 'bar',
+            data: { labels, datasets },
+            options: {
+                maintainAspectRatio: false,
+                animation: matchMedia('(prefers-reduced-motion: reduce)').matches ? false : { duration: 320 },
+                datasets: { bar: { borderRadius: 0, maxBarThickness: 42, categoryPercentage: .71 } },
+                interaction: { mode: 'index', intersect: false },
+                plugins: {
+                    legend: {
+                        position: 'bottom', align: 'center',
+                        labels: { boxHeight: 9, boxWidth: 9, padding: 18, pointStyle: 'rect' }
+                    },
+                    tooltip: {
+                        filter: item => item.raw !== 0,
+                        callbacks: {
+                            label: ctx => ctx.dataset.label + ': ' + format(ctx.raw),
+                            footer: items => 'Total: ' + format(items.reduce((sum, item) => sum + item.raw, 0))
                         }
                     }
-                });
-            });
-    }
-
-    // Cost chart
-    const costCanvas = document.getElementById('costChart');
-    if (costCanvas) {
-        fetch('/api/costs')
-            .then(r => r.json())
-            .then(data => {
-                revealChart('costChart', 'costSkeleton');
-                charts.cost = new Chart(costCanvas, {
-                    type: 'bar',
-                    data: data,
-                    options: {
-                        ...opts,
-                        plugins: {
-                            ...opts.plugins,
-                            title: {
-                                display: true,
-                                text: 'Monthly transit cost',
-                                align: 'start',
-                                font: { size: 16, weight: 'normal' }
-                            },
-                            tooltip: {
-                                yAlign: 'bottom',
-                                caretPadding: 32,
-                                filter: item => item.raw !== 0,
-                                callbacks: {
-                                    label: ctx => `${ctx.dataset.label}: $${Math.round(ctx.raw)}`,
-                                    footer: items => {
-                                        const total = items.reduce((sum, item) => sum + item.raw, 0);
-                                        return `Total: $${Math.round(total)}`;
-                                    }
-                                }
-                            }
-                        },
-                        scales: {
-                            ...opts.scales,
-                            y: {
-                                ...opts.scales.y,
-                                ticks: {
-                                    callback: val => `$${val}`
-                                }
-                            }
-                        }
+                },
+                scales: {
+                    x: {
+                        stacked: true, grid: { display: false }, border: { display: false },
+                        ticks: { ...monthTicks, padding: 8, callback(index) {
+                            const label = labels[index];
+                            return months && labels.length > 1 ? label.slice(0, 3) : label;
+                        } }
+                    },
+                    y: {
+                        stacked: true, beginAtZero: true, border: { display: false, dash: [4, 4] },
+                        ticks: { precision: 0, maxTicksLimit: 7, padding: 8, callback: format }
                     }
-                });
-            });
+                }
+            }
+        });
     }
 
+    async function selectMetric(key) {
+        metric = key;
+        buttons.forEach(btn => btn.setAttribute('aria-pressed', btn.dataset.metric === key));
+        status.className = 'chart-skeleton';
+        status.textContent = '';
+        status.hidden = false;
+        canvas.hidden = true;
+        try {
+            if (!cache[key]) {
+                const response = await fetch('/api/' + key);
+                if (!response.ok) throw new Error(response.status);
+                cache[key] = await response.json();
+            }
+            if (!canvas.isConnected || key !== metric) return;
+            if (cache[key].labels.length) return render();
+            status.textContent = 'No activity recorded yet.';
+        } catch {
+            if (key !== metric) return;
+            status.textContent = 'Activity unavailable. Select the metric again to retry.';
+        }
+        status.className = 'text-muted';
+    }
+
+    buttons.forEach(btn => btn.addEventListener('click', () => selectMetric(btn.dataset.metric)));
+    range.addEventListener('change', () => selectMetric(metric));
+    selectMetric(metric);
 }
 
 function loadComparisonChart() {
@@ -160,31 +138,31 @@ function loadComparisonChart() {
                 options: {
                     responsive: true,
                     maintainAspectRatio: true,
-                    aspectRatio: window.innerWidth < 640 ? 1.2 : 2,
+                    aspectRatio: window.innerWidth < 640 ? 1.1 : 2.4,
+                    elements: {
+                        line: { cubicInterpolationMode: 'monotone', borderWidth: 2.5 },
+                        point: { radius: 0, hoverRadius: 4 },
+                    },
                     interaction: {
                         mode: 'index',
                         intersect: false,
                     },
                     plugins: {
-                        title: {
-                            display: true,
-                            text: 'Trips per month',
-                            align: 'start',
-                            font: { size: 16, weight: 'normal' }
-                        },
                         legend: {
-                            position: 'top',
+                            position: 'bottom',
+                            align: 'start',
+                            labels: { boxWidth: 8, boxHeight: 8, padding: 14 },
                         }
                     },
                     scales: {
                         x: {
-                            ticks: {
-                                maxRotation: 45,
-                                minRotation: 45,
-                            }
+                            grid: { display: false },
+                            border: { display: false },
+                            ticks: monthTicks,
                         },
                         y: {
                             beginAtZero: true,
+                            border: { display: false },
                         }
                     }
                 }

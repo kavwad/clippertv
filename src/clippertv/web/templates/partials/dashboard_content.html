@@ -1,64 +1,83 @@
-{% if rider is none %}
-<div class="stats">
-    <p>No data yet. Use <code>clipper-download --ingest</code> to import transactions.</p>
+{% if stats is none %}
+<div class="page-heading panorama">
+    <h1>Hi, {{ rider }}</h1>
+</div>
+<div class="panel empty-state">
+    <span class="empty-card" aria-hidden="true"></span>
+    <h2>No trips yet</h2>
+    {% if has_cards %}
+    <p class="text-muted">Your trips will appear here after the first import.</p>
+    <a class="button" href="/settings">Manage cards</a>
+    {% else %}
+    <p class="text-muted">Connect your Clipper account and your trip history will show up here.</p>
+    <a class="button" href="/settings#clipper-account">Connect Clipper</a>
+    {% endif %}
 </div>
 {% else %}
 
-<div class="stats">
-    <p>
-        <strong>{{ rider }}</strong> took <span class="highlight">{{ stats.trips_this_month }}</span> trips in
-        {{ stats.most_recent_month }}, which cost
-        <span class="highlight">${{ stats.cost_this_month }}</span>.
-    </p>
-    <p>
-        {{ rider }} rode <strong>{{ stats.most_used_mode }}</strong> most, at
-        <strong>{{ most_used_count }}</strong> times.
-        Altogether, {{ rider }} took {{ stats.trip_diff|abs }} {{ stats.trip_diff_text }}
-        trips and paid ${{ stats.cost_diff|abs }} {{ stats.cost_diff_text }}
-        than the previous month.
-    </p>
-    {% if stats.pass_upshot is not none %}
-        {% if stats.pass_upshot < 0 %}
-        <p>This month, {{ rider }} saved <strong>${{ -stats.pass_upshot }}</strong> with a Caltrain pass.</p>
-        {% elif stats.pass_upshot > 0 %}
-        <p>This month, {{ rider }} spent an extra <strong>${{ stats.pass_upshot }}</strong> by getting a Caltrain pass (!!).</p>
-        {% else %}
-        <p>This month, {{ rider }} broke even with a Caltrain pass.</p>
-        {% endif %}
+{% macro change(diff, direction, prefix="") %}
+    {% if stats.previous %}
+        {% if diff %}{{ prefix }}{{ "{:,.0f}".format(diff) }} {{ direction }} than{% else %}Same as{% endif %} {{ stats.previous }}
+    {% else %}
+        First recorded month
     {% endif %}
+{% endmacro %}
+
+<header class="panorama">
+    <p class="eyebrow">{{ stats.most_recent_month }} {{ stats.year }}</p>
+    <h1{% if rider|length > 6 %} class="long-name"{% endif %}>{{ rider }}’s <em>transit</em></h1>
+    <dl class="totals">
+        <div>
+            <dt><b>{{ stats.trips_this_month }}</b> {{ "trip" if stats.trips_this_month == 1 else "trips" }}</dt>
+            <dd>{{ change(stats.trip_diff, stats.trip_diff_text) }}</dd>
+        </div>
+        <div>
+            <dt><b>${{ "{:,.0f}".format(stats.cost_this_month) }}</b> spent</dt>
+            <dd>{{ change(stats.cost_diff, stats.cost_diff_text, "$") }}</dd>
+        </div>
+    </dl>
+</header>
+<div class="summary">
+    <p>Most ridden <strong>{{ stats.most_used_mode }}</strong> · {{ most_used_count }} {{ "trip" if most_used_count == 1 else "trips" }}</p>
     {% if not stats.most_recent_month_is_january %}
-    <p>
-        This year, {{ rider }} has taken <strong>{{ yearly_trip_total }}</strong> trips,
-        costing <strong>${{ yearly_cost_total }}</strong>.
-    </p>
+    <p>Year to date <strong>{{ "{:,}".format(yearly_trip_total) }} trips</strong> · ${{ "{:,}".format(yearly_cost_total) }} spent</p>
     {% endif %}
 </div>
 
-<div class="chart-container">
-    <div class="chart-skeleton" id="tripSkeleton"></div>
-    <canvas id="tripChart" style="display:none"></canvas>
-</div>
+<section class="chart-panel">
+    <div class="chart-header">
+        <h2>Monthly activity</h2>
+        <div class="metrics" role="group" aria-label="Chart metric">
+            <button type="button" data-metric="trips" aria-pressed="true">Trips</button>
+            <button type="button" data-metric="costs" aria-pressed="false">Spending</button>
+        </div>
+        <select id="history" aria-label="Activity range">
+            <option value="12">Last 12 months</option>
+            <option value="6">Last 6 months</option>
+            <option value="0">All time</option>
+        </select>
+    </div>
+    <div class="plot">
+        <div class="chart-skeleton" role="status" aria-label="Loading activity"></div>
+        <canvas id="activity" hidden></canvas>
+    </div>
+</section>
 
-<div class="chart-container">
-    <div class="chart-skeleton" id="costSkeleton"></div>
-    <canvas id="costChart" style="display:none"></canvas>
-</div>
-
-<div class="tab-group" id="dataTabs">
-    <div class="tabs">
-        <button class="tab-btn active" data-tab="annual">Annual stats</button>
-        <button class="tab-btn" data-tab="monthly">Monthly stats</button>
-        <button class="tab-btn" data-tab="comparison">Comparison</button>
+<section class="tab-group" id="dataTabs">
+    <div class="tabs" role="tablist">
+        <button class="tab-btn active" data-tab="annual" role="tab" aria-selected="true">By year</button>
+        <button class="tab-btn" data-tab="monthly" role="tab" aria-selected="false">By month</button>
+        <button class="tab-btn" data-tab="comparison" role="tab" aria-selected="false">Friends</button>
     </div>
 
     <div id="table-tabs" hx-get="/partials/tables" hx-trigger="load" hx-swap="innerHTML">
-        <p class="htmx-indicator" style="color: var(--text-muted); padding: 1rem;">Loading tables...</p>
+        <p class="htmx-indicator text-muted">Loading tables...</p>
     </div>
 
     <div class="tab-content" id="comparison">
-        <div class="chart-container">
-            <canvas id="comparisonChart"></canvas>
-        </div>
+        <h3 class="table-heading">Trips per month</h3>
+        <canvas id="comparisonChart"></canvas>
+        <p class="text-muted fine-print">Add friends in <a href="/settings#compare">Settings</a>. Only trip counts are shared.</p>
     </div>
-</div>
+</section>
 {% endif %}

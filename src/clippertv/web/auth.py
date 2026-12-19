@@ -1,7 +1,12 @@
-"""Authentication backend and dependencies for ClipperTV web app."""
+"""Authentication backend and dependencies for ClipperTV web app.
+
+Sign-in is handled by Cloudflare Access in front of the app; see cf_access.py.
+"""
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from typing import TYPE_CHECKING
 
 from fastapi import Request
@@ -12,15 +17,18 @@ from starlette.authentication import (
     BaseUser,
 )
 
+from clippertv.config import EnvConfig
 from clippertv.data.user_store import UserStore
+from clippertv.web.cf_access import COOKIE_NAME as ACCESS_COOKIE
+from clippertv.web.cf_access import HEADER_NAME as ACCESS_HEADER
+from clippertv.web.cf_access import AccessVerifier
 
 if TYPE_CHECKING:
     from starlette.requests import HTTPConnection
 
     from clippertv.data.models import User
 
-COOKIE_NAME = "clippertv_token"
-COOKIE_MAX_AGE = 7 * 24 * 60 * 60  # 7 days
+log = logging.getLogger(__name__)
 
 _user_store: UserStore | None = None
 
@@ -30,11 +38,6 @@ def get_user_store() -> UserStore:
     if _user_store is None:
         _user_store = UserStore.from_env()
     return _user_store
-
-
-def get_auth_service():
-    """Convenience accessor for the AuthService from the cached UserStore."""
-    return get_user_store().auth
 
 
 class AuthenticatedUser(BaseUser):
@@ -60,26 +63,49 @@ class AuthenticatedUser(BaseUser):
         return self.user.needs_reauth
 
 
-class CookieAuthBackend(AuthenticationBackend):
-    """Read JWT from httpOnly cookie and resolve to User."""
+class AccessAuthBackend(AuthenticationBackend):
+    """Resolve the Cloudflare Access identity on each request to a User.
+
+    Sign-in itself happens at Cloudflare, so a first visit by a new email
+    creates that user here (they connect Clipper afterwards in Settings).
+    """
+
+    def __init__(self, verifier: AccessVerifier | None = None) -> None:
+        self._verifier = verifier
+
+    def _get_verifier(self) -> AccessVerifier | None:
+        if self._verifier is None:
+            team = EnvConfig.CF_ACCESS_TEAM_DOMAIN
+            aud = EnvConfig.CF_ACCESS_AUD
+            if team and aud:
+                self._verifier = AccessVerifier(team, aud)
+        return self._verifier
+
+    async def _email_for(self, conn: HTTPConnection) -> str | None:
+        verifier = self._get_verifier()
+        if verifier is None:
+            if EnvConfig.CF_ACCESS_TEAM_DOMAIN or EnvConfig.CF_ACCESS_AUD:
+                # Half-configured Access: fail closed rather than fall back.
+                log.error("Set both CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD")
+                return None
+            # Not behind Cloudflare Access: only local dev may stand in an email.
+            dev_email = EnvConfig.DEV_AUTH_EMAIL
+            return dev_email.strip().lower() if dev_email else None
+
+        token = conn.headers.get(ACCESS_HEADER) or conn.cookies.get(ACCESS_COOKIE)
+        if not token:
+            return None
+        # The first call fetches Cloudflare's signing keys over the network.
+        return await asyncio.to_thread(verifier.email_from_token, token)
 
     async def authenticate(
         self, conn: HTTPConnection
     ) -> tuple[AuthCredentials, BaseUser] | None:
-        token = conn.cookies.get(COOKIE_NAME)
-        if not token:
+        email = await self._email_for(conn)
+        if not email:
             return None
 
-        auth = get_auth_service()
-        user_id = auth.get_user_id_from_token(token)
-        if not user_id:
-            return None
-
-        store = get_user_store()
-        user = store.get_user_by_id(user_id)
-        if not user:
-            return None
-
+        user = get_user_store().get_or_create_user_by_email(email)
         return AuthCredentials(["authenticated"]), AuthenticatedUser(user)
 
 

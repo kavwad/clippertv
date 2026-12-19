@@ -5,7 +5,6 @@ from uuid import uuid4
 import pytest
 
 from clippertv.auth.crypto import CredentialEncryption
-from clippertv.auth.service import AuthService
 from clippertv.data.user_store import UserStore
 
 
@@ -22,12 +21,6 @@ def db_client():
 
 
 @pytest.fixture
-def auth_service():
-    """Create auth service for testing."""
-    return AuthService(secret_key="test-secret-key-for-user-store-testing")
-
-
-@pytest.fixture
 def crypto_service():
     """Create crypto service for testing."""
     test_key = CredentialEncryption.generate_key()
@@ -35,9 +28,9 @@ def crypto_service():
 
 
 @pytest.fixture
-def user_store(db_client, auth_service, crypto_service):
+def user_store(db_client, crypto_service):
     """Create user store for testing."""
-    return UserStore(client=db_client, auth_service=auth_service, crypto=crypto_service)
+    return UserStore(client=db_client, crypto=crypto_service)
 
 
 def _unique_email(prefix: str = "test") -> str:
@@ -48,31 +41,45 @@ class TestUserStore:
     """Integration tests for UserStore."""
 
     def test_create_user(self, user_store):
-        """Test creating a new user with Clipper credentials."""
+        """A new user starts with no Clipper credentials."""
         email = _unique_email("create")
-        user = user_store.create_user(email, "clipper_password_123")
+        user = user_store.create_user(email)
 
         assert user.id
         assert user.email == email
-        assert user.credentials_encrypted is not None
+        assert user.credentials_encrypted is None
         assert user.needs_reauth is False
+
+    def test_create_user_lowercases_email(self, user_store):
+        user = user_store.create_user("Mixed.Case@Example.com")
+        assert user.email == "mixed.case@example.com"
 
     def test_create_duplicate_user_raises_error(self, user_store):
         """Test that creating duplicate user raises error."""
         email = _unique_email("duplicate")
-        user_store.create_user(email, "password123")
+        user_store.create_user(email)
 
         with pytest.raises(ValueError, match="already exists"):
-            user_store.create_user(email, "password123")
+            user_store.create_user(email)
 
     def test_get_user_by_email(self, user_store):
         """Test retrieving user by email."""
         email = _unique_email("findme")
-        created = user_store.create_user(email, "password123")
+        created = user_store.create_user(email)
 
         found = user_store.get_user_by_email(email)
         assert found is not None
         assert found.id == created.id
+
+    def test_get_user_by_email_ignores_case(self, user_store, db_client):
+        """Rows saved before sign-in moved to Cloudflare may be mixed-case."""
+        db_client.execute(
+            "INSERT INTO users (id, email, password_hash) VALUES ('u1', ?, 'x')",
+            ["Old.User@Example.com"],
+        )
+        found = user_store.get_user_by_email("old.user@example.com")
+        assert found is not None
+        assert found.id == "u1"
 
     def test_get_user_by_email_not_found(self, user_store):
         """Test retrieving non-existent user returns None."""
@@ -81,52 +88,33 @@ class TestUserStore:
     def test_get_user_by_id(self, user_store):
         """Test retrieving user by ID."""
         email = _unique_email("findbyid")
-        created = user_store.create_user(email, "password123")
+        created = user_store.create_user(email)
 
         found = user_store.get_user_by_id(created.id)
         assert found is not None
         assert found.email == email
 
-    def test_verify_user_credentials_success(self, user_store):
-        """Test successful credential verification."""
-        email = _unique_email("verify")
-        created = user_store.create_user(email, "correct_password")
+    def test_get_or_create_user_by_email(self, user_store):
+        email = _unique_email("first_visit")
+        first = user_store.get_or_create_user_by_email(email)
+        again = user_store.get_or_create_user_by_email(email)
+        assert first.id == again.id
 
-        verified = user_store.verify_user_credentials(email, "correct_password")
-        assert verified is not None
-        assert verified.id == created.id
+    def test_set_clipper_credentials(self, user_store):
+        """Connecting Clipper stores encrypted creds and clears needs_reauth."""
+        user = user_store.create_user(_unique_email("connect"))
+        user_store.set_needs_reauth(user.id, True)
 
-    def test_verify_user_credentials_wrong_password(self, user_store):
-        """Test credential verification with wrong password."""
-        email = _unique_email("wrongpass")
-        user_store.create_user(email, "correct_password")
+        user_store.set_clipper_credentials(user.id, "rider@clipper.test", "pw")
 
-        assert user_store.verify_user_credentials(email, "wrong_password") is None
-
-    def test_verify_user_credentials_nonexistent_email(self, user_store):
-        """Test credential verification with non-existent email."""
-        assert user_store.verify_user_credentials("nope@example.com", "any") is None
-
-    def test_update_user_credentials(self, user_store):
-        """Test updating credentials after Clipper re-auth."""
-        email = _unique_email("update_creds")
-        user = user_store.create_user(email, "old_password")
-
-        user_store.update_user_credentials(user.id, email, "new_password")
-
-        # Old password should fail, new should pass
-        assert user_store.verify_user_credentials(email, "old_password") is None
-        assert user_store.verify_user_credentials(email, "new_password") is not None
-
-        # Encrypted creds should also be updated
         updated = user_store.get_user_by_id(user.id)
+        assert updated.needs_reauth is False
         creds = user_store.decrypt_user_credentials(updated)
-        assert creds["password"] == "new_password"
+        assert creds == {"username": "rider@clipper.test", "password": "pw"}
 
     def test_set_needs_reauth(self, user_store):
         """Test toggling needs_reauth flag."""
-        email = _unique_email("reauth")
-        user = user_store.create_user(email, "password123")
+        user = user_store.create_user(_unique_email("reauth"))
         assert user.needs_reauth is False
 
         user_store.set_needs_reauth(user.id, True)
@@ -138,22 +126,18 @@ class TestUserStore:
         assert updated.needs_reauth is False
 
     def test_get_all_users_with_credentials(self, user_store):
-        """Test retrieving users that have stored credentials."""
-        email = _unique_email("with_creds")
-        user_store.create_user(email, "password123")
+        """Only users who connected Clipper are returned."""
+        with_creds = user_store.create_user(_unique_email("with_creds"))
+        user_store.set_clipper_credentials(with_creds.id, "a@b.test", "pw")
+        without = user_store.create_user(_unique_email("without_creds"))
 
-        users = user_store.get_all_users_with_credentials()
-        assert any(u.email == email for u in users)
+        ids = {u.id for u in user_store.get_all_users_with_credentials()}
+        assert with_creds.id in ids
+        assert without.id not in ids
 
-    def test_decrypt_user_credentials(self, user_store):
-        """Test decrypting stored Clipper credentials."""
-        email = _unique_email("decrypt")
-        user = user_store.create_user(email, "my_clipper_pass")
-
-        creds = user_store.decrypt_user_credentials(user)
-        assert creds is not None
-        assert creds["username"] == email
-        assert creds["password"] == "my_clipper_pass"
+    def test_decrypt_user_credentials_none(self, user_store):
+        user = user_store.create_user(_unique_email("nocreds"))
+        assert user_store.decrypt_user_credentials(user) is None
 
 
 class TestClipperCardStore:
@@ -162,7 +146,7 @@ class TestClipperCardStore:
     def test_discover_and_sync_cards(self, user_store):
         """Test auto-discovery of cards from account numbers."""
         email = _unique_email("discover")
-        user = user_store.create_user(email, "password123")
+        user = user_store.create_user(email)
 
         cards = user_store.discover_and_sync_cards(user.id, ["111111111", "222222222"])
 
@@ -174,7 +158,7 @@ class TestClipperCardStore:
     def test_discover_skips_existing_cards(self, user_store):
         """Test that discovery doesn't duplicate existing cards."""
         email = _unique_email("no_dup")
-        user = user_store.create_user(email, "password123")
+        user = user_store.create_user(email)
 
         # First discovery
         user_store.discover_and_sync_cards(user.id, ["111111111"])
@@ -188,7 +172,7 @@ class TestClipperCardStore:
     def test_update_card_rider_name(self, user_store):
         """Test renaming a card."""
         email = _unique_email("rename")
-        user = user_store.create_user(email, "password123")
+        user = user_store.create_user(email)
         cards = user_store.discover_and_sync_cards(user.id, ["123456789"])
 
         user_store.update_card_rider_name(cards[0].id, "My BART Card")
@@ -199,7 +183,7 @@ class TestClipperCardStore:
     def test_delete_clipper_card(self, user_store):
         """Test deleting a Clipper card."""
         email = _unique_email("delete")
-        user = user_store.create_user(email, "password123")
+        user = user_store.create_user(email)
         cards = user_store.discover_and_sync_cards(user.id, ["555555555"])
 
         user_store.delete_clipper_card(cards[0].id)
@@ -208,7 +192,128 @@ class TestClipperCardStore:
     def test_get_user_clipper_cards_empty(self, user_store):
         """Test getting cards for user with no cards."""
         email = _unique_email("nocards")
-        user = user_store.create_user(email, "password123")
+        user = user_store.create_user(email)
 
         cards = user_store.get_user_clipper_cards(user.id)
         assert cards == []
+
+
+class TestComparisonSharing:
+    """Mutual, invite-and-accept comparison links."""
+
+    @pytest.fixture
+    def pair(self, user_store):
+        alice = user_store.create_user(_unique_email("alice"))
+        bob = user_store.create_user(_unique_email("bob"))
+        user_store.discover_and_sync_cards(alice.id, ["111", "222"])
+        user_store.discover_and_sync_cards(bob.id, ["333"])
+        return alice, bob
+
+    def _accounts(self, user_store, user):
+        return [
+            (u.id, accts) for u, accts in user_store.get_comparison_accounts(user.id)
+        ]
+
+    def test_no_links_compares_only_self(self, user_store, pair):
+        alice, _ = pair
+        assert self._accounts(user_store, alice) == [(alice.id, ["111", "222"])]
+
+    def test_pending_invite_shares_nothing(self, user_store, pair):
+        alice, bob = pair
+        assert user_store.invite_to_compare(alice, bob.email) == "invited"
+        assert self._accounts(user_store, alice) == [(alice.id, ["111", "222"])]
+        assert self._accounts(user_store, bob) == [(bob.id, ["333"])]
+
+    def test_accepted_invite_is_mutual(self, user_store, pair):
+        alice, bob = pair
+        user_store.invite_to_compare(alice, bob.email.upper())
+        [invite] = user_store.get_incoming_invites(bob)
+        assert invite.other_email == alice.email
+
+        assert user_store.accept_invite(bob, invite.share.id)
+
+        assert self._accounts(user_store, alice) == [
+            (alice.id, ["111", "222"]),
+            (bob.id, ["333"]),
+        ]
+        assert self._accounts(user_store, bob) == [
+            (bob.id, ["333"]),
+            (alice.id, ["111", "222"]),
+        ]
+        assert user_store.get_incoming_invites(bob) == []
+        assert [v.other_email for v in user_store.get_links(alice)] == [bob.email]
+        assert [v.other_email for v in user_store.get_links(bob)] == [alice.email]
+
+    def test_only_the_invitee_can_accept(self, user_store, pair):
+        alice, bob = pair
+        carol = user_store.create_user(_unique_email("carol"))
+        user_store.invite_to_compare(alice, bob.email)
+        [share] = user_store.get_outgoing_invites(alice)
+
+        assert not user_store.accept_invite(carol, share.share.id)
+        assert not user_store.accept_invite(alice, share.share.id)
+        assert user_store.get_links(alice) == []
+
+    def test_other_users_never_appear(self, user_store, pair):
+        alice, bob = pair
+        carol = user_store.create_user(_unique_email("carol"))
+        user_store.discover_and_sync_cards(carol.id, ["444"])
+        user_store.invite_to_compare(alice, bob.email)
+        [invite] = user_store.get_incoming_invites(bob)
+        user_store.accept_invite(bob, invite.share.id)
+
+        ids = [uid for uid, _ in self._accounts(user_store, carol)]
+        assert ids == [carol.id]
+        assert carol.id not in [uid for uid, _ in self._accounts(user_store, alice)]
+
+    def test_invite_before_signup_waits_for_account(self, user_store, pair):
+        alice, _ = pair
+        email = _unique_email("dana")
+        assert user_store.invite_to_compare(alice, email) == "invited"
+        dana = user_store.create_user(email)
+        [invite] = user_store.get_incoming_invites(dana)
+        assert invite.share.inviter_user_id == alice.id
+
+    def test_reverse_invite_accepts(self, user_store, pair):
+        alice, bob = pair
+        user_store.invite_to_compare(alice, bob.email)
+        assert user_store.invite_to_compare(bob, alice.email) == "accepted"
+        assert len(user_store.get_links(alice)) == 1
+        assert user_store.invite_to_compare(alice, bob.email) == "already_linked"
+
+    def test_duplicate_and_self_invites(self, user_store, pair):
+        alice, bob = pair
+        assert user_store.invite_to_compare(alice, alice.email) == "self"
+        user_store.invite_to_compare(alice, bob.email)
+        assert user_store.invite_to_compare(alice, bob.email) == "already_invited"
+        assert len(user_store.get_outgoing_invites(alice)) == 1
+
+    def test_either_side_can_remove(self, user_store, pair):
+        alice, bob = pair
+        user_store.invite_to_compare(alice, bob.email)
+        [invite] = user_store.get_incoming_invites(bob)
+        user_store.accept_invite(bob, invite.share.id)
+
+        assert user_store.remove_share(bob, invite.share.id)
+        assert self._accounts(user_store, alice) == [(alice.id, ["111", "222"])]
+        assert user_store.get_links(bob) == []
+
+    def test_outsider_cannot_remove(self, user_store, pair):
+        alice, bob = pair
+        carol = user_store.create_user(_unique_email("carol"))
+        user_store.invite_to_compare(alice, bob.email)
+        [share] = user_store.get_outgoing_invites(alice)
+        assert not user_store.remove_share(carol, share.share.id)
+        assert len(user_store.get_outgoing_invites(alice)) == 1
+
+    def test_display_name_and_public_label(self, user_store, pair):
+        alice, _ = pair
+        assert "@" not in alice.public_label
+        user_store.update_user_name(alice.id, "  Alice W  ")
+        updated = user_store.get_user_by_id(alice.id)
+        assert updated is not None
+        assert updated.public_label == "Alice W"
+        user_store.update_user_name(alice.id, "")
+        cleared = user_store.get_user_by_id(alice.id)
+        assert cleared is not None
+        assert cleared.name is None

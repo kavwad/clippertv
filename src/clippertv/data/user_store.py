@@ -2,10 +2,10 @@
 
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from ..auth.crypto import CredentialEncryption
-from ..auth.service import AuthService
-from .models import ClipperCard, User
+from .models import ClipperCard, ComparisonShare, ShareView, User
 
 
 def _parse_dt(val) -> datetime:
@@ -61,12 +61,35 @@ def _row_to_card(row) -> ClipperCard:
 _CARD_COLUMNS = "id, user_id, account_number, rider_name, created_at"
 
 
+def _row_to_share(row) -> ComparisonShare:
+    return ComparisonShare(
+        id=row[0],
+        inviter_user_id=row[1],
+        invitee_email=row[2],
+        invitee_user_id=row[3],
+        status=row[4],
+        created_at=_parse_dt(row[5]),
+    )
+
+
+_SHARE_COLUMNS = (
+    "id, inviter_user_id, invitee_email, invitee_user_id, status, created_at"
+)
+
+InviteResult = Literal[
+    "invited", "accepted", "already_invited", "already_linked", "self"
+]
+
+
+def _normalize_email(email: str) -> str:
+    return email.strip().lower()
+
+
 class UserStore:
     """Manage user accounts and Clipper cards."""
 
-    def __init__(self, client, auth_service: AuthService, crypto: CredentialEncryption):
+    def __init__(self, client, crypto: CredentialEncryption):
         self.client = client
-        self.auth = auth_service
         self.crypto = crypto
 
     @classmethod
@@ -76,52 +99,52 @@ class UserStore:
         from .turso_client import get_turso_client, initialize_database
 
         initialize_database()
-        key = EnvConfig.JWT_SECRET_KEY
         enc_key = EnvConfig.ENCRYPTION_KEY
-        if not key or not enc_key:
-            raise ValueError("JWT_SECRET_KEY and ENCRYPTION_KEY must be set")
+        if not enc_key:
+            raise ValueError("ENCRYPTION_KEY must be set")
         return cls(
             client=get_turso_client(),
-            auth_service=AuthService(
-                secret_key=key,
-                algorithm=EnvConfig.JWT_ALGORITHM,
-                token_expiry_days=EnvConfig.JWT_EXPIRY_DAYS,
-            ),
             crypto=CredentialEncryption(encryption_key=enc_key),
         )
 
     # --- Users ---
 
-    def create_user(self, email: str, password: str) -> User:
-        """Register new user from Clipper credentials."""
-        existing = self.get_user_by_email(email)
-        if existing:
+    def create_user(self, email: str) -> User:
+        """Register a new user, identified by their sign-in email.
+
+        Sign-in happens at Cloudflare Access, so there is no password here;
+        Clipper credentials are added later with ``set_clipper_credentials``.
+        """
+        email = email.strip().lower()
+        if self.get_user_by_email(email):
             raise ValueError(f"User with email {email} already exists")
 
         user_id = str(uuid.uuid4())
-        password_hash = self.auth.hash_password(password)
-        credentials_encrypted = self.crypto.encrypt_credentials(email, password)
         now = datetime.now().isoformat()
-
+        # password_hash is NOT NULL in older databases; it's unused now.
         self.client.execute(
             """
             INSERT INTO users
                 (id, email, password_hash, name, credentials_encrypted,
                  needs_reauth, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, 0, ?, ?)
+            VALUES (?, ?, '', NULL, NULL, 0, ?, ?)
             """,
-            [user_id, email, password_hash, None, credentials_encrypted, now, now],
+            [user_id, email, now, now],
         )
         self.client.commit()
         user = self.get_user_by_id(user_id)
         assert user is not None
         return user
 
+    def get_or_create_user_by_email(self, email: str) -> User:
+        """Return the user for a signed-in email, creating it on first visit."""
+        return self.get_user_by_email(email) or self.create_user(email)
+
     def get_user_by_email(self, email: str) -> User | None:
-        """Find user by email address."""
+        """Find user by email address (case-insensitive)."""
         result = self.client.execute(
-            f"SELECT {_USER_COLUMNS} FROM users WHERE email = ?",
-            [email],
+            f"SELECT {_USER_COLUMNS} FROM users WHERE lower(email) = ?",
+            [email.strip().lower()],
         )
         row = result.fetchone()
         return _row_to_user(row) if row else None
@@ -135,29 +158,16 @@ class UserStore:
         row = result.fetchone()
         return _row_to_user(row) if row else None
 
-    def verify_user_credentials(self, email: str, password: str) -> User | None:
-        """Authenticate user with email and password (bcrypt check)."""
-        result = self.client.execute(
-            f"SELECT password_hash, {_USER_COLUMNS} FROM users WHERE email = ?",
-            [email],
-        )
-        row = result.fetchone()
-        if not row:
-            return None
-        if not self.auth.verify_password(password, row[0]):
-            return None
-        # User columns start at index 1 (after password_hash)
-        return _row_to_user(row[1:])
-
-    def update_user_credentials(self, user_id: str, email: str, password: str) -> None:
-        """Update both bcrypt hash and encrypted creds (after Clipper re-auth)."""
-        password_hash = self.auth.hash_password(password)
-        credentials_encrypted = self.crypto.encrypt_credentials(email, password)
+    def set_clipper_credentials(
+        self, user_id: str, clipper_email: str, password: str
+    ) -> None:
+        """Store (encrypted) Clipper credentials and clear any re-login flag."""
+        credentials_encrypted = self.crypto.encrypt_credentials(clipper_email, password)
         now = datetime.now().isoformat()
         self.client.execute(
-            "UPDATE users SET password_hash = ?, credentials_encrypted = ?,"
+            "UPDATE users SET credentials_encrypted = ?,"
             " needs_reauth = 0, updated_at = ? WHERE id = ?",
-            [password_hash, credentials_encrypted, now, user_id],
+            [credentials_encrypted, now, user_id],
         )
         self.client.commit()
 
@@ -171,6 +181,16 @@ class UserStore:
         now = datetime.now().isoformat()
         self.client.execute(
             "UPDATE users SET display_categories = ?, updated_at = ? WHERE id = ?",
+            [val, now, user_id],
+        )
+        self.client.commit()
+
+    def update_user_name(self, user_id: str, name: str | None) -> None:
+        """Set the display name other people see (None clears it)."""
+        val = name.strip() if name and name.strip() else None
+        now = datetime.now().isoformat()
+        self.client.execute(
+            "UPDATE users SET name = ?, updated_at = ? WHERE id = ?",
             [val, now, user_id],
         )
         self.client.commit()
@@ -261,3 +281,187 @@ class UserStore:
         """Delete a Clipper card."""
         self.client.execute("DELETE FROM clipper_cards WHERE id = ?", [card_id])
         self.client.commit()
+
+    # --- Comparison sharing ---
+
+    def _get_share(self, share_id: str) -> ComparisonShare | None:
+        result = self.client.execute(
+            f"SELECT {_SHARE_COLUMNS} FROM comparison_shares WHERE id = ?",
+            [share_id],
+        )
+        row = result.fetchone()
+        return _row_to_share(row) if row else None
+
+    def _linked_user_ids(self, user_id: str) -> list[str]:
+        """IDs of users with an accepted share with this user, oldest first."""
+        result = self.client.execute(
+            "SELECT CASE WHEN inviter_user_id = ? THEN invitee_user_id"
+            " ELSE inviter_user_id END"
+            " FROM comparison_shares"
+            " WHERE status = 'accepted'"
+            " AND (inviter_user_id = ? OR invitee_user_id = ?)"
+            " ORDER BY created_at ASC",
+            [user_id, user_id, user_id],
+        )
+        return [row[0] for row in result.fetchall() if row[0]]
+
+    def invite_to_compare(self, inviter: User, email: str) -> InviteResult:
+        """Invite someone, by email, to a mutual comparison link.
+
+        The invite is stored against the email whether or not an account
+        exists, so the result never reveals whether one does. If the invitee
+        already invited the inviter, that invite is accepted instead.
+        """
+        target = _normalize_email(email)
+        if target == _normalize_email(inviter.email):
+            return "self"
+
+        result = self.client.execute(
+            f"SELECT {_SHARE_COLUMNS} FROM comparison_shares"
+            " WHERE inviter_user_id = ? AND invitee_email = ?",
+            [inviter.id, target],
+        )
+        row = result.fetchone()
+        if row:
+            existing = _row_to_share(row)
+            if existing.status == "accepted":
+                return "already_linked"
+            return "already_invited"
+
+        # A share in the other direction: they invited us (or we're linked).
+        result = self.client.execute(
+            "SELECT s.id, s.inviter_user_id, s.invitee_email, s.invitee_user_id,"
+            " s.status, s.created_at"
+            " FROM comparison_shares s JOIN users u ON u.id = s.inviter_user_id"
+            " WHERE lower(u.email) = ? AND s.invitee_email = ?",
+            [target, _normalize_email(inviter.email)],
+        )
+        row = result.fetchone()
+        if row:
+            reverse = _row_to_share(row)
+            if reverse.status == "accepted":
+                return "already_linked"
+            self.accept_invite(inviter, reverse.id)
+            return "accepted"
+
+        self.client.execute(
+            "INSERT INTO comparison_shares"
+            " (id, inviter_user_id, invitee_email, status, created_at)"
+            " VALUES (?, ?, ?, 'pending', ?)",
+            [str(uuid.uuid4()), inviter.id, target, datetime.now().isoformat()],
+        )
+        self.client.commit()
+        return "invited"
+
+    def accept_invite(self, user: User, share_id: str) -> bool:
+        """Accept a pending invite addressed to this user's email."""
+        share = self._get_share(share_id)
+        if (
+            not share
+            or share.status != "pending"
+            or share.invitee_email != _normalize_email(user.email)
+        ):
+            return False
+        self.client.execute(
+            "UPDATE comparison_shares SET status = 'accepted',"
+            " invitee_user_id = ?, accepted_at = ? WHERE id = ?",
+            [user.id, datetime.now().isoformat(), share_id],
+        )
+        self.client.commit()
+        return True
+
+    def remove_share(self, user: User, share_id: str) -> bool:
+        """Cancel, decline or unlink a share. Either side may remove it."""
+        share = self._get_share(share_id)
+        if not share:
+            return False
+        is_party = (
+            share.inviter_user_id == user.id
+            or share.invitee_user_id == user.id
+            or share.invitee_email == _normalize_email(user.email)
+        )
+        if not is_party:
+            return False
+        self.client.execute("DELETE FROM comparison_shares WHERE id = ?", [share_id])
+        self.client.commit()
+        return True
+
+    def get_incoming_invites(self, user: User) -> list[ShareView]:
+        """Pending invites addressed to this user, with who sent them."""
+        result = self.client.execute(
+            f"SELECT {_SHARE_COLUMNS} FROM comparison_shares"
+            " WHERE status = 'pending' AND invitee_email = ?"
+            " ORDER BY created_at ASC",
+            [_normalize_email(user.email)],
+        )
+        views = []
+        for row in result.fetchall():
+            share = _row_to_share(row)
+            inviter = self.get_user_by_id(share.inviter_user_id)
+            if inviter:
+                views.append(
+                    ShareView(
+                        share=share,
+                        other_label=inviter.public_label,
+                        other_email=inviter.email,
+                    )
+                )
+        return views
+
+    def get_outgoing_invites(self, user: User) -> list[ShareView]:
+        """Pending invites this user sent."""
+        result = self.client.execute(
+            f"SELECT {_SHARE_COLUMNS} FROM comparison_shares"
+            " WHERE status = 'pending' AND inviter_user_id = ?"
+            " ORDER BY created_at ASC",
+            [user.id],
+        )
+        return [
+            ShareView(
+                share=share,
+                other_label=share.invitee_email,
+                other_email=share.invitee_email,
+            )
+            for share in map(_row_to_share, result.fetchall())
+        ]
+
+    def get_links(self, user: User) -> list[ShareView]:
+        """Accepted links this user is part of, with the other person."""
+        result = self.client.execute(
+            f"SELECT {_SHARE_COLUMNS} FROM comparison_shares"
+            " WHERE status = 'accepted'"
+            " AND (inviter_user_id = ? OR invitee_user_id = ?)"
+            " ORDER BY created_at ASC",
+            [user.id, user.id],
+        )
+        views = []
+        for share in map(_row_to_share, result.fetchall()):
+            other_id = (
+                share.invitee_user_id
+                if share.inviter_user_id == user.id
+                else share.inviter_user_id
+            )
+            other = self.get_user_by_id(other_id) if other_id else None
+            if other:
+                views.append(
+                    ShareView(
+                        share=share,
+                        other_label=other.public_label,
+                        other_email=other.email,
+                    )
+                )
+        return views
+
+    def get_comparison_accounts(self, user_id: str) -> list[tuple[User, list[str]]]:
+        """The viewer plus users linked with them, each with account numbers.
+
+        The viewer comes first, then linked users in the order they linked.
+        Users without cards are omitted. Nobody else is ever included.
+        """
+        pairs = []
+        for uid in [user_id, *self._linked_user_ids(user_id)]:
+            user = self.get_user_by_id(uid)
+            accounts = [c.account_number for c in self.get_user_clipper_cards(uid)]
+            if user is not None and accounts:
+                pairs.append((user, accounts))
+        return pairs

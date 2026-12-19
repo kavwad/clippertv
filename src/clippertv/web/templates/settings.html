@@ -1,67 +1,140 @@
 {% extends "base.html" %}
 
+{% block title %}Settings · ClipperTV{% endblock %}
+
 {% block content %}
-<h1>Settings</h1>
+<h1 class="settings-title">Settings</h1>
 
-{% if user.needs_reauth %}
-<div class="reauth-banner">
-    Your Clipper password may have changed. Please
-    <a href="/logout" onclick="event.preventDefault(); document.getElementById('logout-form').submit();">log out</a>
-    and log back in to update your credentials.
-</div>
-<form id="logout-form" method="post" action="/logout" style="display:none"></form>
-{% endif %}
+<section class="panel settings-section" id="clipper-account">
+    <h2 class="panel-title">Clipper account</h2>
 
-<section class="settings-section">
-    <h2>Clipper Cards</h2>
+    {% if user.needs_reauth %}
+    <div class="banner banner-warn">
+        Clipper stopped accepting your saved password. Enter your current
+        Clipper password below to keep your trips updating.
+    </div>
+    {% elif clipper_email %}
+    <p class="status-line"><span class="status-dot" aria-hidden="true"></span>Connected as {{ clipper_email }}</p>
+    {% else %}
+    <p class="text-muted">
+        Connect your clippercard.com account so ClipperTV can import your trips.
+        Your Clipper password is stored encrypted and only used to download
+        your trip history.
+    </p>
+    {% endif %}
 
-    <div id="card-list">
+    {% if clipper_email and not user.needs_reauth %}
+    <details class="disclosure">
+        <summary>Change Clipper account or password</summary>
+    {% endif %}
+    <div id="connect-error"></div>
+    <form hx-post="/settings/clipper"
+          hx-target="#connect-error"
+          hx-swap="innerHTML"
+          hx-indicator="#connect-spinner"
+          hx-disabled-elt="button[type='submit']"
+          class="stack-form">
+        <label class="field">
+            <span class="field-label">Clipper email</span>
+            <input type="email" name="clipper_email"
+                   value="{{ clipper_email or user.email }}" required
+                   autocomplete="username" class="input">
+        </label>
+        <label class="field">
+            <span class="field-label">Clipper password</span>
+            <input type="password" name="clipper_password" required
+                   autocomplete="current-password" class="input">
+        </label>
+        <div class="form-actions">
+            <button type="submit" class="button">
+                {{ "Update" if clipper_email else "Connect Clipper" }}
+            </button>
+            <span id="connect-spinner" class="htmx-indicator text-muted">
+                Checking with Clipper...
+            </span>
+        </div>
+    </form>
+    {% if clipper_email and not user.needs_reauth %}
+    </details>
+    {% endif %}
+</section>
+
+<section class="panel settings-section">
+    <h2 class="panel-title">Cards</h2>
+    <p class="text-muted">Click a card's name to rename it.</p>
+
+    <div id="card-list" class="list">
         {% for card in cards %}
         {% include "partials/card_row.html" %}
         {% endfor %}
+        {% if not cards %}
+        <p class="text-muted">No cards found yet.{% if clipper_email %} Try refreshing from Clipper.{% endif %}</p>
+        {% endif %}
     </div>
 
-    {% if not cards %}
-    <p class="text-muted">No cards found. Try refreshing from Clipper.</p>
+    {% if clipper_email %}
+    <div class="form-actions">
+        <button class="button button-secondary"
+                hx-post="/settings/refresh-cards"
+                hx-target="#card-list"
+                hx-swap="innerHTML"
+                hx-indicator="#refresh-spinner">
+            Refresh cards from Clipper
+        </button>
+        <span id="refresh-spinner" class="htmx-indicator text-muted">Checking Clipper...</span>
+    </div>
     {% endif %}
-
-    <button class="form-button form-button-secondary"
-            hx-post="/settings/refresh-cards"
-            hx-target="#card-list"
-            hx-swap="innerHTML"
-            hx-indicator="#refresh-spinner">
-        Refresh cards from Clipper
-    </button>
-    <span id="refresh-spinner" class="htmx-indicator">Checking Clipper...</span>
 </section>
 
-<section class="settings-section">
-    <h2>Dashboard Categories</h2>
-    <p class="text-muted">Choose which transit categories appear on your dashboard. Unselected categories are grouped into "Other".</p>
+<section class="panel settings-section">
+    <h2 class="panel-title">Dashboard categories</h2>
+    <p class="text-muted">Choose which kinds of transit get their own color. The rest are grouped into "Other".</p>
 
     <form hx-post="/settings/categories"
           hx-swap="none"
           hx-indicator="#categories-spinner"
           hx-on::after-request="if(event.detail.successful) this.querySelector('.save-status').textContent = 'Saved'">
-        <div class="category-checkboxes">
+        <div class="chips">
             {% for cat in all_categories %}
-            <label class="category-checkbox">
+            <label class="chip">
                 <input type="checkbox" name="categories" value="{{ cat }}"
                        {{ "checked" if cat in selected_categories else "" }}>
+                <span class="chip-swatch" style="background: {{ color_map.get(cat, '#888888') }}"></span>
                 {{ cat }}
             </label>
             {% endfor %}
         </div>
-        <button type="submit" class="form-button form-button-secondary">
-            Save
-        </button>
-        <span id="categories-spinner" class="htmx-indicator">Saving...</span>
-        <span class="save-status"></span>
+        <div class="form-actions">
+            <button type="submit" class="button button-secondary">Save</button>
+            <span id="categories-spinner" class="htmx-indicator text-muted">Saving...</span>
+            <span class="save-status"></span>
+        </div>
     </form>
 </section>
 
-<section class="settings-section">
-    <h2>Account</h2>
-    <p class="text-muted">{{ user.email }}</p>
+<section class="panel settings-section" id="compare">
+    <h2 class="panel-title">Race with friends</h2>
+    <p class="text-muted">Link accounts to see each other's monthly trip counts on the dashboard. Links are mutual: once someone accepts, you both see each other. Only trip counts are shared, never fares, places or card details. Either of you can remove a link at any time.</p>
+    {% include "partials/sharing.html" %}
+</section>
+
+<section class="panel settings-section">
+    <h2 class="panel-title">Account</h2>
+    <p class="text-muted">Signed in as {{ user.email }}</p>
+    <form hx-post="/settings/name"
+          hx-swap="none"
+          hx-on::after-request="if(event.detail.successful) this.querySelector('.save-status').textContent = 'Saved'"
+          class="stack-form">
+        <label class="field">
+            <span class="field-label">Display name</span>
+            <input type="text" id="display-name" name="name" class="input"
+                   maxlength="50" value="{{ user.name or '' }}" placeholder="{{ user.public_label }}">
+            <span class="field-help">What linked friends see on their comparison chart. If blank, they see the part of your email before the @.</span>
+        </label>
+        <div class="form-actions">
+            <button type="submit" class="button button-secondary">Save</button>
+            <span class="save-status"></span>
+        </div>
+    </form>
 </section>
 {% endblock %}

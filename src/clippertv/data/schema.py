@@ -84,6 +84,31 @@ def create_tables(conn) -> None:
         "CREATE INDEX IF NOT EXISTS clipper_cards_user_id_idx ON clipper_cards(user_id)"
     )
 
+    # Mutual comparison sharing. An invite is keyed by the invitee's
+    # (lowercased) email so inviting never reveals whether an account exists;
+    # invitee_user_id is filled in when they accept.
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS comparison_shares (
+            id                      TEXT PRIMARY KEY,
+            inviter_user_id         TEXT NOT NULL,
+            invitee_email           TEXT NOT NULL,
+            invitee_user_id         TEXT,
+            status                  TEXT NOT NULL DEFAULT 'pending',
+            created_at              TEXT DEFAULT (datetime('now')),
+            accepted_at             TEXT,
+            FOREIGN KEY (inviter_user_id) REFERENCES users(id) ON DELETE CASCADE,
+            FOREIGN KEY (invitee_user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+    """)
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS comparison_shares_pair_idx"
+        " ON comparison_shares(inviter_user_id, invitee_email)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS comparison_shares_invitee_email_idx"
+        " ON comparison_shares(invitee_email)"
+    )
+
     conn.execute("""
         CREATE TABLE IF NOT EXISTS category_rules (
             id        INTEGER PRIMARY KEY AUTOINCREMENT,

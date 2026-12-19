@@ -6,10 +6,10 @@ from pydantic import BaseModel, EmailStr, Field
 
 
 class User(BaseModel):
-    """User account model — identity is a Clipper account."""
+    """User account, identified by their Cloudflare Access sign-in email."""
 
     id: str = Field(..., description="Unique user identifier")
-    email: EmailStr = Field(..., description="Clipper account email")
+    email: EmailStr = Field(..., description="Sign-in email (from Cloudflare Access)")
     name: str | None = Field(None, description="User's display name")
     credentials_encrypted: str | None = Field(
         None, description="Fernet-encrypted Clipper password for scraping"
@@ -30,6 +30,40 @@ class User(BaseModel):
     class Config:
         from_attributes = True
 
+    @property
+    def public_label(self) -> str:
+        """Label shown to other people: display name, else email local part.
+
+        Never the full email, so a linked friend's chart doesn't expose it.
+        """
+        if self.name and self.name.strip():
+            return self.name.strip()
+        local = self.email.split("@", 1)[0]
+        return local.capitalize() if local.isalpha() else local
+
+
+class ComparisonShare(BaseModel):
+    """A mutual comparison link between two users, pending or accepted."""
+
+    id: str = Field(..., description="Unique share identifier")
+    inviter_user_id: str = Field(..., description="User who sent the invite")
+    invitee_email: str = Field(..., description="Invited email, lowercased")
+    invitee_user_id: str | None = Field(
+        None, description="Invitee's user ID, set on acceptance"
+    )
+    status: str = Field(..., description="'pending' or 'accepted'")
+    created_at: datetime = Field(
+        default_factory=datetime.now, description="Invite timestamp"
+    )
+
+
+class ShareView(BaseModel):
+    """A share as one user sees it, with the other person resolved."""
+
+    share: ComparisonShare
+    other_label: str = Field(..., description="Other person's display label")
+    other_email: str = Field(..., description="Other person's email")
+
 
 class ClipperCard(BaseModel):
     """Clipper card associated with user."""
@@ -48,11 +82,3 @@ class ClipperCard(BaseModel):
 
     class Config:
         from_attributes = True
-
-
-class AuthToken(BaseModel):
-    """JWT authentication token."""
-
-    access_token: str = Field(..., description="JWT access token")
-    token_type: str = Field(default="bearer", description="Token type")
-    expires_in: int = Field(..., description="Token expiration time in seconds")

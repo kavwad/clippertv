@@ -90,3 +90,13 @@ def test_validate_clipper_unavailable_propagates(mock_login, mock_download):
     mock_download.side_effect = ClipperUnavailable("CSV download failed: 503")
     with pytest.raises(ClipperUnavailable):
         validate_and_discover("user@example.com", "password")
+
+
+@patch("clippertv.ingest.clipper.login")
+def test_validate_network_failure_is_unavailable(mock_login):
+    """Not reaching Clipper at all says nothing about the password."""
+    import requests
+
+    mock_login.side_effect = requests.ConnectionError("proxy refused")
+    with pytest.raises(ClipperUnavailable):
+        validate_and_discover("user@example.com", "password")

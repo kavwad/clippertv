@@ -49,7 +49,7 @@ clippertv/
 ├── src/clippertv/
 │   ├── ingest/            # CSV download, parsing, storage
 │   ├── data/              # Models, Turso storage, DB client, user store
-│   ├── auth/              # JWT auth, credential encryption
+│   ├── auth/              # Clipper credential encryption
 │   ├── analytics/         # Pass costs, categories, comparison, summary
 │   ├── scheduler/         # Platform-agnostic ingestion runner
 │   ├── web/               # FastAPI app, auth middleware, routes, templates

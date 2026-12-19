@@ -25,7 +25,7 @@ uv run python migrations/run_migration.py      # run SQL/Python migrations
 
 All runtime deps live in `[project.dependencies]` and install with `uv sync`:
 - Database: `libsql` (Turso client)
-- Auth: `pyjwt`, `bcrypt`, `cryptography`, `pydantic[email]`
+- Auth: `pyjwt` (Cloudflare Access tokens), `cryptography`, `pydantic[email]`
 - HTTP: `requests`, `bs4`
 - Data: `pandas`
 - Web: `fastapi`, `jinja2`, `uvicorn`, `python-multipart`
@@ -48,7 +48,7 @@ Dev/deploy tooling is in the `dev` dependency-group: `pytest`, `ruff`, `ty`, `mo
 - `queries.py` - SQL query layer with category_rules JOIN, returns typed objects
 - `turso_store.py` - CSV transaction storage with trip_id dedup
 - `turso_client.py` - Database connection management
-- `models.py` - Pydantic models (User, ClipperCard, AuthToken)
+- `models.py` - Pydantic models (User, ClipperCard)
 - `user_store.py` - User/ClipperCard CRUD operations
 
 ### Analytics (`src/clippertv/analytics/`)
@@ -58,14 +58,14 @@ Dev/deploy tooling is in the `dev` dependency-group: `pytest`, `ruff`, `ty`, `mo
 - `summary.py` - Dashboard summary stats
 
 ### Authentication (`src/clippertv/auth/`)
-- `service.py` - AuthService (JWT tokens, password hashing with bcrypt)
 - `crypto.py` - CredentialEncryption (Fernet encryption for Clipper credentials)
 
 ### Web UI (`src/clippertv/web/`)
 - `main.py` - FastAPI app with Starlette `AuthenticationMiddleware`
-- `auth.py` - Cookie-based auth backend, `require_auth` dependency
-- `auth_routes.py` - Login/logout + Clipper credential validation on signup
-- `settings_routes.py` - Card management (add/remove Clipper cards)
+- `cf_access.py` - Verifies Cloudflare Access JWTs (signature, audience, issuer)
+- `auth.py` - Access auth backend (creates a user on first sign-in), `require_auth`
+- `auth_routes.py` - "Not signed in" page and logout (ends the Access session)
+- `settings_routes.py` - Connect Clipper account, card management, categories
 - `routes.py` - Dashboard and API endpoints (uses queries + analytics, no pandas)
 - `static/` - `dashboard.js`, `style.css`
 - `templates/` - Jinja2 templates with Chart.js and HTMX
@@ -75,7 +75,7 @@ Dev/deploy tooling is in the `dev` dependency-group: `pytest`, `ruff`, `ty`, `mo
 - `EnvConfig` - Environment variables (DB, JWT, encryption keys)
 
 ### Identity Model
-Users sign up with a ClipperTV account (email + password). During signup or in settings, they link Clipper cards by providing clippercard.com credentials, which are validated against the Clipper API and stored encrypted. Each user can have multiple cards; the dashboard is scoped to the authenticated user's cards.
+Sign-in is handled by **Cloudflare Access** in front of `transit.kavehwaddell.com`; the app has no passwords of its own. Each request carries a signed Access JWT (`Cf-Access-Jwt-Assertion` header / `CF_Authorization` cookie), which the app verifies and maps to a user by email, creating the user on first visit. Users then connect their Clipper account in Settings: the clippercard.com credentials are validated against Clipper, stored encrypted, and used by the monthly ingest. Each user can have multiple cards; the dashboard is scoped to the authenticated user's cards. Local dev without Access: set `DEV_AUTH_EMAIL` to act as that user.
 
 ### Identifier Conventions
 - **account_number** (long, e.g. `100000000002`): canonical Clipper account ID, stored in `trips.account_number` and `clipper_cards.account_number`. This is the join key.
@@ -86,13 +86,18 @@ Users sign up with a ClipperTV account (email + password). During signup or in s
 Required in `.env`:
 - `TURSO_DATABASE_URL` - Database URL
 - `TURSO_AUTH_TOKEN` - Database auth token
-- `JWT_SECRET_KEY` - For JWT signing (generate: `openssl rand -hex 32`)
+- `CF_ACCESS_TEAM_DOMAIN` - Access team domain, e.g. `myteam.cloudflareaccess.com`
+- `CF_ACCESS_AUD` - The Access application's Audience (AUD) tag
+- `DEV_AUTH_EMAIL` - Local dev only, used when the two above are unset
 - `ENCRYPTION_KEY` - For credential encryption (generate: `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`)
 
 ## Deployment
 
-Hosted on **Modal** (serverless, scale-to-zero). Entry point: `modal_app.py` (repo root):
-- `web` — the FastAPI dashboard as a scale-to-zero ASGI app.
+Hosted on **Modal** (serverless; warm by day, scale-to-zero overnight). Entry point: `modal_app.py` (repo root):
+- `web` — the FastAPI dashboard as an ASGI app with one warm container (`min_containers=1`).
+- `keep_warm` — cron at 00:00 and 06:00 `America/Los_Angeles` that sets `web`'s warm pool to 0
+  overnight and back to 1 in the morning (a deploy resets it to 1). Hours are
+  `WARM_START_HOUR` / `WARM_END_HOUR` in `modal_app.py`.
 - `ingest` — monthly cron (`modal.Cron`, 08:00 `America/Los_Angeles` on the 1st) calling `run_ingestion(days=65)`.
 
 The app lives in the `kavwad` Modal workspace, not the CLI's global default profile:
@@ -107,10 +112,13 @@ uv run modal run modal_app.py::ingest   # one-off ingest (e.g. backfill a gap)
   source is mounted with `add_local_dir("src", "/root/src")` + `PYTHONPATH=/root/src`
   (uv_sync installs deps but not the local package).
 - **Secrets**: a Modal secret named `clippertv` supplies `TURSO_DATABASE_URL`,
-  `TURSO_AUTH_TOKEN`, `JWT_SECRET_KEY`, `ENCRYPTION_KEY`, `APP_URL` (+ optional `HEALTHCHECK_URL`).
+  `TURSO_AUTH_TOKEN`, `ENCRYPTION_KEY`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `APP_URL` (+ optional `HEALTHCHECK_URL`).
 - **Public URL**: `https://transit.kavehwaddell.com` via a Cloudflare Worker reverse
   proxy (Modal gates custom domains behind a paid plan; the Worker fetches the
   `*.modal.run` origin so SNI/Host are correct and rewrites redirect headers).
+  Cloudflare Access protects that hostname and handles sign-in; the Worker
+  forwards Access's JWT header to Modal, and the app rejects requests without a
+  valid one (so hitting `*.modal.run` directly gets the "not signed in" page).
 - **CI**: `.github/workflows/deploy.yml` runs `modal deploy` on push to `main`
   (needs `MODAL_TOKEN_ID` / `MODAL_TOKEN_SECRET` GitHub secrets).
 
@@ -126,6 +134,6 @@ uv run modal run modal_app.py::ingest   # one-off ingest (e.g. backfill a gap)
 - Data: `tests/data/` (schema, queries)
 - Analytics: `tests/analytics/` (pass costs, categories, comparison, summary)
 - Ingest: `tests/ingest/` (CSV parsing, pipeline)
-- Auth: `tests/test_auth.py`
+- Auth: `tests/test_auth.py` (encryption), `tests/web/` (Cloudflare Access)
 - User store: `tests/test_user_store.py`
 - Use pytest fixtures for DB client, auth service, crypto

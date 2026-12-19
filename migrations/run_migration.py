@@ -130,13 +130,12 @@ def run_migration():
     print("\n" + "=" * 60)
     print("✓ Migration completed successfully!")
     print("\nNext steps:")
-    print("1. Generate JWT_SECRET_KEY: openssl rand -hex 32")
     print(
-        "2. Generate ENCRYPTION_KEY: python -c"
+        "1. Generate ENCRYPTION_KEY: python -c"
         ' "from cryptography.fernet import Fernet;'
         ' print(Fernet.generate_key().decode())"'
     )
-    print("3. Add these to your .env file")
+    print("2. Add it to your .env file")
 
 
 if __name__ == "__main__":

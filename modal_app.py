@@ -1,15 +1,17 @@
 """Modal deployment entrypoint for ClipperTV.
 
 The only Modal-specific module in the repo. Everything it needs lives in the
-portable ``clippertv`` package; this file just wires two workloads onto Modal:
+portable ``clippertv`` package; this file just wires these workloads onto Modal:
 
-- ``web``   — the FastAPI dashboard as a scale-to-zero ASGI app.
+- ``web``   — the FastAPI dashboard as an ASGI app, kept warm by day.
+- ``keep_warm`` — cron that drops the dashboard's warm container overnight.
 - ``ingest`` — the monthly Clipper ingestion as a native scheduled function.
 
 Deploy:   uv run modal deploy modal_app.py    # CI does this on push to main
 Spike:    uv run modal run modal_app.py::ingest    # one-off ingest, no schedule
 Secrets:  a Modal secret named "clippertv" supplies TURSO_DATABASE_URL,
-          TURSO_AUTH_TOKEN, JWT_SECRET_KEY, ENCRYPTION_KEY (+ optional APP_URL,
+          TURSO_AUTH_TOKEN, ENCRYPTION_KEY, CF_ACCESS_TEAM_DOMAIN, CF_ACCESS_AUD
+          (+ optional APP_URL,
           HEALTHCHECK_URL); create or edit it in the Modal dashboard.
 """
 
@@ -40,7 +42,11 @@ clippertv_secret = modal.Secret.from_name("clippertv")
     # US regions only: the dashboard calls Clipper too (signup, card refresh),
     # and an Amsterdam address was refused by Clipper (see ingest below).
     region="us",
-    # Scale to zero when idle; one container fields many concurrent requests.
+    # Keep one container warm so the first visit doesn't wait for a cold start.
+    # `keep_warm` (below) drops this to 0 overnight; a deploy resets it to 1.
+    min_containers=1,
+    # Above the warm one, extra containers scale to zero when idle; one
+    # container fields many concurrent requests.
     scaledown_window=300,
 )
 @modal.concurrent(max_inputs=100)
@@ -50,6 +56,31 @@ def web():
     from clippertv.web.main import app as fastapi_app
 
     return fastapi_app
+
+
+# Pacific hours (24h clock) when the dashboard stays warm. Outside them it
+# scales to zero, so a midnight-to-6am visit pays the usual cold start.
+WARM_START_HOUR = 6
+WARM_END_HOUR = 0  # midnight
+
+
+@app.function(
+    image=image,
+    # At the start and end of the warm window, Pacific time.
+    schedule=modal.Cron(
+        f"0 {WARM_END_HOUR},{WARM_START_HOUR} * * *", timezone="America/Los_Angeles"
+    ),
+)
+def keep_warm() -> int:
+    """Set the dashboard's warm pool for the time of day: 1 by day, 0 at night."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    hour = datetime.now(ZoneInfo("America/Los_Angeles")).hour
+    warm = 0 if WARM_END_HOUR <= hour < WARM_START_HOUR else 1
+    modal.Function.from_name("clippertv", "web").update_autoscaler(min_containers=warm)
+    print(f"{hour:02d}:00 Pacific: dashboard min_containers={warm}")
+    return warm
 
 
 @app.function(

@@ -193,6 +193,9 @@ def validate_and_discover(email: str, password: str) -> list[str] | None:
         login(session, email, password)
     except ClipperUnavailable:
         raise
+    except (requests.ConnectionError, requests.Timeout) as e:
+        # Never reached Clipper's answer, so this says nothing about the password.
+        raise ClipperUnavailable(f"Could not reach Clipper: {e}") from e
     except Exception:
         return None
 

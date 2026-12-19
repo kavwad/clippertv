@@ -40,16 +40,16 @@ class TransitCategories(BaseModel):
     """Transit category display configuration."""
 
     color_map: dict[str, str] = {
-        "Muni Bus": "#BA0C2F",
-        "Muni Metro": "#FDB813",
-        "BART": "#0099D8",
+        "Muni Bus": "#DF5134",
+        "Muni Metro": "#F6AF30",
+        "BART": "#258BB4",
         "Cable Car": "#8B4513",
-        "Caltrain": "#6C6C6C",
-        "Ferry": "#4DD0E1",
-        "AC Transit": "#006B54",
-        "SamTrans": "#D3D3D3",
+        "Caltrain": "#165755",
+        "Ferry": "#67C7C2",
+        "AC Transit": "#59934F",
+        "SamTrans": "#B48AA8",
         "VTA": "#29588C",
-        "Golden Gate Transit": "#F04A00",
+        "Golden Gate Transit": "#E58041",
         "Unknown": "#888888",
         "Other": "#888888",
     }
@@ -77,9 +77,13 @@ class EnvConfig:
     TURSO_AUTH_TOKEN: str | None = os.getenv("TURSO_AUTH_TOKEN")
 
     # Authentication
-    JWT_SECRET_KEY: str | None = os.getenv("JWT_SECRET_KEY")
-    JWT_ALGORITHM: str = "HS256"
-    JWT_EXPIRY_DAYS: int = 7
+    # Cloudflare Access (sign-in). Team domain like "myteam.cloudflareaccess.com";
+    # audience is the Access application's AUD tag.
+    CF_ACCESS_TEAM_DOMAIN: str | None = os.getenv("CF_ACCESS_TEAM_DOMAIN")
+    CF_ACCESS_AUD: str | None = os.getenv("CF_ACCESS_AUD")
+    # Local development only: treat every request as this email when Cloudflare
+    # Access is not configured. Ignored whenever CF_ACCESS_* is set.
+    DEV_AUTH_EMAIL: str | None = os.getenv("DEV_AUTH_EMAIL")
 
     # Encryption
     ENCRYPTION_KEY: str | None = os.getenv("ENCRYPTION_KEY")
@@ -118,7 +122,6 @@ class EnvConfig:
             ValueError: If authentication variables are missing
         """
         required = [
-            ("JWT_SECRET_KEY", cls.JWT_SECRET_KEY),
             ("ENCRYPTION_KEY", cls.ENCRYPTION_KEY),
         ]
 
@@ -126,8 +129,7 @@ class EnvConfig:
         if missing:
             raise ValueError(
                 f"Missing required auth config: {', '.join(missing)}\n"
-                "Generate keys with:\n"
-                "  JWT_SECRET_KEY: openssl rand -hex 32\n"
+                "Generate a key with:\n"
                 "  ENCRYPTION_KEY: python -c"
                 ' "from cryptography.fernet import Fernet;'
                 ' print(Fernet.generate_key().decode())"'

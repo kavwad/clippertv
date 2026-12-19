@@ -1,0 +1,63 @@
+<div id="sharing">
+    {% if share_message %}
+    <p class="banner banner-info">{{ share_message }}</p>
+    {% endif %}
+
+    {% if incoming %}
+    <h3 class="subhead">Invites for you</h3>
+    {% for view in incoming %}
+    <div class="list-row">
+        <div class="list-row-main">
+            <strong>{{ view.other_label }}</strong>
+            <span class="list-row-sub">{{ view.other_email }}</span>
+        </div>
+        <div class="list-row-actions">
+            <button class="button button-small"
+                    hx-post="/settings/sharing/{{ view.share.id }}/accept"
+                    hx-target="#sharing" hx-swap="outerHTML">Accept</button>
+            <button class="button-text danger"
+                    hx-post="/settings/sharing/{{ view.share.id }}/remove"
+                    hx-target="#sharing" hx-swap="outerHTML">Decline</button>
+        </div>
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    <h3 class="subhead">Linked</h3>
+    {% for view in links %}
+    <div class="list-row">
+        <div class="list-row-main">
+            <strong>{{ view.other_label }}</strong>
+            <span class="list-row-sub">{{ view.other_email }}</span>
+        </div>
+        <button class="button-text danger"
+                hx-post="/settings/sharing/{{ view.share.id }}/remove"
+                hx-target="#sharing" hx-swap="outerHTML"
+                hx-confirm="Stop comparing with {{ view.other_label }}? You'll both disappear from each other's Comparison tab.">Remove</button>
+    </div>
+    {% else %}
+    <p class="text-muted">Nobody yet.</p>
+    {% endfor %}
+
+    {% if outgoing %}
+    <h3 class="subhead">Waiting for a reply</h3>
+    {% for view in outgoing %}
+    <div class="list-row">
+        <div class="list-row-main">
+            <span>{{ view.other_email }}</span>
+        </div>
+        <button class="button-text danger"
+                hx-post="/settings/sharing/{{ view.share.id }}/remove"
+                hx-target="#sharing" hx-swap="outerHTML">Cancel</button>
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    <form class="share-invite-form"
+          hx-post="/settings/sharing/invite"
+          hx-target="#sharing" hx-swap="outerHTML">
+        <input type="email" name="email" class="input"
+               placeholder="Friend's Clipper email" required>
+        <button type="submit" class="button button-secondary">Invite</button>
+    </form>
+</div>

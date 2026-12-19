@@ -1,8 +1,6 @@
 {% extends "base.html" %}
 
 {% block content %}
-<h1>Welcome to Clipper TV!</h1>
-
 <div id="dashboard-content">
 {% include "partials/dashboard_content.html" %}
 </div>
@@ -10,7 +8,7 @@
 
 {% block scripts %}
 <script src="/static/dashboard.js"></script>
-{% if rider is not none %}
+{% if stats is not none %}
 <script>loadCharts();</script>
 {% endif %}
 {% endblock %}

@@ -6,6 +6,7 @@ import asyncio
 from pathlib import Path
 from typing import Annotated
 
+from email_validator import EmailNotValidError, validate_email
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, Response
 from fastapi.templating import Jinja2Templates
@@ -31,16 +32,87 @@ async def settings_page(request: Request, user: User = Depends(require_auth)):
     store = get_user_store()
     cards = store.get_user_clipper_cards(user.id)
     selected = user.display_categories or _ALL_CATEGORIES
+    creds = store.decrypt_user_credentials(user)
     return templates.TemplateResponse(
         request,
         "settings.html",
         {
             "user": user,
+            "clipper_email": creds["username"] if creds else None,
             "cards": cards,
             "all_categories": _ALL_CATEGORIES,
             "selected_categories": selected,
+            "color_map": config.transit_categories.color_map,
+            **_sharing_context(user),
         },
     )
+
+
+def _sharing_context(user: User, message: str | None = None) -> dict:
+    store = get_user_store()
+    return {
+        "incoming": store.get_incoming_invites(user),
+        "outgoing": store.get_outgoing_invites(user),
+        "links": store.get_links(user),
+        "share_message": message,
+    }
+
+
+def _render_sharing(request: Request, user: User, message: str | None = None):
+    return templates.TemplateResponse(
+        request,
+        "partials/sharing.html",
+        {"user": user, **_sharing_context(user, message)},
+    )
+
+
+_INVITE_MESSAGES = {
+    "invited": "Invite sent. They'll see it in Settings once they log in.",
+    "accepted": "They'd already invited you, so you're now linked.",
+    "already_invited": "You've already invited that address.",
+    "already_linked": "You're already linked with them.",
+    "self": "That's your own address.",
+}
+
+
+@router.post("/name")
+async def save_name(
+    user: User = Depends(require_auth),
+    name: str = Form(""),
+):
+    """Save the display name other people see on Comparison."""
+    store = get_user_store()
+    store.update_user_name(user.id, name[:50])
+    return Response(status_code=204)
+
+
+@router.post("/sharing/invite", response_class=HTMLResponse)
+async def invite(
+    request: Request,
+    user: User = Depends(require_auth),
+    email: str = Form(...),
+):
+    """Invite someone by email to a mutual comparison link."""
+    try:
+        valid = validate_email(email, check_deliverability=False).normalized
+    except EmailNotValidError:
+        return _render_sharing(request, user, "That doesn't look like an email.")
+    result = get_user_store().invite_to_compare(user, valid)
+    return _render_sharing(request, user, _INVITE_MESSAGES[result])
+
+
+@router.post("/sharing/{share_id}/accept", response_class=HTMLResponse)
+async def accept(request: Request, share_id: str, user: User = Depends(require_auth)):
+    """Accept an incoming invite."""
+    get_user_store().accept_invite(user, share_id)
+    return _render_sharing(request, user)
+
+
+@router.post("/sharing/{share_id}/remove", response_class=HTMLResponse)
+async def remove(request: Request, share_id: str, user: User = Depends(require_auth)):
+    """Decline, cancel or unlink a share."""
+    get_user_store().remove_share(user, share_id)
+    return _render_sharing(request, user)
 
 
 @router.post("/cards/{card_id}/rename", response_class=HTMLResponse)
@@ -93,6 +165,45 @@ async def save_categories(
     cats = categories or None
     store.update_display_categories(user.id, cats)
     return Response(status_code=204)
+
+
+@router.post("/clipper", response_class=HTMLResponse)
+async def connect_clipper(
+    request: Request,
+    user: User = Depends(require_auth),
+    clipper_email: str = Form(...),
+    clipper_password: str = Form(...),
+):
+    """Connect (or reconnect) the user's Clipper account and find their cards."""
+    try:
+        account_numbers = await asyncio.to_thread(
+            validate_and_discover, clipper_email, clipper_password
+        )
+    except ClipperUnavailable:
+        return _connect_error(
+            request,
+            "Clipper isn't responding right now, so we couldn't check your"
+            " account. Please try again in a few minutes.",
+        )
+    if account_numbers is None:
+        return _connect_error(request, "Clipper didn't accept that email and password.")
+
+    store = get_user_store()
+    store.set_clipper_credentials(user.id, clipper_email, clipper_password)
+    if account_numbers:
+        store.discover_and_sync_cards(user.id, account_numbers)
+        return Response(status_code=200, headers={"HX-Redirect": "/"})
+
+    # Saved, so the monthly import picks the cards up once there are trips.
+    return Response(status_code=200, headers={"HX-Redirect": "/settings"})
+
+
+def _connect_error(request: Request, error: str) -> HTMLResponse:
+    return templates.TemplateResponse(
+        request,
+        "partials/connect_error.html",
+        {"error": error},
+    )
 
 
 @router.post("/refresh-cards", response_class=HTMLResponse)

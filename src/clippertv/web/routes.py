@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import dataclasses
 from collections import defaultdict
+from collections.abc import Iterable
 from datetime import datetime
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from clippertv.analytics.categories import collapse_categories
@@ -50,31 +51,25 @@ def _dashboard_context(user: User) -> dict:
     ql = _get_ql()
     accounts = _get_user_accounts(user)
     keep = user.display_categories
-    rider = user.name or user.email
+    rider = user.public_label
 
-    if not accounts:
-        return {
-            "rider": rider,
-            "stats": None,
-            "most_used_count": 0,
-            "yearly_trip_total": 0,
-            "yearly_cost_total": 0,
-            "color_map": config.transit_categories.color_map,
-        }
-
-    monthly = collapse_categories(
-        ql.monthly_by_category(accounts, include_manual=True),
-        keep=keep,
+    monthly = (
+        collapse_categories(
+            ql.monthly_by_category(accounts, include_manual=True),
+            keep=keep,
+        )
+        if accounts
+        else []
     )
+    if not monthly:
+        return {"rider": rider, "stats": None, "has_cards": bool(accounts)}
 
     # Current and previous month for summary
     all_periods = sorted({b.period for b in monthly})
-    current_period = all_periods[-1] if all_periods else None
+    current_period = all_periods[-1]
     prev_period = all_periods[-2] if len(all_periods) > 1 else None
 
-    current_buckets = (
-        [b for b in monthly if b.period == current_period] if current_period else []
-    )
+    current_buckets = [b for b in monthly if b.period == current_period]
     prev_buckets = (
         [b for b in monthly if b.period == prev_period] if prev_period else []
     )
@@ -99,8 +94,8 @@ def _dashboard_context(user: User) -> dict:
         keep=keep,
     )
 
-    recent_dt = datetime.strptime(recent_date, "%Y-%m-%d") if recent_date else None
-    year_str = str(recent_dt.year if recent_dt else datetime.now().year)
+    recent_dt = datetime.strptime(current_period, "%Y-%m")
+    year_str = str(recent_dt.year)
 
     yearly_trip_total = sum(b.count for b in yearly if b.period == year_str)
     yearly_cost_total = round(
@@ -108,14 +103,10 @@ def _dashboard_context(user: User) -> dict:
     )
 
     stats_dict = dataclasses.asdict(stats)
-    stats_dict["pass_upshot"] = None
-
-    if recent_dt:
-        stats_dict["most_recent_month"] = recent_dt.strftime("%B")
-        stats_dict["most_recent_month_is_january"] = recent_dt.month == 1
-    else:
-        stats_dict["most_recent_month"] = ""
-        stats_dict["most_recent_month_is_january"] = False
+    stats_dict["year"] = year_str
+    stats_dict["previous"] = _format_period(prev_period) if prev_period else None
+    stats_dict["most_recent_month"] = recent_dt.strftime("%B")
+    stats_dict["most_recent_month_is_january"] = recent_dt.month == 1
 
     return {
         "rider": rider,
@@ -130,6 +121,9 @@ def _dashboard_context(user: User) -> dict:
 @router.get("/", response_class=HTMLResponse)
 async def dashboard(request: Request, user: User = Depends(require_auth)):
     """Render the main dashboard page."""
+    if not user.credentials_encrypted:
+        # Signed in at Cloudflare but hasn't connected Clipper yet.
+        return RedirectResponse("/settings", status_code=303)
     ctx = _dashboard_context(user)
     ctx["user"] = user
     return templates.TemplateResponse(request, "dashboard.html", ctx)
@@ -177,23 +171,29 @@ async def get_cost_data(user: User = Depends(require_auth)):
 async def get_comparison_data(user: User = Depends(require_auth)):
     """Return comparison chart data as JSON for Chart.js.
 
-    Compares the authenticated user's cards grouped by rider_name.
+    Compares monthly trip totals between the authenticated user and the
+    people they've linked with (mutual, accepted shares only), one line per
+    person summing all of that person's cards. The viewer is listed first.
+    With no links yet, falls back to comparing the viewer's own cards by
+    rider name.
     """
     ql = _get_ql()
     store = get_user_store()
-    cards = store.get_user_clipper_cards(user.id)
-    if not cards:
+    user_accounts = store.get_comparison_accounts(user.id)
+    if not user_accounts:
         return {"labels": [], "datasets": []}
 
-    # Group cards by rider_name for comparison
-    rider_accounts: dict[str, list[str]] = defaultdict(list)
-    for card in cards:
-        rider_accounts[card.rider_name].append(card.account_number)
-
-    rider_names = list(rider_accounts.keys())
     rider_counts: dict[str, list[tuple[str, int]]] = {}
-    for name in rider_names:
-        rider_counts[name] = ql.monthly_trip_counts(rider_accounts[name])
+    if [u.id for u, _ in user_accounts] == [user.id]:
+        rider_accounts: dict[str, list[str]] = defaultdict(list)
+        for card in store.get_user_clipper_cards(user.id):
+            rider_accounts[card.rider_name].append(card.account_number)
+        for name, accounts in rider_accounts.items():
+            rider_counts[name] = ql.monthly_trip_counts(accounts, include_manual=True)
+    else:
+        for rider_user, accounts in user_accounts:
+            label = _rider_label(rider_user, rider_counts)
+            rider_counts[label] = ql.monthly_trip_counts(accounts, include_manual=True)
 
     points = align_riders(rider_counts)
     if not points:
@@ -203,7 +203,7 @@ async def get_comparison_data(user: User = Depends(require_auth)):
     labels = [_format_period(p) for p in periods]
     datasets = []
 
-    for i, name in enumerate(rider_names):
+    for i, name in enumerate(rider_counts):
         color = RIDER_COLORS[i % len(RIDER_COLORS)]
         rider_points = {p.period: p.count for p in points if p.rider_name == name}
         datasets.append(
@@ -266,6 +266,20 @@ def _table_context(user: User) -> dict:
 
 
 # --- Helpers ---
+
+
+def _rider_label(user: User, taken: Iterable[str]) -> str:
+    """Chart label for a person, unique among labels already taken.
+
+    Uses the public label (display name or email local part), never the full
+    email; duplicates get a numeric suffix.
+    """
+    used = set(taken)
+    base = user.public_label
+    label, n = base, 2
+    while label in used:
+        label, n = f"{base} ({n})", n + 1
+    return label
 
 
 def _format_period(period: str) -> str:
