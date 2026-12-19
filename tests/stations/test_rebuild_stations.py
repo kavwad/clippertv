@@ -5,7 +5,11 @@ import libsql
 from clippertv.data.db import Database
 from clippertv.data.migrate import migrate
 from clippertv.derive.rebuild import rebuild
-from clippertv.stations.reference import read_distances, read_stations
+from clippertv.stations.reference import (
+    read_distances,
+    read_list_fares,
+    read_stations,
+)
 
 
 def _db() -> Database:
@@ -34,7 +38,7 @@ def test_boardings_join_to_their_stations_and_distance():
 
     rows = db.execute(
         "SELECT b.operator, b.station_id, b.end_station_id, d.route_km,"
-        " s.name FROM boardings b"
+        " s.name, b.list_fare FROM boardings b"
         " LEFT JOIN stations s ON s.station_id = b.station_id"
         " LEFT JOIN station_distances d"
         "   ON d.from_id = b.station_id AND d.to_id = b.end_station_id"
@@ -44,8 +48,18 @@ def test_boardings_join_to_their_stations_and_distance():
     assert bart[:3] == ("BART", "bart:CIVC", "bart:MCAR")
     assert 15 < bart[3] < 18
     assert bart[4] == "Civic Center / UN Plaza"
+    assert bart[5] == 4.80  # BART's 2026 fare, Civic Center to MacArthur
     assert caltrain[:4] == ("Caltrain", "caltrain:palo_alto", None, None)
+    assert caltrain[5] is None  # no exit, so no fare
     assert muni[:3] == ("Muni", None, None)
+
+
+def test_rides_before_the_first_fare_snapshot_have_no_list_fare():
+    db = _db()
+    _ride(db, "1", "2019-03-02T08:00:00", "BART", "Civic Center", "MacArthur")
+    db.conn.commit()
+    rebuild(db)
+    assert db.execute("SELECT list_fare FROM boardings").fetchone()[0] is None
 
 
 def test_stations_tables_match_the_files_and_hold_both_directions():
@@ -53,6 +67,9 @@ def test_stations_tables_match_the_files_and_hold_both_directions():
     rebuild(db)
     rebuild(db)  # a second rebuild replaces, never duplicates
 
+    assert db.execute("SELECT COUNT(*) FROM fares").fetchone()[0] == len(
+        read_list_fares()
+    )
     files = read_distances()
     one_way = sum(d.from_id != d.to_id for d in files)
     to_self = len(files) - one_way

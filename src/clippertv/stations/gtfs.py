@@ -38,6 +38,15 @@ class Station:
 
 
 @dataclass(frozen=True)
+class Fare:
+    """The adult fare for riding from one station to another, as published."""
+
+    from_id: str
+    to_id: str
+    price: float
+
+
+@dataclass(frozen=True)
 class Distance:
     from_id: str
     to_id: str
@@ -92,43 +101,72 @@ class _Shape:
         return best[1], best[2]
 
 
+class GtfsFeed:
+    """The parts of one GTFS zip that stations, distances and fares need."""
+
+    def __init__(self, zf: zipfile.ZipFile, route_types: Iterable[str]) -> None:
+        self.zf = zf
+        self.stops = {s["stop_id"]: s for s in _rows(zf, "stops.txt")}
+        types = set(route_types)
+        self.routes = {
+            r["route_id"] for r in _rows(zf, "routes.txt") if r["route_type"] in types
+        }
+        trips = {
+            t["trip_id"]: (t["route_id"], t.get("shape_id", ""))
+            for t in _rows(zf, "trips.txt")
+            if t["route_id"] in self.routes
+        }
+        calls: dict[str, list[tuple[int, str]]] = defaultdict(list)
+        for st in _rows(zf, "stop_times.txt"):
+            if st["trip_id"] in trips:
+                calls[st["trip_id"]].append((int(st["stop_sequence"]), st["stop_id"]))
+        # (route_id, shape_id, stop ids in order), once per distinct trip shape
+        self.patterns = sorted(
+            {
+                (*trips[trip], tuple(stop for _, stop in sorted(seq)))
+                for trip, seq in calls.items()
+            }
+        )
+
+    def station_of(self, stop_id: str) -> str:
+        seen = set()
+        while self.stops.get(stop_id, {}).get("parent_station") and (
+            stop_id not in seen
+        ):
+            seen.add(stop_id)
+            stop_id = self.stops[stop_id]["parent_station"]
+        return stop_id
+
+    def point(self, stop_id: str) -> tuple[float, float]:
+        s = self.stops[stop_id]
+        return float(s["stop_lat"]), float(s["stop_lon"])
+
+    def feed_start(self) -> str | None:
+        """The feed's first service date, as YYYY-MM-DD."""
+        info = next(_rows(self.zf, "feed_info.txt"), {})
+        day = info.get("feed_start_date") or min(
+            (c["start_date"] for c in _rows(self.zf, "calendar.txt")), default=""
+        )
+        return f"{day[:4]}-{day[4:6]}-{day[6:8]}" if len(day) == 8 else None
+
+
 def read_gtfs(
-    zf: zipfile.ZipFile, *, prefix: str, system: str, route_types: Iterable[str]
+    zf: zipfile.ZipFile | GtfsFeed,
+    *,
+    prefix: str,
+    system: str,
+    route_types: Iterable[str] = (),
 ) -> tuple[list[Station], dict[tuple[str, str], float]]:
     """Stations served by ``route_types`` and the hop lengths between them.
 
     Hops are keyed (from_id, to_id) with the shorter id first, in km.
     """
-    stops = {s["stop_id"]: s for s in _rows(zf, "stops.txt")}
+    feed = zf if isinstance(zf, GtfsFeed) else GtfsFeed(zf, route_types)
+    stops, station_of, point = feed.stops, feed.station_of, feed.point
 
-    def station_of(stop_id: str) -> str:
-        seen = set()
-        while stops.get(stop_id, {}).get("parent_station") and stop_id not in seen:
-            seen.add(stop_id)
-            stop_id = stops[stop_id]["parent_station"]
-        return stop_id
-
-    types = set(route_types)
-    routes = {
-        r["route_id"] for r in _rows(zf, "routes.txt") if r["route_type"] in types
-    }
-    trip_shape = {
-        t["trip_id"]: t.get("shape_id", "")
-        for t in _rows(zf, "trips.txt")
-        if t["route_id"] in routes
-    }
-    calls: dict[str, list[tuple[int, str]]] = defaultdict(list)
-    for st in _rows(zf, "stop_times.txt"):
-        if st["trip_id"] in trip_shape:
-            calls[st["trip_id"]].append((int(st["stop_sequence"]), st["stop_id"]))
-    patterns = {
-        (trip_shape[trip], tuple(stop for _, stop in sorted(seq)))
-        for trip, seq in calls.items()
-    }
-
-    wanted = {shape for shape, _ in patterns if shape}
+    wanted = {shape for _, shape, _ in feed.patterns if shape}
     shape_pts: dict[str, list[tuple[int, float, float]]] = defaultdict(list)
-    for p in _rows(zf, "shapes.txt"):
+    for p in _rows(feed.zf, "shapes.txt"):
         if p["shape_id"] in wanted:
             shape_pts[p["shape_id"]].append(
                 (
@@ -143,16 +181,12 @@ def read_gtfs(
         if len(pts) > 1
     }
 
-    def point(stop_id: str) -> tuple[float, float]:
-        s = stops[stop_id]
-        return float(s["stop_lat"]), float(s["stop_lon"])
-
     # Per hop, the shortest length measured along a shape; a straight line
     # only where no trip over that hop has a usable shape.
     along_shape: dict[tuple[str, str], float] = {}
     straight: dict[tuple[str, str], float] = {}
     served: set[str] = set()
-    for shape_id, seq in sorted(patterns):
+    for _, shape_id, seq in feed.patterns:
         shape = shapes.get(shape_id)
         along: list[float | None] = []
         idx = 0
@@ -187,6 +221,63 @@ def read_gtfs(
     return stations, {
         (f"{prefix}:{a}", f"{prefix}:{b}"): km for (a, b), km in hops.items()
     }
+
+
+def read_fares(feed: GtfsFeed, *, prefix: str) -> list[Fare]:
+    """Adult fares between every two stations (and a station and itself).
+
+    GTFS fares v1: a rule applies when each of its route, origin zone and
+    destination zone is blank or matches the ride. A route rule needs one
+    route that calls at both stations in that order. Where several fares
+    apply, the cheapest is the one a rider pays. Rules with contains_id are
+    ignored (none of the Bay Area feeds used here have them).
+    """
+    attrs = {
+        a["fare_id"]: float(a["price"]) for a in _rows(feed.zf, "fare_attributes.txt")
+    }
+    rules = [
+        (
+            r["fare_id"],
+            r.get("route_id", ""),
+            r.get("origin_id", ""),
+            r.get("destination_id", ""),
+        )
+        for r in _rows(feed.zf, "fare_rules.txt")
+        if not r.get("contains_id") and r["fare_id"] in attrs
+    ]
+    if not rules:
+        return []
+
+    zones: dict[str, str] = {}
+    for stop_id, stop in feed.stops.items():
+        station = feed.station_of(stop_id)
+        if stop.get("zone_id") and (station == stop_id or station not in zones):
+            zones[station] = stop["zone_id"]
+
+    rides: dict[tuple[str, str], set[str]] = defaultdict(set)
+    served: set[str] = set()
+    for route, _, seq in feed.patterns:
+        stations = [feed.station_of(s) for s in seq]
+        served.update(stations)
+        for i, a in enumerate(stations):
+            for b in stations[i:]:
+                rides[(a, b)].add(route)
+
+    out = []
+    for a in sorted(served):
+        for b in sorted(served):
+            routes = rides.get((a, b), set())
+            za, zb = zones.get(a, ""), zones.get(b, "")
+            prices = [
+                attrs[fare]
+                for fare, route, origin, dest in rules
+                if (not route or route in routes)
+                and (not origin or origin == za)
+                and (not dest or dest == zb)
+            ]
+            if prices:
+                out.append(Fare(f"{prefix}:{a}", f"{prefix}:{b}", min(prices)))
+    return out
 
 
 def read_gbfs(data: bytes, *, prefix: str, system: str) -> list[Station]:
