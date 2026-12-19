@@ -321,6 +321,26 @@ def test_a_failed_rebuild_fails_the_run(mock_build, mock_login, mock_download, m
 @patch("clippertv.scheduler.service.iter_transactions")
 @patch("clippertv.scheduler.service.login")
 @patch("clippertv.scheduler.service._build_user_store")
+def test_a_rebuild_that_collides_once_is_retried(
+    mock_build, mock_login, mock_download, mock_db
+):
+    mock_build.return_value = _mock_user_store()
+    mock_download.return_value = [_SAMPLE_CSV]
+    mock_db.return_value = _memory_db()
+
+    with patch(
+        "clippertv.derive.rebuild.rebuild", side_effect=[RuntimeError("busy"), None]
+    ) as rebuild:
+        results = run_ingestion(days=30)
+
+    assert rebuild.call_count == 2
+    assert [r.error for r in results] == [None]
+
+
+@patch("clippertv.data.db.get_database")
+@patch("clippertv.scheduler.service.download_transactions")
+@patch("clippertv.scheduler.service.login")
+@patch("clippertv.scheduler.service._build_user_store")
 def test_a_successful_fetch_is_recorded(mock_build, mock_login, mock_download, mock_db):
     store = _mock_user_store()
     mock_build.return_value = store

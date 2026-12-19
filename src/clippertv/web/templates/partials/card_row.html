@@ -13,7 +13,7 @@
                    aria-label="Card name"
                    title="Click to rename">
         </form>
-        <span class="list-row-sub mono">{{ card.account_number }}{% if card.hidden %} (hidden from the dashboard){% endif %}</span>
+        <span class="list-row-sub{% if card.kind != 'bank' %} mono{% endif %}">{% if card.kind == 'bank' %}Bank card, uploaded by hand{% else %}{{ card.account_number }}{% endif %}{% if card.hidden %} (hidden from the dashboard){% endif %}</span>
     </div>
     {% if card.hidden %}
     <button class="button-text"

@@ -1,0 +1,19 @@
+{% if bank_cards %}
+<div class="list">
+    {% for card in bank_cards %}
+    {% set rides = bank_rides.get(card.account_number) %}
+    <div class="list-row{% if card.hidden %} is-hidden{% endif %}">
+        <div class="list-row-main">
+            <span>{{ card.card_name }}</span>
+            <span class="list-row-sub">
+                {% if rides %}{{ rides[2] }} ride{{ "s" if rides[2] != 1 }}, {{ rides[0][:10] | short_date }} to {{ rides[1][:10] | short_date }}{% else %}No rides yet{% endif %}.
+                {% if card.uploaded_at %}Last uploaded {{ card.uploaded_at.isoformat() | short_date }}.{% endif %}
+            </span>
+        </div>
+        {% if card.id in bank_due %}
+        <span class="badge-due">Time for a new upload</span>
+        {% endif %}
+    </div>
+    {% endfor %}
+</div>
+{% endif %}

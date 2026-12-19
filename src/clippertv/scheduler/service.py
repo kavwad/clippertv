@@ -488,18 +488,28 @@ def _finish_run(
         log.exception("Could not log the end of run %s", run_id)
 
 
+REBUILD_TRIES = 2
+REBUILD_RETRY_SECONDS = 30
+
+
 def _rebuild() -> IngestionResult | None:
     """Rebuild the derived tables from everything stored; a failure, if any."""
     from clippertv.data.db import get_database
     from clippertv.derive.rebuild import rebuild
 
-    try:
-        rebuild(get_database())
-    except Exception as e:
-        log.exception("Rebuilding the derived tables failed")
-        return IngestionResult(
-            account="(rebuild)", new_rows=0, error=f"{type(e).__name__}: {e}"
-        )
+    # A bank-card upload can start a rebuild of its own at the same moment;
+    # if the two collide, the second try runs after the other has finished.
+    for attempt in range(REBUILD_TRIES):
+        try:
+            rebuild(get_database())
+            return None
+        except Exception as e:
+            log.exception("Rebuilding the derived tables failed")
+            if attempt + 1 == REBUILD_TRIES:
+                return IngestionResult(
+                    account="(rebuild)", new_rows=0, error=f"{type(e).__name__}: {e}"
+                )
+            time.sleep(REBUILD_RETRY_SECONDS)
     return None
 
 

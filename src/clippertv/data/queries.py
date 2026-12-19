@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 
 from clippertv.data.domain import AggregateBucket, Purchase, Ride
 
@@ -158,7 +158,7 @@ class QueryLayer:
         fetch, rides or not; with several owners, the oldest stamp counts.
         Cards whose owner has never been stamped fall back to the newest
         ``raw_csv.last_seen``, which every import touches on the rows it
-        downloads.
+        downloads. A bank card's last upload counts too, when it is older.
         """
         if not account_numbers:
             return None
@@ -176,9 +176,25 @@ class QueryLayer:
                 f"SELECT MAX(last_seen) FROM raw_csv WHERE account_number IN ({ph})",
                 account_numbers,
             ).fetchone()
-        if not row or not row[0]:
-            return None
-        return datetime.fromisoformat(row[0])
+        clipper = datetime.fromisoformat(row[0]) if row and row[0] else None
+
+        # Bank cards are only as fresh as their last upload, which can be weeks
+        # old; the oldest one counts, so a month isn't called complete while
+        # its bank-card taps are still on the rider's phone.
+        bank_row = self.conn.execute(
+            f"""
+            SELECT MIN(uploaded_at) FROM clipper_cards
+            WHERE account_number IN ({ph}) AND kind = 'bank'
+              AND uploaded_at IS NOT NULL
+            """,
+            account_numbers,
+        ).fetchone()
+        bank = datetime.fromisoformat(bank_row[0]) if bank_row and bank_row[0] else None
+        if clipper is None or bank is None:
+            return clipper or bank
+        if clipper.tzinfo is not None:
+            bank = bank.replace(tzinfo=UTC)
+        return min(clipper, bank)
 
     def totals_between(
         self, account_numbers: list[str], start: date, end: date

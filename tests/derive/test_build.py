@@ -434,3 +434,42 @@ def test_an_operator_never_seen_before_keeps_its_own_name():
     ]
     assert len({b.journey for b in built.boardings}) == 1
     assert built.totals[(K1, "2026-12", "WestCAT")].fares == pytest.approx(2.5)
+
+
+def test_bank_card_taps_are_boardings_of_their_own_card():
+    bank = "bank-0123456789ab"
+    owners = {**OWNERS, bank: "kaveh"}
+    taps = [
+        CsvRow(
+            "1",
+            bank,
+            ts("2026-12-12T17:12:38"),
+            ts("2026-12-12T17:42:40"),
+            None,
+            None,
+            5.10,
+            "WETA",
+            None,
+        ),
+        CsvRow(
+            "2", bank, ts("2026-12-12T18:05:47"), None, None, None, 0.0, "Muni", None
+        ),
+    ]
+    built = build(
+        csv_rows=[csv_row(K1, "2026-12-12T08:00:00", "Muni", 2.85, loc="Judah")],
+        statement_rows=[],
+        monthly_rows=[],
+        manual_rows=[],
+        owners=owners,
+        bank_rows=taps,
+    )
+    on_bank = [b for b in built.boardings if b.account_number == bank]
+    assert [(b.operator, b.mode, b.fare, b.source) for b in on_bank] == [
+        ("Ferry", "Ferry", 5.10, "bankcard"),
+        ("Muni", "Muni Bus", 0.0, "bankcard"),
+    ]
+    assert {b.owner for b in on_bank} == {"kaveh"}
+    assert on_bank[0].source_ref == "bankcard:1"
+    # The Clipper card's ride is untouched, and counted on its own card.
+    assert sum(t.boardings for k, t in built.totals.items() if k[0] == K1) == 1
+    assert built.totals[(bank, "2026-12", "Ferry")].fares == pytest.approx(5.10)

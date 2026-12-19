@@ -2,23 +2,34 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Annotated
 
 from email_validator import EmailNotValidError, validate_email
-from fastapi import APIRouter, Depends, Form, Request
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, Response
 
 from clippertv.config import EnvConfig, config
+from clippertv.data.db import Database
 from clippertv.data.models import User
 from clippertv.data.queries import QueryLayer
 from clippertv.data.user_store import UserStore
+from clippertv.derive.background import request_rebuild
+from clippertv.ingest.bankcard import (
+    MAX_BYTES,
+    BankStoreResult,
+    NotBankCardCsv,
+    due_for_upload,
+    parse_bankcard_csv,
+    store_bank_rides,
+)
 from clippertv.ingest.clipper import ClipperUnavailable, validate_and_discover
 from clippertv.scheduler.first_import import request_first_import
 from clippertv.scheduler.service import REAUTH_AFTER_FAILURES
 from clippertv.web.auth import require_auth
 from clippertv.web.auth_routes import ACCESS_LOGOUT_PATH
 from clippertv.web.clipper_limit import LoginLimiter, get_login_limiter
-from clippertv.web.deps import get_queries, get_user_store
+from clippertv.web.deps import get_db, get_queries, get_user_store
 from clippertv.web.templating import make_templates
 
 _TOO_MANY = "That's a lot of tries in a short time. Please wait an hour and try again."
@@ -82,6 +93,7 @@ def settings_page(
             "clipper_email": creds["username"] if creds else None,
             "cards": cards,
             "all_categories": choices,
+            **_bank_context(store, user.id, cards),
             "selected_categories": selected,
             "color_map": config.transit_categories.color_map,
             **_sharing_context(store, user),
@@ -322,30 +334,5 @@ def refresh_cards(
     )
 
 
-@router.post("/clipper/disconnect")
-def disconnect_clipper(
-    user: User = Depends(require_auth),
-    store: UserStore = Depends(get_user_store),
-):
-    """Forget the Clipper login. Rides already imported stay on the dashboard."""
-    store.disconnect_clipper(user.id)
-    return Response(status_code=200, headers={"HX-Redirect": "/settings"})
-
-
-DELETE_CONFIRMATION = "delete"
-
-
-@router.post("/delete-account")
-def delete_account(
-    request: Request,
-    user: User = Depends(require_auth),
-    store: UserStore = Depends(get_user_store),
-    confirm: str = Form(""),
-):
-    """Delete the account and its rides, then sign out."""
-    if confirm.strip().lower() != DELETE_CONFIRMATION:
-        return _error_banner(request, f'Type "{DELETE_CONFIRMATION}" to confirm.')
-    store.delete_user(user)
-    behind_access = EnvConfig.CF_ACCESS_TEAM_DOMAIN and EnvConfig.CF_ACCESS_AUD
-    target = ACCESS_LOGOUT_PATH if behind_access else "/"
-    return Response(status_code=200, headers={"HX-Redirect": target})
+from clippertv.config import EnvConfig, config
+from clippertv.data.db import Database

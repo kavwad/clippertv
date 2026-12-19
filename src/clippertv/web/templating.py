@@ -8,6 +8,7 @@ pairing new HTML with a cached old stylesheet.
 from __future__ import annotations
 
 import hashlib
+from datetime import date
 from pathlib import Path
 
 from fastapi import Request
@@ -43,6 +44,12 @@ def _current_user(request: Request) -> dict:
     return {"current_user": getattr(request.state, "user", None)}
 
 
+def short_date(iso_day: str) -> str:
+    """'2026-12-12' -> 'Dec 12, 2026'."""
+    day = date.fromisoformat(iso_day[:10])
+    return f"{day:%b} {day.day}, {day.year}"
+
+
 def make_templates() -> Jinja2Templates:
     """Templates with ``static()`` available for cache-busted asset URLs."""
     templates = Jinja2Templates(
@@ -50,4 +57,5 @@ def make_templates() -> Jinja2Templates:
     )
     # Jinja's globals are typed narrowly; any callable works at runtime.
     templates.env.globals["static"] = static_url  # ty: ignore[invalid-assignment]
+    templates.env.filters["short_date"] = short_date
     return templates

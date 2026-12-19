@@ -19,6 +19,7 @@ from clippertv.data.domain import AggregateBucket
 from clippertv.data.models import User
 from clippertv.data.queries import QueryLayer, RideFilter, to_yearly
 from clippertv.data.user_store import UserStore
+from clippertv.ingest.bankcard import due_for_upload
 from clippertv.web.auth import require_auth
 from clippertv.web.deps import get_queries, get_user_store
 from clippertv.web.templating import make_templates
@@ -133,8 +134,9 @@ def dashboard(
 ):
     """Render the main dashboard page."""
     if not user.credentials_encrypted and not accounts:
-        # Signed in at Cloudflare but hasn't connected Clipper yet. (Someone
-        # who disconnected Clipper keeps their cards and their dashboard.)
+        # Signed in at Cloudflare but has neither connected Clipper nor
+        # uploaded a bank card's trips. (Someone who disconnected Clipper
+        # keeps their cards and their dashboard.)
         return RedirectResponse("/settings", status_code=303)
     ctx = _dashboard_context(user, accounts, ql)
     ctx["user"] = user
@@ -150,6 +152,17 @@ def dashboard(
         ctx["back_to_label"] = (
             datetime.strptime(back_to, "%Y-%m").strftime("%B %Y") if back_to else None
         )
+    now = datetime.now(UTC).replace(tzinfo=None)
+    due = due_for_upload(store.get_user_clipper_cards(user.id), now)
+    if due:
+        last_month = (now.replace(day=1) - timedelta(days=1)).strftime("%B")
+        names = [c.card_name for c in due]
+        ctx["bank_nudge"] = {
+            "month": last_month,
+            "cards": " and ".join(
+                [", ".join(names[:-1]), names[-1]] if len(names) > 1 else names
+            ),
+        }
     return templates.TemplateResponse(request, "dashboard.html", ctx)
 
 
