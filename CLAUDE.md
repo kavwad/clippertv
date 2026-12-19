@@ -55,6 +55,13 @@ Raw tables hold each source exactly as Clipper delivered it; nothing derived is 
 - `models.py` - Pydantic models (User, ClipperCard)
 - `user_store.py` - User/ClipperCard CRUD operations
 
+### Derived layer (`src/clippertv/derive/`)
+- `modes.py` - Operator names and Muni mode (bus / Metro / streetcar / cable car) as tested code
+- `build.py` - Pure functions: raw rows → `boardings` (one per tap-on, exits folded in, journeys within 120 min), `purchases` (passes, reloads, adjustments) and `monthly_totals` per card, month and category. Source precedence and dedup rules are in its docstring
+- `rebuild.py` - `rebuild(db)`: replaces the derived tables in one transaction (`clippertv-rebuild`). Runs after every ingest and backfill, never from a web request
+
+Counts are boardings (every tap-on, $0 transfers included); journeys are a separate count. Spend = fares + passes + adjustments; reloads fund fares and are not spend.
+
 ### Analytics (`src/clippertv/analytics/`)
 - `pass_costs.py` - Caltrain monthly pass cost injection
 - `categories.py` - Category collapsing (top N / "Other")
@@ -105,7 +112,8 @@ Hosted on **Modal** (serverless; warm by day, scale-to-zero overnight). Entry po
   overnight and back to 1 in the morning (a deploy resets it to 1). Hours are
   `WARM_START_HOUR` / `WARM_END_HOUR` in `modal_app.py`.
 - `ingest` — monthly cron (`modal.Cron`, 08:00 `America/Los_Angeles` on the 1st) calling `run_ingestion(days=65)`.
-- `backfill` — not scheduled; loads the one-time history backfill from the `clippertv-backfill` Volume.
+- `backfill` — not scheduled; loads the one-time history backfill from the `clippertv-backfill` Volume, then rebuilds.
+- `rebuild` — not scheduled; rebuilds the derived tables by hand.
 
 The app lives in the `kavwad` Modal workspace, not the CLI's global default profile:
 `.envrc` (direnv) and `.claude/settings.json` set `MODAL_PROFILE=kavwad`.

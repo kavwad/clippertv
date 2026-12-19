@@ -530,6 +530,14 @@ def _store_and_report(csv_content: str) -> None:
     print(f"  {result.new} new and {result.updated} corrected ride(s)")
 
 
+def _rebuild() -> None:
+    from clippertv.data.db import get_database
+    from clippertv.derive.rebuild import rebuild
+
+    built = rebuild(get_database())
+    print(f"Rebuilt totals from {len(built.boardings)} boardings")
+
+
 def main() -> int:
     """CLI entry point for Clipper CSV downloader."""
     args = _parse_args()
@@ -539,6 +547,7 @@ def main() -> int:
             print(f"Ingesting {filepath}...")
             with open(filepath) as f:
                 _store_and_report(f.read())
+        _rebuild()
         return 0
 
     if args.email or args.password:
@@ -600,6 +609,7 @@ def main() -> int:
     if args.ingest and not args.dry_run:
         for download in all_downloaded:
             _store_and_report(download["content"])
+        _rebuild()
 
     if args.dry_run:
         print("\n[DRY RUN] Test completed successfully.")

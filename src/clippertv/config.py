@@ -47,6 +47,7 @@ class TransitCategories(BaseModel):
     color_map: dict[str, str] = {
         "Muni Bus": "#DF5134",
         "Muni Metro": "#F6AF30",
+        "Streetcar": "#C8A2C8",
         "BART": "#258BB4",
         "Cable Car": "#8B4513",
         "Caltrain": "#165755",

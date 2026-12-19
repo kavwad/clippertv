@@ -1,0 +1,415 @@
+"""Tests for the derived layer (made-up rows shaped like the real sources)."""
+
+from datetime import date, datetime
+
+import pytest
+
+from clippertv.derive.build import (
+    CsvRow,
+    ManualRow,
+    MonthlyRow,
+    StatementRow,
+    build,
+    money,
+)
+from clippertv.derive.modes import manual_mode, muni_mode
+
+K1, K2, B1 = "100000000001", "100000000002", "100000000003"
+OWNERS = {K1: "kaveh", K2: "kaveh", B1: "bree"}
+_ids = iter(range(1, 10_000))
+
+
+def ts(s: str) -> datetime:
+    return datetime.fromisoformat(s)
+
+
+def stmt(
+    account,
+    when,
+    txn_type,
+    participant,
+    value,
+    *,
+    product="Clipper Cash",
+    location="",
+    route="",
+):
+    return StatementRow(
+        next(_ids),
+        account,
+        ts(when),
+        txn_type,
+        participant,
+        product,
+        location,
+        route,
+        value,
+    )
+
+
+def csv_row(account, when, op, fare, *, loc=None, pass_type="Cash Value"):
+    return CsvRow(
+        str(next(_ids)), account, ts(when), None, loc, None, fare, op, pass_type
+    )
+
+
+def monthly(
+    account,
+    when,
+    txn_type,
+    location,
+    *,
+    route="",
+    product="Clipper Cash",
+    debit="",
+    credit="",
+    category=None,
+):
+    return MonthlyRow(
+        next(_ids),
+        account,
+        ts(when),
+        txn_type,
+        location,
+        route,
+        product,
+        debit,
+        credit,
+        category,
+    )
+
+
+def run(csv=(), statements=(), months=(), manual=()):
+    return build(
+        csv_rows=list(csv),
+        statement_rows=list(statements),
+        monthly_rows=list(months),
+        manual_rows=list(manual),
+        owners=OWNERS,
+    )
+
+
+def test_money():
+    assert money("$2.50") == 2.5
+    assert money("(4.20)") == -4.2
+    assert money("") == 0.0
+
+
+@pytest.mark.parametrize(
+    ("route", "location", "fare", "expected"),
+    [
+        ("38R", "SFM bus", 2.5, "Muni Bus"),
+        ("N", "", 2.5, "Muni Metro"),
+        ("F", "", 2.5, "Streetcar"),
+        ("PH", "", 8.0, "Cable Car"),
+        ("MTANONE", "SFM bus", 7.0, "Cable Car"),
+        ("MTANONE", "Castro", 2.5, "Muni Metro"),
+        ("", "Balboa Park", 2.5, "Muni Bus"),
+        ("", "Ortega St & 48th Ave (15828)", 2.85, "Muni Bus"),
+    ],
+)
+def test_muni_mode(route, location, fare, expected):
+    assert muni_mode(route, location, fare) == expected
+
+
+def test_manual_mode():
+    assert manual_mode("Caltrain Entrance") == ("Caltrain", "Caltrain")
+    assert manual_mode("Cable Car") == ("Muni", "Cable Car")
+    assert manual_mode("Muni Metro") == ("Muni", "Muni Metro")
+
+
+def test_caltrain_rebate_without_exit_row_nets_the_fare():
+    built = run(
+        statements=[
+            stmt(
+                K1,
+                "2024-04-08T08:21:00",
+                "Entry Tag",
+                "Caltrain",
+                "$14.45",
+                location="4th and King (Caltrain)",
+            ),
+            stmt(
+                K1,
+                "2024-04-08T09:10:00",
+                "Rebate on Exit Tag",
+                "Caltrain",
+                "$6.75",
+                location="Palo Alto",
+            ),
+        ]
+    )
+    [b] = built.boardings
+    assert b.fare == pytest.approx(7.70)
+    assert b.end_location == "Palo Alto"
+    assert b.mode == "Caltrain"
+
+
+def test_bart_entry_and_exit_with_hvd_purse():
+    built = run(
+        statements=[
+            stmt(
+                K1,
+                "2024-01-02T08:00:00",
+                "Entry Tag",
+                "BART",
+                "$0.00",
+                product="BART HVD 60/64",
+            ),
+            stmt(
+                K1,
+                "2024-01-02T08:30:00",
+                "Exit Tag",
+                "BART",
+                "$6.40",
+                product="BART HVD 60/64",
+            ),
+        ]
+    )
+    [b] = built.boardings
+    assert b.fare == pytest.approx(6.0)
+
+
+def test_csv_row_matching_the_same_cards_statement_is_dropped():
+    built = run(
+        statements=[
+            stmt(
+                K1,
+                "2024-03-01T08:00:10",
+                "Single Journey",
+                "SF Muni",
+                "$2.50",
+                route="38R",
+            )
+        ],
+        csv=[
+            csv_row(K1, "2024-03-01T08:00:12", "Muni", 2.5),
+            csv_row(K1, "2026-01-05T08:00:00", "Muni", 2.85, loc="Judah"),
+        ],
+    )
+    assert [(b.source, b.mode) for b in built.boardings] == [
+        ("statement", "Muni Bus"),
+        ("csv", "Muni Metro"),
+    ]
+
+
+def test_a_second_card_tapping_seconds_later_is_kept():
+    """Someone riding along on the owner's other card is a second boarding."""
+    built = run(
+        statements=[
+            stmt(K1, "2024-06-22T23:06:22", "Single Journey", "SF Muni", "$2.50")
+        ],
+        csv=[csv_row(K2, "2024-06-22T23:06:42", "Muni", 2.5)],
+    )
+    assert sorted(b.account_number for b in built.boardings) == [K1, K2]
+
+
+def test_monthly_rows_fill_only_what_the_owners_cards_lack():
+    built = run(
+        csv=[csv_row(K2, "2023-11-08T10:36:45", "Caltrain", 7.7)],
+        months=[
+            # Same ride as K2's CSV row, filed under K1: dropped.
+            monthly(
+                K1,
+                "2023-11-08T10:36:00",
+                "Dual-tag entry transaction, maximum fare deducted (purse debit)",
+                "4th and King (Caltrain)",
+                debit="14.45",
+            ),
+            monthly(
+                K1,
+                "2023-11-08T12:03:00",
+                "Dual-tag exit transaction, fare adjustment (purse rebate)",
+                "Palo Alto",
+                credit="6.75",
+            ),
+            # A ride no card has: kept, with its route's mode.
+            monthly(
+                K1,
+                "2022-05-01T09:00:00",
+                "Single-tag fare payment",
+                "SFM bus",
+                route="N",
+                debit="2.50",
+            ),
+            # A blank amount is $0, not NaN.
+            monthly(
+                K1,
+                "2022-05-01T09:30:00",
+                "Single-tag fare payment",
+                "SFM bus",
+                route="38",
+                debit="",
+            ),
+        ],
+    )
+    got = sorted((b.source, b.mode, b.fare) for b in built.boardings)
+    assert got == [
+        ("csv", "Caltrain", 7.7),
+        ("monthly", "Muni Bus", 0.0),
+        ("monthly", "Muni Metro", 2.5),
+    ]
+
+
+def test_manual_rides_dedupe_across_lists_and_against_taps():
+    built = run(
+        statements=[
+            stmt(K1, "2024-05-02T08:00:00", "Entry Tag", "Caltrain", "$7.70"),
+        ],
+        manual=[
+            ManualRow(1, K1, date(2024, 5, 2), "Caltrain"),
+            ManualRow(2, K1, date(2024, 5, 2), "Caltrain"),
+            ManualRow(3, K1, date(2024, 5, 3), "Cable Car"),
+        ],
+        months=[
+            monthly(
+                K1,
+                "2024-05-02T00:00:00",
+                "Manual entry",
+                "",
+                category="Caltrain Entrance",
+            ),
+            monthly(
+                K1, "2024-05-03T00:00:00", "Manual entry", "", category="Cable Car"
+            ),
+            monthly(
+                K1, "2024-05-03T00:00:00", "Manual entry", "", category="Cable Car"
+            ),
+        ],
+    )
+    manual = sorted(
+        (b.ts.date().day, b.mode) for b in built.boardings if b.source == "manual"
+    )
+    # May 2: two hand-entered Caltrain rides, one of them the tapped one.
+    # May 3: the larger of the two lists' counts (2).
+    assert manual == [(2, "Caltrain"), (3, "Cable Car"), (3, "Cable Car")]
+
+
+def test_journeys_chain_within_two_hours_and_manual_rides_stand_alone():
+    built = run(
+        csv=[
+            csv_row(K1, "2025-01-01T08:00:00", "Muni", 2.85),
+            csv_row(K1, "2025-01-01T08:30:00", "BART", 4.0),
+            csv_row(K1, "2025-01-01T10:30:00", "Muni", 0.0),  # >120 min after 08:00
+            csv_row(K2, "2025-01-01T08:40:00", "Muni", 0.0),  # same owner
+            csv_row(B1, "2025-01-01T08:00:00", "Muni", 2.85),
+        ],
+        manual=[ManualRow(1, K1, date(2025, 1, 1), "Cable Car")],
+    )
+    journeys = {
+        (b.account_number, b.ts.hour, b.ts.minute): b.journey for b in built.boardings
+    }
+    assert journeys[(K1, 8, 0)] == journeys[(K1, 8, 30)] == journeys[(K2, 8, 40)]
+    assert journeys[(K1, 10, 30)] != journeys[(K1, 8, 0)]
+    assert journeys[(B1, 8, 0)] != journeys[(K1, 8, 0)]
+    assert journeys[(K1, 0, 0)] not in {journeys[(K1, 8, 0)], journeys[(K1, 10, 30)]}
+    total = sum(t.journeys for t in built.totals.values())
+    assert total == 4
+
+
+def test_totals_count_passes_and_adjustments_but_not_reloads():
+    built = run(
+        statements=[
+            stmt(
+                B1,
+                "2023-02-01T09:00:00",
+                "Sales Transaction",
+                "SF Muni",
+                "$98.00",
+                product="Muni Fastpass",
+            ),
+            stmt(
+                B1,
+                "2023-02-01T09:05:00",
+                "Sales Transaction",
+                "SF Muni",
+                "$40.00",
+                product="Clipper Cash",
+            ),
+            stmt(
+                B1,
+                "2023-02-02T09:00:00",
+                "Single Journey",
+                "SF Muni",
+                "$0.00",
+                route="N",
+            ),
+            stmt(
+                B1,
+                "2023-02-03T09:00:00",
+                "Missing Debit Transaction",
+                "SF Muni",
+                "$2.50",
+            ),
+        ]
+    )
+    totals = {(k[1], k[2]): v for k, v in built.totals.items()}
+    metro = totals[("2023-02", "Muni Metro")]
+    assert metro.boardings == 1
+    assert metro.passes == 98.0
+    assert totals[("2023-02", "Muni Bus")].adjustments == 2.5
+    assert sum(t.passes + t.adjustments + t.fares for t in totals.values()) == 100.5
+
+
+def test_matching_pairs_as_many_duplicates_as_possible():
+    from clippertv.derive.build import MATCH_WINDOW, _match
+
+    kept = [ts("2024-01-01T08:00:00"), ts("2024-01-01T08:03:00")]
+    candidates = [ts("2024-01-01T08:01:40"), ts("2024-01-01T08:04:30")]
+    assert _match(kept, candidates, MATCH_WINDOW) == {0, 1}
+
+
+def test_a_hand_entered_exit_is_not_a_ride():
+    built = run(
+        months=[
+            monthly(
+                K1,
+                "2024-05-02T00:00:00",
+                "Manual entry",
+                "",
+                category="Caltrain Entrance",
+            ),
+            monthly(
+                K1, "2024-05-02T00:00:00", "Manual entry", "", category="Caltrain Exit"
+            ),
+        ]
+    )
+    assert [b.mode for b in built.boardings] == ["Caltrain"]
+
+
+def test_a_stray_rebate_touches_no_old_or_rebated_boarding():
+    built = run(
+        statements=[
+            stmt(K1, "2024-04-08T08:21:00", "Entry Tag", "Caltrain", "$14.45"),
+            stmt(K1, "2024-04-08T09:10:00", "Rebate on Exit Tag", "Caltrain", "$6.75"),
+            stmt(K1, "2024-04-08T09:11:00", "Rebate on Exit Tag", "Caltrain", "$6.75"),
+            stmt(K1, "2024-04-10T09:00:00", "Rebate on Exit Tag", "Caltrain", "$6.75"),
+        ]
+    )
+    [b] = built.boardings
+    assert b.fare == pytest.approx(7.70)
+
+
+def test_a_manual_ride_does_not_split_a_chain_across_midnight():
+    built = run(
+        csv=[
+            csv_row(K1, "2025-01-01T23:50:00", "Muni", 2.85),
+            csv_row(K1, "2025-01-02T00:20:00", "Muni", 0.0),
+        ],
+        manual=[ManualRow(1, K1, date(2025, 1, 2), "Cable Car")],
+    )
+    tapped = {b.journey for b in built.boardings if b.source == "csv"}
+    manual = {b.journey for b in built.boardings if b.source == "manual"}
+    assert len(tapped) == 1
+    assert manual.isdisjoint(tapped)
+
+
+def test_a_rebate_days_after_an_open_entry_is_ignored():
+    built = run(
+        statements=[
+            stmt(K1, "2024-04-08T08:21:00", "Entry Tag", "Caltrain", "$14.45"),
+            stmt(K1, "2024-04-10T09:00:00", "Rebate on Exit Tag", "Caltrain", "$6.75"),
+        ]
+    )
+    [b] = built.boardings
+    assert b.fare == pytest.approx(14.45)

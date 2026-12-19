@@ -184,7 +184,24 @@ def backfill() -> list[str]:
             raise ValueError(f"unknown kind: {entry['kind']}")
         report.append(f"{entry['file']}: {new} new row(s)")
         print(report[-1])
+
+    from clippertv.derive.rebuild import rebuild
+
+    built = rebuild(db)
+    report.append(f"rebuilt from {len(built.boardings)} boardings")
+    print(report[-1])
     return report
+
+
+@app.function(image=image, secrets=[clippertv_secret], timeout=900)
+def rebuild() -> int:
+    """Rebuild the derived tables by hand (the ingest does it after each run)."""
+    from clippertv.data.db import get_database
+    from clippertv.derive.rebuild import rebuild as run_rebuild
+
+    built = run_rebuild(get_database())
+    print(f"rebuilt from {len(built.boardings)} boardings")
+    return len(built.boardings)
 
 
 def _ping(base_url: str | None, suffix: str, body: str) -> None:

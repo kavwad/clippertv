@@ -67,6 +67,11 @@ def test_run_ingestion_success(mock_build, mock_login, mock_download, mock_turso
         ("11047705", 5.35)
     ]
 
+    # The derived tables were rebuilt from it.
+    assert db.execute("SELECT boardings, fares FROM monthly_totals").fetchall() == [
+        (1, 5.35)
+    ]
+
     # The same download again stores nothing new.
     assert run_ingestion(days=30)[0].new_rows == 0
 
@@ -225,7 +230,8 @@ def test_store_failure_fails_only_that_account(
     ]
     broken = MagicMock()
     broken.transaction.side_effect = RuntimeError("database is down")
-    mock_db.side_effect = [_memory_db(), _memory_db()]
+    first, second = _memory_db(), _memory_db()
+    mock_db.side_effect = [first, second, second]
 
     results = run_ingestion(days=30)
 
@@ -236,7 +242,8 @@ def test_store_failure_fails_only_that_account(
         [{"path": "a.csv", "content": _SAMPLE_CSV}],
         [{"path": "b.csv", "content": _SAMPLE_CSV}],
     ]
-    mock_db.side_effect = [broken, _memory_db()]
+    healthy = _memory_db()
+    mock_db.side_effect = [broken, healthy, healthy]
 
     results = run_ingestion(days=30)
 
@@ -260,3 +267,21 @@ def test_a_ride_corrected_later_updates_raw_csv_and_reaches_trips():
     assert (second.new, second.updated) == (0, 1)
     assert db.execute("SELECT fare FROM raw_csv").fetchone()[0] == 4.35
     assert db.execute("SELECT fare FROM trips").fetchone()[0] == 4.35
+
+
+@patch("clippertv.data.db.get_database")
+@patch("clippertv.scheduler.service.download_transactions")
+@patch("clippertv.scheduler.service.login")
+@patch("clippertv.scheduler.service._build_user_store")
+def test_a_failed_rebuild_fails_the_run(mock_build, mock_login, mock_download, mock_db):
+    mock_build.return_value = _mock_user_store()
+    mock_download.return_value = [{"path": "test.csv", "content": _SAMPLE_CSV}]
+    mock_db.return_value = _memory_db()
+
+    with patch("clippertv.derive.rebuild.rebuild", side_effect=RuntimeError("boom")):
+        results = run_ingestion(days=30)
+
+    assert [(r.account, r.error) for r in results] == [
+        ("alice@example.com", None),
+        ("(rebuild)", "RuntimeError: boom"),
+    ]

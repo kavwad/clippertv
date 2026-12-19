@@ -1,0 +1,614 @@
+"""Raw source rows -> boardings, purchases and monthly totals.
+
+Pure functions, no database: ``rebuild.py`` reads the raw tables, calls
+``build()`` and writes the results.
+
+Where sources overlap, each boarding is counted once:
+
+1. Card Transaction History statements are taken whole. They have every tap
+   to the second, exit rebates and the balance after each row.
+2. A ride-CSV row is kept unless the same card's statement has a boarding
+   within 3 minutes. Matching is one to one, so two real taps a minute apart
+   both survive.
+3. A monthly-statement row is kept unless one of the owner's statement or CSV
+   boardings is within 3 minutes. These rows name no card, so they are
+   matched against all of the owner's cards.
+4. Hand-entered rides are added last. Two lists of them (the manual_trips
+   table and old monthly statements) can hold the same ride, so per owner,
+   day and mode the larger count wins. A manual Caltrain, BART or ferry ride
+   on a day with a tapped ride of that operator is taken to be that ride.
+
+Exit taps are not boardings: their charge or rebate goes to the entry they
+close. Fares paid from a BART high-value-discount purse cost 60/64 of face.
+"""
+
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+
+from clippertv.derive.modes import (
+    CALTRAIN_STATIONS,
+    MUNI_BUS,
+    OPERATORS,
+    SUBWAY_STATIONS,
+    csv_muni_route,
+    manual_mode,
+    mode,
+    operator,
+)
+
+MATCH_WINDOW = timedelta(minutes=3)
+JOURNEY_WINDOW = timedelta(minutes=120)
+REBATE_WINDOW = timedelta(hours=4)
+HVD_RATE = 60 / 64
+_TAPPED_MANUAL = {"Caltrain", "BART", "Ferry"}
+
+
+# --- Inputs (one per raw row) ---
+
+
+@dataclass(frozen=True)
+class CsvRow:
+    trip_id: str
+    account_number: str
+    start: datetime
+    end: datetime | None
+    start_location: str | None
+    end_location: str | None
+    fare: float | None
+    operator: str | None
+    pass_type: str | None
+
+
+@dataclass(frozen=True)
+class StatementRow:
+    id: int
+    account_number: str
+    ts: datetime
+    txn_type: str
+    participant: str
+    product: str
+    location: str
+    route: str
+    txn_value: str
+
+
+@dataclass(frozen=True)
+class MonthlyRow:
+    id: int
+    account_number: str
+    ts: datetime
+    txn_type: str
+    location: str
+    route: str
+    product: str
+    debit: str
+    credit: str
+    manual_category: str | None
+
+
+@dataclass(frozen=True)
+class ManualRow:
+    id: int
+    account_number: str
+    day: date
+    operator: str
+
+
+# --- Outputs ---
+
+
+@dataclass
+class Boarding:
+    account_number: str
+    owner: str
+    ts: datetime
+    operator: str
+    mode: str
+    location: str | None
+    route: str | None
+    fare: float
+    source: str  # csv | statement | monthly | manual
+    source_ref: str
+    end_location: str | None = None
+    journey: int = 0
+
+
+@dataclass
+class Purchase:
+    account_number: str
+    owner: str
+    ts: datetime
+    kind: str  # pass | reload | bart hvd | adjustment
+    product: str
+    amount: float
+    category: str
+    source: str
+    source_ref: str
+
+
+@dataclass
+class MonthTotal:
+    boardings: int = 0
+    journeys: int = 0
+    fares: float = 0.0
+    passes: float = 0.0
+    adjustments: float = 0.0
+
+
+@dataclass
+class Built:
+    boardings: list[Boarding] = field(default_factory=list)
+    purchases: list[Purchase] = field(default_factory=list)
+    totals: dict[tuple[str, str, str], MonthTotal] = field(default_factory=dict)
+
+
+# --- Helpers ---
+
+
+def money(text: str | None) -> float:
+    """'$2.50' / '(4.20)' / '' -> 2.5 / -4.2 / 0.0."""
+    s = (text or "").replace("$", "").replace(",", "").strip()
+    if not s:
+        return 0.0
+    negative = s.startswith("(") and s.endswith(")")
+    value = float(s.strip("()"))
+    return -value if negative else value
+
+
+def _rate(product: str | None) -> float:
+    return HVD_RATE if "HVD" in (product or "") else 1.0
+
+
+def _match(
+    kept: Sequence[datetime], candidates: Sequence[datetime], window: timedelta
+) -> set[int]:
+    """Indexes of candidates paired one to one with a kept time within window.
+
+    Walking both lists in time order and pairing each candidate with the
+    earliest kept time still in reach gives the most pairs possible.
+    """
+    times = sorted(kept)
+    order = sorted(range(len(candidates)), key=lambda k: candidates[k])
+    matched = set()
+    j = 0
+    for i in order:
+        t = candidates[i]
+        while j < len(times) and times[j] < t - window:
+            j += 1
+        if j < len(times) and times[j] <= t + window:
+            matched.add(i)
+            j += 1
+    return matched
+
+
+# --- Per source ---
+
+
+def from_statements(
+    rows: Iterable[StatementRow], owners: dict[str, str]
+) -> tuple[list[Boarding], list[Purchase]]:
+    boardings: list[Boarding] = []
+    purchases: list[Purchase] = []
+    by_account: dict[str, list[StatementRow]] = defaultdict(list)
+    for r in rows:
+        by_account[r.account_number].append(r)
+
+    for account, card_rows in by_account.items():
+        owner = owners.get(account, account)
+        open_entry: dict[str, Boarding] = {}  # participant -> its open entry
+        last: dict[str, Boarding] = {}  # operator -> latest boarding
+        rebated: set[int] = set()
+        for r in sorted(card_rows, key=lambda x: (x.ts, x.id)):
+            op = operator(r.participant)
+            value = money(r.txn_value) * _rate(r.product)
+            t = r.txn_type
+            ref = f"statement:{r.id}"
+            if t in ("Single Journey", "Entry Tag"):
+                b = Boarding(
+                    account,
+                    owner,
+                    r.ts,
+                    op,
+                    mode(op, r.route, r.location, value),
+                    r.location or None,
+                    r.route or None,
+                    value,
+                    "statement",
+                    ref,
+                )
+                boardings.append(b)
+                last[op] = b
+                if t == "Entry Tag":
+                    open_entry[r.participant] = b
+            elif t.startswith("Exit Tag"):
+                b = open_entry.pop(r.participant, None)
+                if b is None:
+                    purchases.append(
+                        Purchase(
+                            account,
+                            owner,
+                            r.ts,
+                            "adjustment",
+                            "orphan exit",
+                            value,
+                            mode(op, None, None, None),
+                            "statement",
+                            ref,
+                        )
+                    )
+                    continue
+                b.fare += value
+                b.end_location = r.location or None
+                if "eCash Rebate" in t:  # pass covered it: max fare refunded
+                    b.fare = 0.0
+            elif t == "Rebate on Exit Tag":
+                # Caltrain and ferries charge the maximum fare at entry and
+                # print the refund at exit, often with no Exit Tag row.
+                # The open entry, else the operator's latest boarding; either
+                # way only one from the last few hours, and rebated once.
+                b = open_entry.pop(r.participant, None) or last.get(op)
+                if b is None or r.ts - b.ts > REBATE_WINDOW or id(b) in rebated:
+                    continue
+                rebated.add(id(b))
+                b.fare -= value
+                b.end_location = b.end_location or r.location or None
+            elif t.startswith(("Missing Debit", "Missing Credit")) or (
+                t == "Card Fee Transaction"
+            ):
+                sign = -1 if t.startswith("Missing Credit") else 1
+                purchases.append(
+                    Purchase(
+                        account,
+                        owner,
+                        r.ts,
+                        "adjustment",
+                        t,
+                        sign * money(r.txn_value),
+                        mode(op, None, None, None),
+                        "statement",
+                        ref,
+                    )
+                )
+            elif t in ("Sales Transaction", "Recovered Sales Transaction"):
+                product = r.product.replace(" ", "")
+                kind = (
+                    "reload"
+                    if "E-Cash" in product or "Cash" in product
+                    else "bart hvd"
+                    if "HVD" in product
+                    else "pass"
+                )
+                purchases.append(
+                    Purchase(
+                        account,
+                        owner,
+                        r.ts,
+                        kind,
+                        r.product,
+                        money(r.txn_value),
+                        _pass_category(r.product, op),
+                        "statement",
+                        ref,
+                    )
+                )
+    return boardings, purchases
+
+
+def _pass_category(product: str, op: str) -> str:
+    text = f"{product} {op}"
+    if "Caltrain" in text:
+        return "Caltrain"
+    if "BART" in text:
+        return "BART"
+    return MUNI_BUS if "Muni" in text or "Fastpass" in text else op
+
+
+def from_csv(rows: Iterable[CsvRow], owners: dict[str, str]) -> list[Boarding]:
+    out = []
+    for r in rows:
+        op = operator(r.operator)
+        fare = (r.fare or 0.0) * (
+            HVD_RATE if "BART Value" in (r.pass_type or "") else 1
+        )
+        route = csv_muni_route(r.start_location) if op == "Muni" else None
+        out.append(
+            Boarding(
+                r.account_number,
+                owners.get(r.account_number, r.account_number),
+                r.start,
+                op,
+                mode(op, route, r.start_location, r.fare),
+                r.start_location,
+                route,
+                fare,
+                "csv",
+                f"csv:{r.trip_id}",
+                end_location=r.end_location,
+            )
+        )
+    return out
+
+
+def _monthly_operator(r: MonthlyRow) -> str:
+    loc = r.location
+    if loc.startswith("SFM") or "(Muni)" in loc or loc in SUBWAY_STATIONS:
+        return "Muni"
+    if "ACT" in loc:
+        return "AC Transit"
+    if "SAM" in loc:
+        return "SamTrans"
+    if "GGF" in loc or "Ferry" in loc or r.route.upper() == "FERRY":
+        return "Ferry"
+    if "GGT" in loc:
+        return "Golden Gate Transit"
+    if loc in CALTRAIN_STATIONS or "(Caltrain)" in loc:
+        return "Caltrain"
+    if r.txn_type.startswith("Dual") or "(BART)" in loc:
+        return "BART"
+    return "Other"
+
+
+_RELOADS = (
+    "Remote create of new pass",
+    "Periodic auto-load at a TransLink Device",
+    "Remote re-load of existing purse",
+    "Add value at TOT or TVM",
+    "Threshold auto-load at a TransLink Device",
+)
+
+
+def from_monthly(
+    rows: Iterable[MonthlyRow], owners: dict[str, str]
+) -> tuple[list[Boarding], list[Purchase]]:
+    boardings: list[Boarding] = []
+    purchases: list[Purchase] = []
+    by_account: dict[str, list[MonthlyRow]] = defaultdict(list)
+    for r in rows:
+        if r.txn_type != "Manual entry":
+            by_account[r.account_number].append(r)
+
+    for account, acct_rows in by_account.items():
+        owner = owners.get(account, account)
+        open_entry: Boarding | None = None
+        for r in sorted(acct_rows, key=lambda x: (x.ts, x.id)):
+            t = r.txn_type
+            rate = _rate(r.product)
+            ref = f"monthly:{r.id}"
+            op = _monthly_operator(r)
+            if t.startswith(("Single-tag", "Dual-tag entry")):
+                fare = money(r.debit) * rate
+                b = Boarding(
+                    account,
+                    owner,
+                    r.ts,
+                    op,
+                    mode(op, r.route, r.location, fare),
+                    r.location or None,
+                    r.route or None,
+                    fare,
+                    "monthly",
+                    ref,
+                )
+                boardings.append(b)
+                if t.startswith("Dual-tag entry"):
+                    open_entry = b
+            elif t.startswith("Dual-tag exit") and open_entry is not None:
+                open_entry.fare += (money(r.debit) - money(r.credit)) * rate
+                open_entry.end_location = r.location or None
+                open_entry = None
+            elif t in _RELOADS:
+                product = r.product
+                kind = (
+                    "pass"
+                    if "Pass" in product or "Fastpass" in product
+                    else "bart hvd"
+                    if "HVD" in product
+                    else "reload"
+                )
+                purchases.append(
+                    Purchase(
+                        account,
+                        owner,
+                        r.ts,
+                        kind,
+                        product,
+                        money(r.credit),
+                        _pass_category(product, op),
+                        "monthly",
+                        ref,
+                    )
+                )
+    return boardings, purchases
+
+
+def manual_boardings(
+    manual: Iterable[ManualRow],
+    monthly: Iterable[MonthlyRow],
+    tapped: Sequence[Boarding],
+    owners: dict[str, str],
+) -> list[Boarding]:
+    # (owner, day, mode) -> [(account, operator, ref), ...] per list
+    lists: list[dict[tuple[str, date, str], list[tuple[str, str, str]]]] = [
+        defaultdict(list),
+        defaultdict(list),
+    ]
+    rides = set(OPERATORS.values())
+    for r in manual:
+        op, md = manual_mode(r.operator)
+        if op not in rides:
+            continue
+        owner = owners.get(r.account_number, r.account_number)
+        lists[0][(owner, r.day, md)].append((r.account_number, op, f"manual:{r.id}"))
+    for r in monthly:
+        if r.txn_type != "Manual entry":
+            continue
+        op, md = manual_mode(r.manual_category)
+        if op not in rides:
+            continue  # e.g. a hand-noted reload
+        owner = owners.get(r.account_number, r.account_number)
+        lists[1][(owner, r.ts.date(), md)].append(
+            (r.account_number, op, f"monthly:{r.id}")
+        )
+
+    tapped_count = Counter((b.owner, b.ts.date(), b.operator) for b in tapped)
+    out = []
+    for key in sorted(set(lists[0]) | set(lists[1])):
+        a, b = lists[0].get(key, []), lists[1].get(key, [])
+        day_rides = a if len(a) >= len(b) else b
+        owner, day, md = key
+        op = day_rides[0][1]
+        skip = 0
+        if op in _TAPPED_MANUAL:
+            skip = min(tapped_count[(owner, day, op)], len(day_rides))
+            tapped_count[(owner, day, op)] -= skip
+        for account, op_, ref in day_rides[skip:]:
+            out.append(
+                Boarding(
+                    account,
+                    owner,
+                    datetime.combine(day, datetime.min.time()),
+                    op_,
+                    md,
+                    None,
+                    None,
+                    0.0,
+                    "manual",
+                    ref,
+                )
+            )
+    return out
+
+
+def add_journeys(boardings: list[Boarding]) -> None:
+    """Number journeys: tapped boardings within 120 min of the chain's first one.
+
+    A hand-entered ride has only a date, so it is always its own journey and
+    never breaks up a chain of taps.
+    """
+    boardings.sort(key=lambda b: (b.owner, b.ts, b.source_ref))
+    n = 0
+    owner = None
+    start: datetime | None = None
+    for b in boardings:
+        if b.source == "manual":
+            continue
+        if b.owner != owner or start is None or b.ts - start > JOURNEY_WINDOW:
+            n += 1
+            start = b.ts
+        owner = b.owner
+        b.journey = n
+    for b in boardings:
+        if b.source == "manual":
+            n += 1
+            b.journey = n
+
+
+def build(
+    *,
+    csv_rows: Sequence[CsvRow],
+    statement_rows: Sequence[StatementRow],
+    monthly_rows: Sequence[MonthlyRow],
+    manual_rows: Sequence[ManualRow],
+    owners: dict[str, str],
+) -> Built:
+    stmt_b, stmt_p = from_statements(statement_rows, owners)
+    kept: list[Boarding] = list(stmt_b)
+
+    # 2. CSV rows the same card's statement doesn't already have.
+    csv_b = from_csv(csv_rows, owners)
+    by_card: dict[str, list[datetime]] = defaultdict(list)
+    for b in stmt_b:
+        by_card[b.account_number].append(b.ts)
+    csv_groups: dict[str, list[Boarding]] = defaultdict(list)
+    for b in csv_b:
+        csv_groups[b.account_number].append(b)
+    for account, group in csv_groups.items():
+        dup = _match(by_card[account], [b.ts for b in group], MATCH_WINDOW)
+        kept.extend(b for i, b in enumerate(group) if i not in dup)
+
+    # 3. Monthly rows none of the owner's cards already have. They are matched
+    # against every statement row and CSV tap, exits included: the old parse
+    # sometimes filed an exit as an entry.
+    mon_b, mon_p = from_monthly(monthly_rows, owners)
+    by_owner: dict[str, list[datetime]] = defaultdict(list)
+    for r in statement_rows:
+        if r.txn_type in ("Single Journey", "Entry Tag") or "Exit Tag" in r.txn_type:
+            by_owner[owners.get(r.account_number, r.account_number)].append(r.ts)
+    for b in kept:
+        if b.source == "csv":
+            by_owner[b.owner].append(b.ts)
+    for r in csv_rows:
+        if r.end is not None:
+            by_owner[owners.get(r.account_number, r.account_number)].append(r.end)
+    mon_groups: dict[str, list[Boarding]] = defaultdict(list)
+    for b in mon_b:
+        mon_groups[b.owner].append(b)
+    for owner, group in mon_groups.items():
+        dup = _match(by_owner[owner], [b.ts for b in group], MATCH_WINDOW)
+        kept.extend(b for i, b in enumerate(group) if i not in dup)
+
+    purchases = list(stmt_p)
+    p_owner: dict[str, list[datetime]] = defaultdict(list)
+    for p in stmt_p:
+        p_owner[p.owner].append(p.ts)
+    mp_groups: dict[str, list[Purchase]] = defaultdict(list)
+    for p in mon_p:
+        mp_groups[p.owner].append(p)
+    for owner, group in mp_groups.items():
+        dup = _match(p_owner[owner], [p.ts for p in group], MATCH_WINDOW)
+        purchases.extend(p for i, p in enumerate(group) if i not in dup)
+
+    # 4. Hand-entered rides.
+    kept.extend(manual_boardings(manual_rows, monthly_rows, kept, owners))
+
+    add_journeys(kept)
+    return Built(kept, purchases, monthly_totals(kept, purchases))
+
+
+def monthly_totals(
+    boardings: Sequence[Boarding], purchases: Sequence[Purchase]
+) -> dict[tuple[str, str, str], MonthTotal]:
+    """(account, 'YYYY-MM', category) -> counts and spend.
+
+    A journey counts in the month and category of its first boarding. A pass
+    counts in the month it was bought, under its operator's mode with the
+    most boardings that month (a Muni pass mostly rides buses or Metro).
+    """
+    totals: dict[tuple[str, str, str], MonthTotal] = defaultdict(MonthTotal)
+    seen_journeys = set()
+    mode_counts: Counter[tuple[str, str, str]] = Counter()
+    for b in boardings:
+        period = b.ts.strftime("%Y-%m")
+        t = totals[(b.account_number, period, b.mode)]
+        t.boardings += 1
+        t.fares += b.fare
+        if b.journey not in seen_journeys:
+            seen_journeys.add(b.journey)
+            t.journeys += 1
+        mode_counts[(b.owner, period, b.mode)] += 1
+
+    for p in purchases:
+        if p.kind not in ("pass", "adjustment"):
+            continue  # reloads fund fares already counted
+        period = p.ts.strftime("%Y-%m")
+        category = p.category
+        if p.kind == "pass" and category == MUNI_BUS:
+            muni = {
+                m: n
+                for (o, per, m), n in mode_counts.items()
+                if o == p.owner
+                and per == period
+                and m.startswith(("Muni", "Cable", "Streetcar"))
+            }
+            if muni:
+                category = max(sorted(muni), key=lambda m: muni[m])
+        t = totals[(p.account_number, period, category)]
+        if p.kind == "pass":
+            t.passes += p.amount
+        else:
+            t.adjustments += p.amount
+    return dict(totals)
