@@ -1,0 +1,162 @@
+"""Uploading a bank card's trip history in Settings, and the monthly nudge."""
+
+from datetime import UTC, datetime
+from unittest.mock import patch
+
+import libsql
+import pytest
+from fastapi.testclient import TestClient
+
+from clippertv.auth.crypto import CredentialEncryption
+from clippertv.data.db import Database
+from clippertv.data.migrate import migrate
+from clippertv.data.queries import QueryLayer
+from clippertv.data.user_store import UserStore
+from clippertv.derive.rebuild import rebuild
+from clippertv.web import auth as web_auth
+from clippertv.web.cf_access import HEADER_NAME, AccessVerifier
+from clippertv.web.deps import get_db, get_queries, get_user_store
+from clippertv.web.main import app
+
+CSV = (
+    '"END DATE/TIME","FARE","OPERATOR","START DATE/TIME","TRIP ID"\n'
+    '"N/A","$2.85","Muni","12/12/2026 23:14:28","200000003"\n'
+    '"12/12/2026 17:42:40","$5.10","WETA","12/12/2026 17:12:38","200000002"\n'
+)
+
+
+@pytest.fixture
+def env(monkeypatch):
+    conn = libsql.connect(":memory:")
+    migrate(conn)
+    store = UserStore(
+        client=conn, crypto=CredentialEncryption(CredentialEncryption.generate_key())
+    )
+    db = Database(lambda: conn)
+    app.dependency_overrides[get_user_store] = lambda: store
+    app.dependency_overrides[get_queries] = lambda: QueryLayer(conn)
+    app.dependency_overrides[get_db] = lambda: db
+    monkeypatch.setattr(web_auth.EnvConfig, "CF_ACCESS_TEAM_DOMAIN", "t.example")
+    monkeypatch.setattr(web_auth.EnvConfig, "CF_ACCESS_AUD", "aud")
+    monkeypatch.setattr(AccessVerifier, "email_from_token", lambda _self, t: t)
+    yield store, db
+    app.dependency_overrides.clear()
+
+
+def _client(user) -> TestClient:
+    return TestClient(
+        app, headers={HEADER_NAME: user.email, "Sec-Fetch-Site": "same-origin"}
+    )
+
+
+def _upload(client, text=CSV, **form):
+    return client.post(
+        "/settings/bank-cards/upload",
+        files={"file": ("Bankcard-trip-history.csv", text.encode(), "text/csv")},
+        data=form,
+    )
+
+
+@patch("clippertv.web.settings_routes.request_rebuild")
+def test_uploading_to_a_new_card_stores_its_rides(rebuild_soon, env):
+    store, db = env
+    user = store.create_user("a@example.com")
+    client = _client(user)
+
+    r = _upload(client, card_id="new", new_card_name="Visa 1234")
+    assert r.status_code == 200
+    assert "Visa 1234: 2 rides from Dec 12, 2026 to Dec 12, 2026. 2 new." in r.text
+    rebuild_soon.assert_called_once()
+    (card,) = store.get_user_clipper_cards(user.id)
+    assert (card.kind, card.card_name) == ("bank", "Visa 1234")
+
+    # The same file again adds nothing and needs no rebuild.
+    r = _upload(client, card_id=card.id)
+    assert "All were already here." in r.text
+    assert "in a minute" not in r.text
+    assert rebuild_soon.call_count == 1
+
+    # After the rebuild the rides are the user's, on the dashboard.
+    rebuild(db)
+    r = client.get("/")
+    assert r.status_code == 200
+    assert "bank card rides for" not in r.text
+
+
+@patch("clippertv.web.settings_routes.request_rebuild")
+def test_a_clipper_card_csv_is_explained_not_stored(_rebuild, env):
+    store, _db = env
+    user = store.create_user("a@example.com")
+    r = _upload(
+        _client(user),
+        text="TRIP ID,ACCOUNT NUMBER,START DATE/TIME\n1,100,01/01/2026 08:00:00\n",
+    )
+    assert "banner-error" in r.text
+    assert "imports it every morning" in r.text
+    assert store.get_user_clipper_cards(user.id) == []
+
+
+@patch("clippertv.web.settings_routes.request_rebuild")
+def test_cannot_upload_to_someone_elses_card(_rebuild, env):
+    store, _db = env
+    alice = store.create_user("alice@example.com")
+    bob = store.create_user("bob@example.com")
+    card = store.create_bank_card(alice.id, "Visa")
+    assert _upload(_client(bob), card_id=card.id).status_code == 404
+
+
+def test_the_dashboard_nudges_when_a_bank_card_is_due(env):
+    store, _db = env
+    user = store.create_user("a@example.com")
+    store.create_bank_card(user.id, "Amex")  # never uploaded
+    # No Clipper account connected: the bank card alone opens the dashboard.
+    r = _client(user).get("/", follow_redirects=False)
+    assert r.status_code == 200
+    assert "bank card rides for Amex!" in r.text
+
+
+def test_settings_explains_where_to_get_the_file(env):
+    store, _db = env
+    user = store.create_user("a@example.com")
+    r = _client(user).get("/settings")
+    assert "clippercard.com/bankcardtriphistory" in r.text
+    # With no bank card yet, "A new card" is the only choice: its name shows.
+    assert 'id="new-card-field">' in r.text
+
+
+def test_a_stale_bank_card_holds_back_data_as_of(env):
+    store, db = env
+    user = store.create_user("a@example.com")
+    store.discover_and_sync_cards(user.id, ["100"])
+    store.record_fetch_success(user.id, datetime(2026, 12, 19, 13, 0, tzinfo=UTC))
+    card = store.create_bank_card(user.id, "Visa")
+    ql = QueryLayer(db.conn)
+    accounts = ["100", card.account_number]
+
+    # Never uploaded: nothing to hold back.
+    assert ql.data_as_of(accounts) == datetime(2026, 12, 19, 13, 0)
+
+    db.execute(
+        "UPDATE clipper_cards SET uploaded_at = '2026-11-24 18:00:00' WHERE id = ?",
+        [card.id],
+    )
+    db.conn.commit()
+    assert ql.data_as_of(accounts) == datetime(2026, 11, 24, 18, 0)
+    # A bank-card-only rider is as fresh as their last upload.
+    assert ql.data_as_of([card.account_number]) == datetime(2026, 11, 24, 18, 0)
+
+
+def test_a_bank_card_only_rider_is_pointed_to_uploads(env):
+    store, _db = env
+    user = store.create_user("a@example.com")
+    store.create_bank_card(user.id, "Visa")
+    r = _client(user).get("/", follow_redirects=False)
+    assert r.status_code == 200
+    assert "Upload your bank card rides in Settings" in r.text
+
+
+def test_the_connect_form_points_bank_card_riders_below(env):
+    store, _db = env
+    user = store.create_user("a@example.com")
+    r = _client(user).get("/settings")
+    assert 'href="#bank-cards">upload them below</a>' in r.text

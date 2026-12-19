@@ -20,7 +20,7 @@
         Sign in with your clippercard.com email and password to import your Clipper Card rides since January 2023. New rides are added to the dashboard every morning.
     </p>
     <p class="text-muted">
-        Your Clipper password is stored encrypted and used only to download your ride history. Rides paid by tapping a credit or debit card (or a bank card in a phone wallet) aren't in your Clipper account, so they won't show up.
+        Your Clipper password is stored encrypted and used only to download your ride history. Rides paid by tapping a bank card or phone wallet aren't in your Clipper account. You can <a href="#bank-cards">upload them below</a>.
     </p>
     {% endif %}
 
@@ -94,6 +94,43 @@
         <span id="refresh-spinner" class="htmx-indicator text-muted">Checking Clipper...</span>
     </div>
     {% endif %}
+</section>
+
+<section class="panel settings-section" id="bank-cards">
+    <h2 class="panel-title">Tapping a bank card or phone</h2>
+    <p class="text-muted">
+        Rides you pay for by tapping a bank card or phone wallet aren't in your Clipper account. You can download these rides from Clipper and upload them here.
+    </p>
+    <ol class="steps">
+        <li>Open Clipper's
+            <a href="https://www.clippercard.com/bankcardtriphistory"
+               target="_blank" rel="noopener">Bank Card Trip History</a>
+            and enter your card info.</li>
+        <li>Download the trip history as a CSV file.</li>
+        <li>Upload it below. Only new rides are added.</li>
+    </ol>
+
+    <div id="bank-card-status">{% include "partials/bank_status.html" %}</div>
+
+    <div id="bank-upload-result"></div>
+    <form hx-post="/settings/bank-cards/upload"
+          hx-encoding="multipart/form-data"
+          hx-target="#bank-upload-result"
+          hx-swap="innerHTML"
+          hx-indicator="#bank-upload-spinner"
+          hx-disabled-elt="button[type='submit']"
+          hx-on::after-request="if(event.detail.successful && !document.querySelector('#bank-upload-result .banner-error')) this.reset()"
+          class="stack-form">
+        <label class="field">
+            <span class="field-label">Trip history file</span>
+            <input type="file" name="file" accept=".csv,text/csv" required class="input">
+        </label>
+        {% include "partials/bank_card_picker.html" %}
+        <div class="form-actions">
+            <button type="submit" class="button">Upload</button>
+            <span id="bank-upload-spinner" class="htmx-indicator text-muted">Reading the file...</span>
+        </div>
+    </form>
 </section>
 
 <section class="panel settings-section">

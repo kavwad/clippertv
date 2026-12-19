@@ -2,23 +2,34 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Annotated
 
 from email_validator import EmailNotValidError, validate_email
-from fastapi import APIRouter, Depends, Form, Request
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, Response
 
 from clippertv.config import EnvConfig, config
+from clippertv.data.db import Database
 from clippertv.data.models import User
 from clippertv.data.queries import QueryLayer
 from clippertv.data.user_store import UserStore
+from clippertv.derive.background import request_rebuild
+from clippertv.ingest.bankcard import (
+    MAX_BYTES,
+    BankStoreResult,
+    NotBankCardCsv,
+    due_for_upload,
+    parse_bankcard_csv,
+    store_bank_rides,
+)
 from clippertv.ingest.clipper import ClipperUnavailable, validate_and_discover
 from clippertv.scheduler.first_import import request_first_import
 from clippertv.scheduler.service import REAUTH_AFTER_FAILURES
 from clippertv.web.auth import require_auth
 from clippertv.web.auth_routes import ACCESS_LOGOUT_PATH
 from clippertv.web.clipper_limit import LoginLimiter, get_login_limiter
-from clippertv.web.deps import get_queries, get_user_store
+from clippertv.web.deps import get_db, get_queries, get_user_store
 from clippertv.web.templating import make_templates
 
 _TOO_MANY = "That's a lot of tries in a short time. Please wait an hour and try again."
@@ -82,6 +93,7 @@ def settings_page(
             "clipper_email": creds["username"] if creds else None,
             "cards": cards,
             "all_categories": choices,
+            **_bank_context(store, user.id, cards),
             "selected_categories": selected,
             "color_map": config.transit_categories.color_map,
             **_sharing_context(store, user),
@@ -349,3 +361,122 @@ def delete_account(
     behind_access = EnvConfig.CF_ACCESS_TEAM_DOMAIN and EnvConfig.CF_ACCESS_AUD
     target = ACCESS_LOGOUT_PATH if behind_access else "/"
     return Response(status_code=200, headers={"HX-Redirect": target})
+
+
+# --- Contactless bank cards ---
+
+
+def _bank_context(store: UserStore, user_id: str, cards: list) -> dict:
+    bank_cards = [c for c in cards if c.kind == "bank"]
+    return {
+        "bank_cards": bank_cards,
+        "bank_rides": store.bank_card_rides(user_id) if bank_cards else {},
+        "bank_due": {
+            c.id
+            for c in due_for_upload(bank_cards, datetime.now(UTC).replace(tzinfo=None))
+        },
+    }
+
+
+def _upload_result(
+    request: Request,
+    store: UserStore,
+    user: User,
+    *,
+    error: str | None = None,
+    message: str | None = None,
+) -> HTMLResponse:
+    cards = store.get_user_clipper_cards(user.id, include_hidden=True)
+    return templates.TemplateResponse(
+        request,
+        "partials/bank_upload_result.html",
+        {
+            "error": error,
+            "message": message,
+            "cards": cards,
+            **_bank_context(store, user.id, cards),
+        },
+    )
+
+
+def _short(day: datetime) -> str:
+    return f"{day:%b} {day.day}, {day.year}"
+
+
+@router.post("/bank-cards/upload", response_class=HTMLResponse)
+def upload_bank_history(
+    request: Request,
+    file: Annotated[UploadFile, File()],
+    user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
+    db: Database = Depends(get_db),
+    card_id: Annotated[str, Form()] = "new",
+    new_card_name: Annotated[str, Form()] = "",
+):
+    """Store a bank card trip history CSV the rider downloaded from Clipper."""
+    raw = file.file.read(MAX_BYTES + 1)
+    if len(raw) > MAX_BYTES:
+        return _upload_result(
+            request, store, user, error="That file is too big to be a trip history."
+        )
+    try:
+        rides = parse_bankcard_csv(raw.decode("utf-8-sig"))
+    except UnicodeDecodeError:
+        return _upload_result(
+            request,
+            store,
+            user,
+            error="That isn't a CSV file. Upload the file Clipper downloads.",
+        )
+    except NotBankCardCsv as e:
+        return _upload_result(request, store, user, error=str(e))
+
+    if card_id == "new":
+        name = new_card_name.strip()[:50] or "Bank card"
+        card = store.create_bank_card(user.id, name)
+    else:
+        card = store.get_clipper_card(card_id)
+        if not card or card.user_id != user.id or card.kind != "bank":
+            return Response("Card not found", status_code=404)
+
+    stored = store_bank_rides(db, user.id, card.account_number, rides)
+    if stored.new or stored.updated or stored.moved:
+        request_rebuild()
+
+    return _upload_result(
+        request, store, user, message=_upload_message(card.card_name, stored)
+    )
+
+
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
+def _upload_message(card_name: str, stored: BankStoreResult) -> str:
+    """What an upload did, in a sentence or two."""
+    if not stored.seen:
+        return f"That file has no rides. Saved as {card_name}'s latest upload."
+    head = f"{card_name}: {_plural(stored.seen, 'ride')}"
+    if stored.first and stored.last:
+        head += f" from {_short(stored.first)} to {_short(stored.last)}"
+    parts = [head + "."]
+    already = stored.seen - stored.new - stored.updated - stored.moved
+    already -= stored.on_clipper_card
+    if stored.new:
+        tail = f", {already} already here" if already else ""
+        parts.append(f"{stored.new} new{tail}.")
+    elif already:
+        parts.append("All were already here.")
+    if stored.updated:
+        parts.append(f"{stored.updated} corrected.")
+    if stored.moved:
+        parts.append(f"{stored.moved} moved here from another of your bank cards.")
+    if stored.on_clipper_card:
+        n = stored.on_clipper_card
+        parts.append(
+            f"{_plural(n, 'ride')} already on your Clipper card"
+            f" {'was' if n == 1 else 'were'} left out."
+        )
+    if stored.new or stored.updated or stored.moved:
+        parts.append("Your dashboard will show them in a minute or two.")
+    return " ".join(parts)

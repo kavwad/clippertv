@@ -13,6 +13,8 @@ Where sources overlap, each boarding is counted once:
 3. A monthly-statement row is kept unless one of the owner's statement or CSV
    boardings is within 3 minutes. These rows name no card, so they are
    matched against all of the owner's cards.
+   Contactless bank-card rows (uploaded by the rider) are taken whole: no
+   other source has those taps.
 4. Hand-entered rides are added last. Two lists of them (the manual_trips
    table and old monthly statements) can hold the same ride, so per owner,
    day and mode the larger count wins. A manual Caltrain, BART or ferry ride
@@ -116,7 +118,7 @@ class Boarding:
     location: str | None
     route: str | None
     fare: float
-    source: str  # csv | statement | monthly | manual
+    source: str  # csv | bankcard | statement | monthly | manual
     source_ref: str
     end_location: str | None = None
     journey: int = 0
@@ -312,7 +314,10 @@ def _pass_category(product: str, op: str) -> str:
     return MUNI_BUS if "Muni" in text or "Fastpass" in text else op
 
 
-def from_csv(rows: Iterable[CsvRow], owners: dict[str, str]) -> list[Boarding]:
+def from_csv(
+    rows: Iterable[CsvRow], owners: dict[str, str], *, source: str = "csv"
+) -> list[Boarding]:
+    """Boardings from the ride CSV, or (source "bankcard") a bank card's."""
     out = []
     for r in rows:
         op = operator(r.operator)
@@ -330,8 +335,8 @@ def from_csv(rows: Iterable[CsvRow], owners: dict[str, str]) -> list[Boarding]:
                 r.start_location,
                 route,
                 fare,
-                "csv",
-                f"csv:{r.trip_id}",
+                source,
+                f"{source}:{r.trip_id}",
                 end_location=r.end_location,
             )
         )
@@ -597,6 +602,7 @@ def build(
     monthly_rows: Sequence[MonthlyRow],
     manual_rows: Sequence[ManualRow],
     owners: dict[str, str],
+    bank_rows: Sequence[CsvRow] = (),
 ) -> Built:
     stmt_b, stmt_p = from_statements(statement_rows, owners)
     kept: list[Boarding] = list(stmt_b)
@@ -612,6 +618,7 @@ def build(
     for account, group in csv_groups.items():
         dup = _match(by_card[account], [b.ts for b in group], MATCH_WINDOW)
         kept.extend(b for i, b in enumerate(group) if i not in dup)
+    kept.extend(from_csv(bank_rows, owners, source="bankcard"))
 
     # 3. Monthly rows none of the owner's cards already have. They are matched
     # against every statement row and CSV tap, exits included: the old parse
@@ -622,9 +629,9 @@ def build(
         if r.txn_type in ("Single Journey", "Entry Tag") or "Exit Tag" in r.txn_type:
             by_owner[owners.get(r.account_number, r.account_number)].append(r.ts)
     for b in kept:
-        if b.source == "csv":
+        if b.source in ("csv", "bankcard"):
             by_owner[b.owner].append(b.ts)
-    for r in csv_rows:
+    for r in (*csv_rows, *bank_rows):
         if r.end is not None:
             by_owner[owners.get(r.account_number, r.account_number)].append(r.end)
     mon_groups: dict[str, list[Boarding]] = defaultdict(list)

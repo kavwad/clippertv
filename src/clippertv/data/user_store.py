@@ -63,10 +63,15 @@ def _row_to_card(row) -> ClipperCard:
         card_name=row[3],
         created_at=_parse_dt(row[4]),
         hidden=bool(row[5]),
+        kind=row[6],
+        uploaded_at=_parse_optional_dt(row[7]),
     )
 
 
-_CARD_COLUMNS = "id, user_id, account_number, card_name, created_at, hidden"
+_CARD_COLUMNS = (
+    "id, user_id, account_number, card_name, created_at, hidden, kind, uploaded_at"
+)
+BANK_ACCOUNT_PREFIX = "bank-"
 
 
 def _row_to_share(row) -> ComparisonShare:
@@ -94,6 +99,7 @@ _RIDE_TABLES = (
     "raw_csv",
     "raw_statement",
     "raw_monthly",
+    "raw_bankcard",
     "manual_trips",
     "trips",
     "boardings",
@@ -241,6 +247,8 @@ class UserStore:
                 self.client.execute(
                     f"DELETE FROM {table} WHERE account_number = ?", [account]
                 )
+        # Bank-card rows belong to their uploader, whatever card they sit on.
+        self.client.execute("DELETE FROM raw_bankcard WHERE user_id = ?", [user.id])
         self.client.execute("DELETE FROM clipper_cards WHERE user_id = ?", [user.id])
         self.client.execute(
             "DELETE FROM comparison_shares WHERE inviter_user_id = ?"
@@ -344,7 +352,7 @@ class UserStore:
             return []  # deleted while an import was running
         existing = self.get_user_clipper_cards(user_id, include_hidden=True)
         existing_accounts = {c.account_number for c in existing}
-        next_num = len(existing) + 1
+        next_num = sum(1 for c in existing if c.kind == "clipper") + 1
 
         for acct in account_numbers:
             if acct in existing_accounts:
@@ -363,6 +371,42 @@ class UserStore:
 
         self.client.commit()
         return self.get_user_clipper_cards(user_id, include_hidden=True)
+
+    def create_bank_card(self, user_id: str, card_name: str) -> ClipperCard:
+        """Add a contactless bank card, named by the rider.
+
+        Nothing about the real card is stored: its account_number is a
+        made-up id that only ties uploaded trips to this row.
+        """
+        card_id = str(uuid.uuid4())
+        account = BANK_ACCOUNT_PREFIX + uuid.uuid4().hex[:12]
+        self.client.execute(
+            """
+            INSERT INTO clipper_cards
+                (id, user_id, account_number, card_name, created_at, kind)
+            VALUES (?, ?, ?, ?, ?, 'bank')
+            """,
+            [card_id, user_id, account, card_name, datetime.now().isoformat()],
+        )
+        self.client.commit()
+        card = self.get_clipper_card(card_id)
+        assert card is not None
+        return card
+
+    def bank_card_rides(self, user_id: str) -> dict[str, tuple[str, str, int]]:
+        """account -> (first ride, last ride, rides) for the user's bank cards."""
+        result = self.client.execute(
+            """
+            SELECT b.account_number, MIN(b.start_datetime),
+                   MAX(b.start_datetime), COUNT(*)
+            FROM raw_bankcard b
+            JOIN clipper_cards c ON c.account_number = b.account_number
+            WHERE b.user_id = ? AND c.user_id = b.user_id AND c.kind = 'bank'
+            GROUP BY b.account_number
+            """,
+            [user_id],
+        )
+        return {r[0]: (r[1], r[2], r[3]) for r in result.fetchall()}
 
     def get_clipper_card(self, card_id: str) -> ClipperCard | None:
         """Get Clipper card by ID."""

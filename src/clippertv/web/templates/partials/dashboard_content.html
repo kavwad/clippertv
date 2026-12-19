@@ -1,4 +1,4 @@
-{% set bank_card_note %}Rides paid by tapping a bank card or phone wallet aren't in your Clipper account, so they won't show up here.{% endset %}
+{% set bank_card_note %}Rides paid by tapping a bank card or phone wallet aren't in your Clipper account. You can <a href="/settings#bank-cards">upload them in Settings</a>.{% endset %}
 {% if stats is none %}
 <div class="page-heading panorama">
     <h1>Hi, {{ rider }}</h1>
@@ -12,6 +12,10 @@
     <h2>No rides yet</h2>
     <p class="text-muted">We weren't able to import your rides. We'll try again tomorrow morning.</p>
     <a class="button" href="/settings">Manage cards</a>
+    {% elif user and not user.credentials_encrypted %}
+    <h2>No rides yet</h2>
+    <p class="text-muted">Upload your bank card rides in Settings to see them here.</p>
+    <a class="button" href="/settings#bank-cards">Settings</a>
     {% elif has_cards %}
     <h2>No rides yet</h2>
     <p class="text-muted">New rides show up the morning after you take them. Cards you've hidden in Settings stay off the dashboard.</p>

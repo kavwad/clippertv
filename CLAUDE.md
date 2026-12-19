@@ -40,6 +40,14 @@ Dev/deploy tooling is in the `dev` dependency-group: `pytest`, `ruff`, `ty`, `mo
 ### Ingestion (`src/clippertv/ingest/`)
 - `clipper.py` - clippercard.com client: `login()` (a wrong password comes back as a 200 login page and is caught there), `download_transactions()` (one CSV text per ≤30-day chunk, in memory), `parse_csv()` → `CsvRide` rows. `ClipperSession` retries connection errors, 429 and 5xx itself. `clipper-download` only saves CSVs to files
 - `pipeline.py` - `store_rides()`: upserts CSV rows into `raw_csv` on TRIP ID, exactly as delivered
+- `bankcard.py` - Contactless bank-card trip history, which riders download themselves from
+  clippercard.com/bankcardtriphistory (it needs the card's number, expiry and CVV, which we never
+  ask for or keep) and upload in Settings. `parse_bankcard_csv()` (5 columns: no card, no places),
+  `store_bank_rides()` upserts into `raw_bankcard` on (user, TRIP ID) for one bank card (rows are
+  per uploader, so a made-up file can't touch another rider's; trips already on the rider's own
+  Clipper card are left out; picking another of your bank cards moves them),
+  `due_for_upload()` (no upload since last month ended drives the dashboard nudge). A bank card is a
+  `clipper_cards` row with `kind = 'bank'` and a made-up `bank-...` account_number
 Raw tables hold each source exactly as Clipper delivered it; nothing derived is stored there.
 `raw_statement` (Card Transaction History PDFs) and `raw_monthly` (the old app's parsed
 monthly statements) hold history older than the CSV. They were loaded once in Dec 2026 and
@@ -54,7 +62,7 @@ that filled them is in git history (`src/clippertv/ingest/backfill.py`, removed 
 - `domain.py` - Typed dataclasses (Trip, AggregateBucket, RiderSummary, ComparisonPoint)
 - `migrate.py` - Migration runner (`clippertv-migrate`); applied versions live in `schema_migrations`
 - `migrations/` - Numbered `NNNN_name.sql` / `.py` (`up(conn)`) files; never edit one that has shipped, add a new one
-- `queries.py` - Dashboard queries: charts and tables read `monthly_totals`; the rides feed (`rides()`, `RideFilter`) and month-to-date totals read `boardings` and `purchases`; `data_as_of()` is the last successful fetch (`users.last_fetched_at`, falling back to `raw_csv.last_seen`)
+- `queries.py` - Dashboard queries: charts and tables read `monthly_totals`; the rides feed (`rides()`, `RideFilter`) and month-to-date totals read `boardings` and `purchases`; `data_as_of()` is the last successful fetch (`users.last_fetched_at`, falling back to `raw_csv.last_seen`), or a bank card's last upload when older
 - `db.py` - `Database` (web, ingest, rebuild): one connection per thread, stale-stream retry, rollback on failure, `transaction()`; `get_database()`; `insert_rows()` for multi-row inserts
 - `turso_client.py` - Opens the Turso connection
 - `models.py` - Pydantic models (User, ClipperCard)
@@ -64,6 +72,7 @@ that filled them is in git history (`src/clippertv/ingest/backfill.py`, removed 
 - `modes.py` - Operator names and Muni mode (bus / Metro / streetcar / cable car) as tested code
 - `build.py` - Pure functions: raw rows → `boardings` (one per tap-on, exits folded in, journeys within 120 min), `purchases` (passes, reloads, adjustments) and `monthly_totals` per card, month and category. Source precedence and dedup rules are in its docstring. `passes.py` prices monthly passes the CSV shows being ridden but never bought (published adult prices by date)
 - `rebuild.py` - `rebuild(db)`: replaces the derived tables in one transaction (`clippertv-rebuild`). Runs after every ingest, never from a web request
+- `background.py` - `request_rebuild()`: a bank-card upload spawns Modal's `rebuild` function (one at a time); off Modal it does nothing and the next ingest rebuilds
 
 ### Stations (`src/clippertv/stations/`)
 - `gtfs.py` - Pure functions: GTFS → stations (parent stations) and hop lengths along shapes; GBFS → Bay Wheels docks; all-pairs `straight_km` / `route_km` (Dijkstra, transfers free)

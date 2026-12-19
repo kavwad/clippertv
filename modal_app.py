@@ -228,9 +228,21 @@ def first_import(user_id: str) -> dict[str, int]:
     }
 
 
-@app.function(image=image, secrets=[clippertv_secret], timeout=900)
+@app.function(
+    image=image,
+    secrets=[clippertv_secret],
+    timeout=900,
+    # Uploads queue their rebuilds rather than running several side by side,
+    # and one that collides with the daily ingest's rebuild tries again.
+    max_containers=1,
+    retries=modal.Retries(max_retries=2, initial_delay=30.0),
+)
 def rebuild() -> int:
-    """Rebuild the derived tables by hand (the ingest does it after each run)."""
+    """Rebuild the derived tables: by hand, or after a bank-card upload.
+
+    The ingest rebuilds after each run itself. Settings spawns this after a
+    rider uploads a bank-card trip history (``clippertv.derive.background``).
+    """
     from clippertv.data.db import get_database
     from clippertv.derive.rebuild import rebuild as run_rebuild
 

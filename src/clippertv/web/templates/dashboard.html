@@ -1,6 +1,12 @@
 {% extends "base.html" %}
 
 {% block content %}
+{% if bank_nudge %}
+<div class="banner banner-warn">
+    Upload your {{ bank_nudge.month }} bank card rides for {{ bank_nudge.cards }}!
+    <a href="/settings#bank-cards">Download them from Clipper and upload them in Settings</a>.
+</div>
+{% endif %}
 <div id="dashboard-content">
 {% include "partials/dashboard_content.html" %}
 </div>

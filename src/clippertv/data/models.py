@@ -76,12 +76,20 @@ class ClipperCard(BaseModel):
     id: str = Field(..., description="Unique card identifier")
     user_id: str = Field(..., description="ID of the user who owns this card")
     account_number: str = Field(
-        ..., description="Clipper account number (long form, e.g. '100000000002')"
+        ...,
+        description="Clipper account number (long form, e.g. '100000000002');"
+        " for a bank card, a made-up 'bank-...' id",
     )
     card_name: str = Field(
         ..., description="The card's label (e.g. 'Card 1', 'Work'), not a person"
     )
     hidden: bool = Field(False, description="Hidden from the dashboard")
+    kind: str = Field(
+        "clipper", description="'clipper', or 'bank' for a contactless bank card"
+    )
+    uploaded_at: datetime | None = Field(
+        None, description="A bank card's last uploaded trip history (UTC)"
+    )
     created_at: datetime = Field(
         default_factory=datetime.now, description="Card registration timestamp"
     )

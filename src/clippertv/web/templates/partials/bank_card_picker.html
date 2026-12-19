@@ -1,0 +1,17 @@
+<div id="bank-card-picker" class="stack-form-group"{% if oob %} hx-swap-oob="true"{% endif %}>
+    <label class="field">
+        <span class="field-label">Which card is it for?</span>
+        <select name="card_id" class="input"
+                onchange="document.getElementById('new-card-field').hidden = this.value !== 'new'">
+            {% for card in bank_cards %}
+            <option value="{{ card.id }}">{{ card.card_name }}</option>
+            {% endfor %}
+            <option value="new">A new card</option>
+        </select>
+    </label>
+    <label class="field" id="new-card-field"{% if bank_cards %} hidden{% endif %}>
+        <span class="field-label">Name for the new card</span>
+        <input type="text" name="new_card_name" maxlength="50" class="input"
+               placeholder="e.g. Visa 1234 or iPhone">
+    </label>
+</div>

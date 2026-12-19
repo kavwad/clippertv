@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from functools import cache
 
+from clippertv.data.db import Database
 from clippertv.data.queries import QueryLayer
 from clippertv.data.user_store import UserStore
 
@@ -15,6 +16,12 @@ from clippertv.data.user_store import UserStore
 @cache
 def get_user_store() -> UserStore:
     return UserStore.from_env()
+
+
+def get_db() -> Database:
+    from clippertv.data.db import get_database
+
+    return get_database()
 
 
 @cache

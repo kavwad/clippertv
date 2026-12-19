@@ -61,6 +61,24 @@ def load(db: Database) -> Built:
             " WHERE start_datetime IS NOT NULL"
         ).fetchall()
     ]
+    # Bank-card rows have no places or purse; they go through the CSV path.
+    bank_rows = [
+        CsvRow(
+            r[0],
+            r[1],
+            _ts(r[2]),
+            _ts(r[3]) if r[3] else None,
+            None,
+            None,
+            r[4],
+            r[5],
+            None,
+        )
+        for r in db.execute(
+            "SELECT trip_id, account_number, start_datetime, end_datetime, fare,"
+            " operator FROM raw_bankcard WHERE start_datetime IS NOT NULL"
+        ).fetchall()
+    ]
     statement_rows = [
         StatementRow(r[0], r[1], _ts(r[2]), *r[3:])
         for r in db.execute(
@@ -87,6 +105,7 @@ def load(db: Database) -> Built:
         monthly_rows=monthly_rows,
         manual_rows=manual_rows,
         owners=_owners(db),
+        bank_rows=bank_rows,
     )
 
 

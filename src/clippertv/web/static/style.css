@@ -1338,3 +1338,33 @@ tbody tr:hover td {
         transition: none !important;
     }
 }
+
+/* ---------- Bank cards ---------- */
+
+.steps {
+    margin: 0.5rem 0 1rem;
+    padding-left: 1.3rem;
+    color: var(--muted);
+    font-size: 0.9rem;
+    line-height: 1.5;
+}
+
+.badge-due {
+    font-size: 0.75rem;
+    font-weight: 500;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    background: var(--warn-bg);
+    color: var(--warn-ink);
+    white-space: nowrap;
+}
+
+.stack-form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+}
+
+.field[hidden] {
+    display: none;
+}
