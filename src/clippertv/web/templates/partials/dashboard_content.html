@@ -16,7 +16,9 @@
 {% else %}
 
 {% macro change(diff, direction, prefix="") %}
-    {% if stats.previous %}
+    {% if stats.so_far %}
+        {% if diff %}{{ prefix }}{{ "{:,.0f}".format(diff) }} {{ direction }} than{% else %}Same as{% endif %} this point in {{ stats.previous }}
+    {% elif stats.previous %}
         {% if diff %}{{ prefix }}{{ "{:,.0f}".format(diff) }} {{ direction }} than{% else %}Same as{% endif %} {{ stats.previous }}
     {% else %}
         First recorded month
@@ -24,20 +26,23 @@
 {% endmacro %}
 
 <header class="panorama">
-    <p class="eyebrow">{{ stats.most_recent_month }} {{ stats.year }}</p>
+    <p class="eyebrow">{{ stats.most_recent_month }} {{ stats.year }}{% if stats.so_far %} · through {{ stats.through }}{% endif %}</p>
     <h1{% if rider|length > 6 %} class="long-name"{% endif %}>{{ rider }}’s <em>transit</em></h1>
     <dl class="totals">
         <div>
-            <dt><b>{{ stats.trips_this_month }}</b> {{ "trip" if stats.trips_this_month == 1 else "trips" }}</dt>
+            <dt><b>{{ stats.trips_this_month }}</b> {{ "trip" if stats.trips_this_month == 1 else "trips" }}{% if stats.so_far %} so far{% endif %}</dt>
             <dd>{{ change(stats.trip_diff, stats.trip_diff_text) }}</dd>
         </div>
         <div>
-            <dt><b>${{ "{:,.0f}".format(stats.cost_this_month) }}</b> spent</dt>
+            <dt><b>${{ "{:,.0f}".format(stats.cost_this_month) }}</b> spent{% if stats.so_far %} so far{% endif %}</dt>
             <dd>{{ change(stats.cost_diff, stats.cost_diff_text, "$") }}</dd>
         </div>
     </dl>
 </header>
 <div class="summary">
+    {% if stats.updated %}
+    <p class="updated" title="When your rides were last fetched from Clipper">Updated <strong>{{ stats.updated }}</strong></p>
+    {% endif %}
     <p>Most ridden <strong>{{ stats.most_used_mode }}</strong> · {{ most_used_count }} {{ "trip" if most_used_count == 1 else "trips" }}</p>
     <p title="Taps within two hours of the first one count as one journey"><strong>{{ journeys_this_month }}</strong> {{ "journey" if journeys_this_month == 1 else "journeys" }} this month</p>
     {% if not stats.most_recent_month_is_january %}
@@ -63,6 +68,10 @@
         <canvas id="activity" hidden></canvas>
     </div>
 </section>
+
+<div id="rides" hx-get="/partials/rides" hx-trigger="load" hx-swap="outerHTML">
+    <p class="text-muted">Loading rides…</p>
+</div>
 
 <section class="tab-group" id="dataTabs">
     <div class="tabs" role="tablist">

@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
 from pydantic import BaseModel
@@ -9,6 +10,9 @@ from pydantic import BaseModel
 # EnvConfig reads the environment when this module is imported, so a local
 # .env has to be loaded first. Real environment variables win over the file.
 load_dotenv()
+
+# Clipper's ride times are Bay Area local time, and so is "today".
+LOCAL_TZ = ZoneInfo("America/Los_Angeles")
 
 
 def _hash_color(name: str) -> str:

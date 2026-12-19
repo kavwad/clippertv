@@ -1,6 +1,7 @@
 """Domain objects for the ClipperTV data pipeline."""
 
 from dataclasses import dataclass
+from datetime import datetime
 
 
 @dataclass(frozen=True)
@@ -35,3 +36,33 @@ class ComparisonPoint:
     period: str
     rider_name: str
     count: int
+
+
+@dataclass(frozen=True)
+class Ride:
+    """One boarding, as the rides feed lists it."""
+
+    id: int
+    account_number: str
+    ts: datetime  # local time; midnight for a ride entered by hand
+    operator: str
+    mode: str
+    location: str | None
+    end_location: str | None
+    route: str | None
+    fare: float
+    source: str  # csv | statement | monthly | manual
+    journey: int
+    transfer: bool  # not the first boarding of its journey
+
+
+@dataclass(frozen=True)
+class Purchase:
+    """A pass bought or a statement adjustment (reloads are not listed)."""
+
+    account_number: str
+    ts: datetime
+    kind: str  # pass | adjustment
+    product: str
+    amount: float
+    category: str

@@ -16,9 +16,7 @@ def collapse_categories(
     max_categories: int = DEFAULT_MAX_CATEGORIES,
 ) -> list[AggregateBucket]:
     """Collapse categories to `keep` list or top N, folding rest into Other."""
-    if keep is None:
-        keep = _top_categories(buckets, max_categories)
-    keep_set = set(keep)
+    keep_set = set(kept_categories(buckets, keep=keep, max_categories=max_categories))
 
     by_period: dict[str, list[AggregateBucket]] = defaultdict(list)
     for b in buckets:
@@ -48,6 +46,18 @@ def collapse_categories(
                 )
             )
     return result
+
+
+def kept_categories(
+    buckets: list[AggregateBucket],
+    *,
+    keep: list[str] | None = None,
+    max_categories: int = DEFAULT_MAX_CATEGORIES,
+) -> list[str]:
+    """The categories ``collapse_categories`` shows; the rest are "Other"."""
+    if keep is None:
+        return _top_categories(buckets, max_categories)
+    return list(keep)
 
 
 def _top_categories(buckets: list[AggregateBucket], n: int) -> list[str]:

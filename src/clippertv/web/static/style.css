@@ -521,6 +521,152 @@ h2 {
     100% { background-position: -200% 0; }
 }
 
+/* ---------- Rides feed ---------- */
+
+.rides {
+    margin-top: 52px;
+}
+
+.rides-header {
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+    margin-bottom: 12px;
+}
+
+.rides-header h2 {
+    margin-right: auto;
+    font: 800 32px/1 "Barlow Condensed", sans-serif;
+    text-transform: uppercase;
+    letter-spacing: -.015em;
+}
+
+.rides-total {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 20px;
+    color: var(--muted);
+    margin-bottom: 12px;
+}
+
+.rides-total strong,
+.ride-passes strong {
+    color: var(--ink);
+    font-weight: 750;
+}
+
+.ride-passes {
+    list-style: none;
+    margin: 0 0 12px;
+    padding: 0;
+}
+
+.ride-passes li {
+    display: flex;
+    gap: 12px;
+    padding: 6px 0;
+}
+
+.ride-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.ride-day h3 {
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    margin: 18px 0 4px;
+}
+
+.ride {
+    display: grid;
+    grid-template-columns: 4.2em minmax(7em, auto) 1fr auto;
+    align-items: baseline;
+    gap: 2px 14px;
+    padding: 9px 0 9px 12px;
+    border-bottom: 1px solid var(--hairline);
+    border-left: 3px solid var(--mode, var(--rule));
+}
+
+.ride.is-transfer {
+    border-left-style: dotted;
+}
+
+.ride-time {
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+}
+
+.ride-mode {
+    font-weight: 650;
+}
+
+.ride-route {
+    color: var(--muted);
+    font-weight: 500;
+}
+
+.ride-where {
+    min-width: 0;
+    color: var(--ink);
+}
+
+.ride-stop,
+.cell-link {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    text-align: left;
+}
+
+.ride-stop:hover,
+.cell-link:hover {
+    color: var(--clipper);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.ride-fare {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.ride-fare small,
+.ride-card {
+    display: block;
+    font-size: 0.75rem;
+    color: var(--muted);
+}
+
+.ride-card {
+    font-weight: 500;
+}
+
+.ride-more {
+    padding-top: 16px;
+    text-align: center;
+}
+
+@media (max-width: 640px) {
+    .ride {
+        grid-template-columns: 3.8em 1fr auto;
+    }
+
+    .ride-where {
+        grid-column: 2 / -1;
+        grid-row: 2;
+        font-size: 0.9rem;
+    }
+}
+
 /* ---------- Tabs ---------- */
 
 .tab-group {

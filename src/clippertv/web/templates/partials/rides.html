@@ -1,0 +1,33 @@
+{# The rides panel. Self-contained: the dashboard loads it into #rides, and
+   chart bars, table cells and stops reopen it with filters (data-rides). #}
+<section class="rides" id="rides" aria-labelledby="rides-title">
+    <div class="rides-header">
+        <h2 id="rides-title">{{ title }}</h2>
+        {% if filtered %}
+        <button type="button" class="button-text" data-rides="">Show all rides</button>
+        {% endif %}
+    </div>
+    {% if period_label or total %}
+    <p class="rides-total">
+        {% if period_label %}<span>{{ period_label }}</span>{% endif %}
+        {% if total %}
+        <span><strong>{{ "{:,}".format(total.count) }}</strong> {{ "trip" if total.count == 1 else "trips" }}</span>
+        <span><strong>${{ "{:,.2f}".format(total.fares) }}</strong> in fares</span>
+        {% endif %}
+    </p>
+    {% endif %}
+    {% if passes %}
+    <ul class="ride-passes">
+        {% for p in passes %}
+        <li><span>{{ p.product or ("Pass" if p.kind == "pass" else "Adjustment") }}</span> <span class="text-muted">{{ p.ts.strftime("%b") }} {{ p.ts.day }}</span> <strong>${{ "{:,.2f}".format(p.amount) }}</strong></li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+    {% if items %}
+    <ol class="ride-list">
+        {% include "partials/ride_items.html" %}
+    </ol>
+    {% else %}
+    <p class="text-muted">{% if filtered %}No rides match.{% else %}No rides yet.{% endif %}</p>
+    {% endif %}
+</section>
