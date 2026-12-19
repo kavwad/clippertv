@@ -13,10 +13,10 @@ def db_client():
     """In-memory database — isolated per test, never touches production Turso."""
     import libsql
 
-    from clippertv.data.schema import create_tables
+    from clippertv.data.migrate import migrate
 
     client = libsql.connect(":memory:")
-    create_tables(client)
+    migrate(client)
     return client
 
 
@@ -74,7 +74,7 @@ class TestUserStore:
     def test_get_user_by_email_ignores_case(self, user_store, db_client):
         """Rows saved before sign-in moved to Cloudflare may be mixed-case."""
         db_client.execute(
-            "INSERT INTO users (id, email, password_hash) VALUES ('u1', ?, 'x')",
+            "INSERT INTO users (id, email) VALUES ('u1', ?)",
             ["Old.User@Example.com"],
         )
         found = user_store.get_user_by_email("old.user@example.com")

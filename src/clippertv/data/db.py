@@ -136,11 +136,7 @@ def get_database() -> Database:
     if _database is None:
         with _database_lock:
             if _database is None:
-                from clippertv.data.turso_client import (
-                    _create_turso_client,
-                    initialize_database,
-                )
+                from clippertv.data.turso_client import _create_turso_client
 
-                initialize_database()
                 _database = Database(_create_turso_client)
     return _database

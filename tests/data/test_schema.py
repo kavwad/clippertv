@@ -1,17 +1,17 @@
-"""Tests for schema creation and category rules seeding."""
+"""Tests for the schema the migrations build, including the category_rules seed."""
 
 import sqlite3
 
 import pytest
 
-from clippertv.data.schema import create_tables, seed_category_rules
+from clippertv.data.migrate import migrate
 
 
 @pytest.fixture
 def db():
     """In-memory SQLite database for testing."""
     conn = sqlite3.connect(":memory:")
-    create_tables(conn)
+    migrate(conn)
     return conn
 
 
@@ -37,14 +37,12 @@ def test_category_rules_table_exists(db):
 
 
 def test_seed_category_rules_populates(db):
-    seed_category_rules(db)
     count = db.execute("SELECT COUNT(*) FROM category_rules").fetchone()[0]
     # 30 metro + 14 cable car + 1 muni fallback + operator-level rules
     assert count > 40
 
 
 def test_category_rules_muni_metro(db):
-    seed_category_rules(db)
     row = db.execute(
         "SELECT category FROM category_rules"
         " WHERE operator = 'Muni' AND location = 'Embarcadero'"
@@ -53,7 +51,6 @@ def test_category_rules_muni_metro(db):
 
 
 def test_category_rules_cable_car(db):
-    seed_category_rules(db)
     row = db.execute(
         "SELECT category FROM category_rules"
         " WHERE operator = 'Muni' AND location = 'Hyde/Beach'"
@@ -62,7 +59,6 @@ def test_category_rules_cable_car(db):
 
 
 def test_category_rules_muni_fallback(db):
-    seed_category_rules(db)
     row = db.execute(
         "SELECT category FROM category_rules WHERE operator = 'Muni' AND location = ''"
     ).fetchone()
@@ -70,7 +66,6 @@ def test_category_rules_muni_fallback(db):
 
 
 def test_category_rules_ferry_consolidation(db):
-    seed_category_rules(db)
     row = db.execute(
         "SELECT category FROM category_rules WHERE operator = 'WETA' AND location = ''"
     ).fetchone()
@@ -78,7 +73,6 @@ def test_category_rules_ferry_consolidation(db):
 
 
 def test_category_rules_passthrough(db):
-    seed_category_rules(db)
     row = db.execute(
         "SELECT category FROM category_rules WHERE operator = 'BART' AND location = ''"
     ).fetchone()
@@ -86,9 +80,9 @@ def test_category_rules_passthrough(db):
 
 
 def test_seed_is_idempotent(db):
-    seed_category_rules(db)
     count1 = db.execute("SELECT COUNT(*) FROM category_rules").fetchone()[0]
-    seed_category_rules(db)
+    db.execute("DELETE FROM schema_migrations WHERE version = 2")
+    migrate(db)
     count2 = db.execute("SELECT COUNT(*) FROM category_rules").fetchone()[0]
     assert count1 == count2
 

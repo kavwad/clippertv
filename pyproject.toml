@@ -21,6 +21,7 @@ dependencies = [
 clippertv-web = "clippertv.web.main:run"
 clipper-download = "clippertv.ingest.clipper:main"
 clippertv-ingest = "clippertv.scheduler.service:main"
+clippertv-migrate = "clippertv.data.migrate:main"
 
 [build-system]
 requires = ["setuptools>=84.2.1"]
@@ -34,6 +35,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "clippertv.web" = ["templates/**/*.html", "static/*"]
+"clippertv.data" = ["migrations/*.sql"]
 
 [dependency-groups]
 dev = [

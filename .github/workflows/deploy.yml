@@ -42,5 +42,9 @@ jobs:
 
       # The Modal client comes from uv.lock (dev group), so Dependabot keeps it
       # current; the image itself is built remotely from pyproject + uv.lock.
+      # Schema first, so the new code never runs against an old schema.
+      - name: Migrate database
+        run: uv run --locked modal run modal_migrate.py
+
       - name: Deploy
         run: uv run --locked modal deploy modal_app.py

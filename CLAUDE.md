@@ -18,7 +18,7 @@ uv run pytest                        # All tests
 uv run pytest -k test_name           # Specific test
 
 # DB migrations
-uv run python migrations/run_migration.py      # run SQL/Python migrations
+uv run clippertv-migrate             # apply pending migrations (--dry-run to list)
 ```
 
 ## Dependencies
@@ -44,7 +44,8 @@ Dev/deploy tooling is in the `dev` dependency-group: `pytest`, `ruff`, `ty`, `mo
 
 ### Data Layer (`src/clippertv/data/`)
 - `domain.py` - Typed dataclasses (Trip, AggregateBucket, RiderSummary, ComparisonPoint)
-- `schema.py` - V2 table DDL (trips, manual_trips, category_rules) and seed data
+- `migrate.py` - Migration runner (`clippertv-migrate`); applied versions live in `schema_migrations`
+- `migrations/` - Numbered `NNNN_name.sql` / `.py` (`up(conn)`) files; never edit one that has shipped, add a new one
 - `queries.py` - SQL query layer with category_rules JOIN, returns typed objects
 - `turso_store.py` - CSV transaction storage with trip_id dedup
 - `db.py` - `Database` (web stores/queries): one connection per thread, stale-stream retry, rollback on failure, `transaction()`; `get_database()`
@@ -107,6 +108,7 @@ The app lives in the `kavwad` Modal workspace, not the CLI's global default prof
 `.envrc` (direnv) and `.claude/settings.json` set `MODAL_PROFILE=kavwad`.
 
 ```bash
+uv run modal run modal_migrate.py       # apply pending DB migrations (CD does this first)
 uv run modal deploy modal_app.py        # deploy both functions
 uv run modal run modal_app.py::ingest   # one-off ingest (e.g. backfill a gap)
 ```
@@ -128,7 +130,10 @@ uv run modal run modal_app.py::ingest   # one-off ingest (e.g. backfill a gap)
   opens uv and GitHub Actions bumps; minor/patch PRs auto-merge once CI is green,
   majors wait for review. `audit.yml` runs daily and keeps one `security-audit`
   issue open while main's lock has known advisories.
-- **CD**: `.github/workflows/deploy.yml` runs `modal deploy` after CI passes on a
+- **Schema**: the web app never creates or alters tables. Migrations in
+  `src/clippertv/data/migrations/` are applied by `modal_migrate.py` (CD runs it
+  before each deploy) or locally by `uv run clippertv-migrate`.
+- **CD**: `.github/workflows/deploy.yml` migrates, then runs `modal deploy`, after CI passes on a
   push to `main` (or by hand via workflow_dispatch). Needs `MODAL_TOKEN_ID` /
   `MODAL_TOKEN_SECRET` GitHub secrets. Dependabot auto-merges don't trigger a
   deploy; they ship with the next push.

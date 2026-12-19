@@ -4,7 +4,6 @@ import pandas as pd
 
 from clippertv.data.turso_client import (
     get_turso_client,
-    initialize_database,
     reset_turso_client,
 )
 
@@ -20,7 +19,6 @@ class TursoStore:
     """Data storage and retrieval using Turso for ClipperTV."""
 
     def __init__(self):
-        initialize_database()
         self.conn = get_turso_client()
 
     def _reset_connection(self) -> None:
