@@ -8,7 +8,7 @@ from email_validator import EmailNotValidError, validate_email
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, Response
 
-from clippertv.config import config
+from clippertv.config import EnvConfig, config
 from clippertv.data.models import User
 from clippertv.data.queries import QueryLayer
 from clippertv.data.user_store import UserStore
@@ -16,6 +16,7 @@ from clippertv.ingest.clipper import ClipperUnavailable, validate_and_discover
 from clippertv.scheduler.first_import import request_first_import
 from clippertv.scheduler.service import REAUTH_AFTER_FAILURES
 from clippertv.web.auth import require_auth
+from clippertv.web.auth_routes import ACCESS_LOGOUT_PATH
 from clippertv.web.clipper_limit import LoginLimiter, get_login_limiter
 from clippertv.web.deps import get_queries, get_user_store
 from clippertv.web.templating import make_templates
@@ -239,17 +240,17 @@ def connect_clipper(
 ):
     """Connect (or reconnect) the user's Clipper account and find their cards."""
     if not limiter.allow(user.id):
-        return _connect_error(request, _TOO_MANY)
+        return _error_banner(request, _TOO_MANY)
     try:
         account_numbers = validate_and_discover(clipper_email, clipper_password)
     except ClipperUnavailable:
-        return _connect_error(
+        return _error_banner(
             request,
             "Clipper isn't responding right now, so we couldn't check your"
             " account. Please try again in a few minutes.",
         )
     if account_numbers is None:
-        return _connect_error(request, "Clipper didn't accept that email and password.")
+        return _error_banner(request, "Clipper didn't accept that email and password.")
 
     store.set_clipper_credentials(user.id, clipper_email, clipper_password)
     if account_numbers:
@@ -267,7 +268,7 @@ def connect_clipper(
     return Response(status_code=200, headers={"HX-Redirect": "/settings"})
 
 
-def _connect_error(request: Request, error: str) -> HTMLResponse:
+def _error_banner(request: Request, error: str) -> HTMLResponse:
     return templates.TemplateResponse(
         request,
         "partials/connect_error.html",
@@ -319,3 +320,32 @@ def refresh_cards(
         "partials/card_list.html",
         {"cards": cards},
     )
+
+
+@router.post("/clipper/disconnect")
+def disconnect_clipper(
+    user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
+):
+    """Forget the Clipper login. Rides already imported stay on the dashboard."""
+    store.disconnect_clipper(user.id)
+    return Response(status_code=200, headers={"HX-Redirect": "/settings"})
+
+
+DELETE_CONFIRMATION = "delete"
+
+
+@router.post("/delete-account")
+def delete_account(
+    request: Request,
+    user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
+    confirm: str = Form(""),
+):
+    """Delete the account and its rides, then sign out."""
+    if confirm.strip().lower() != DELETE_CONFIRMATION:
+        return _error_banner(request, f'Type "{DELETE_CONFIRMATION}" to confirm.')
+    store.delete_user(user)
+    behind_access = EnvConfig.CF_ACCESS_TEAM_DOMAIN and EnvConfig.CF_ACCESS_AUD
+    target = ACCESS_LOGOUT_PATH if behind_access else "/"
+    return Response(status_code=200, headers={"HX-Redirect": target})

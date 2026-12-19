@@ -1,0 +1,66 @@
+"""Monthly passes the ride CSV shows being used but never shows being bought.
+
+Clipper's ride CSV has no purchase rows. A ride on a pass comes with a $0 fare
+and the pass's name in PASS ("Muni-Only Pass (Adult)", "Caltrain Adult 3 Zone
+Monthly"), so a rider with only the CSV would show no spend for a month they
+paid for a pass. Each such month gets one pass purchase, priced from the
+published prices below, unless the rider already has a pass for that system
+bought around then (from a statement).
+
+A product not listed here gets nothing: the ingest reports a PASS name it has
+never seen, so a new one can be priced and added.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import date
+
+# (effective_from, price), oldest first. Adult prices from SFMTA's notices;
+# $81 / $98 match the passes bought in 2022-23 in our own statements.
+_MUNI = {
+    "Muni-Only Pass (Adult)": [
+        (date(2020, 1, 1), 81.00),
+        (date(2025, 1, 1), 85.00),
+        (date(2025, 7, 1), 86.00),
+    ],
+    "Muni Fast Pass (Adult)": [  # the "A" pass: Muni plus BART within SF
+        (date(2020, 1, 1), 98.00),
+        (date(2025, 1, 1), 102.00),
+        (date(2025, 7, 1), 104.00),
+    ],
+}
+
+# A Caltrain monthly pass costs 24 one-way Clipper fares for its zones (3 zones
+# was $184.80 in 2023-24: 24 x $7.70). One-way: base + $2.25 per extra zone,
+# the same steps as stations/data/fares.csv.
+_CALTRAIN_BASE = [
+    (date(2020, 1, 1), 3.20),
+    (date(2025, 7, 1), 3.45),
+    (date(2026, 1, 1), 4.00),
+]
+_CALTRAIN_ZONE_STEP = 2.25
+_CALTRAIN_RIDES = 24
+_CALTRAIN_ADULT = re.compile(r"^Caltrain Adult (\d) Zones? Monthly")
+
+
+def _as_of(prices: list[tuple[date, float]], day: date) -> float | None:
+    price = None
+    for start, value in prices:
+        if start <= day:
+            price = value
+    return price
+
+
+def pass_price(product: str, day: date) -> float | None:
+    """What the pass named ``product`` cost for the month of ``day``, if known."""
+    if product in _MUNI:
+        return _as_of(_MUNI[product], day)
+    m = _CALTRAIN_ADULT.match(product)
+    if m:
+        base = _as_of(_CALTRAIN_BASE, day)
+        if base is None:
+            return None
+        zones = int(m.group(1))
+        return round(_CALTRAIN_RIDES * (base + _CALTRAIN_ZONE_STEP * (zones - 1)), 2)
+    return None

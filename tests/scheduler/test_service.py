@@ -620,3 +620,28 @@ def test_first_import_stores_newest_first_and_rebuilds_along_the_way(
     store.record_fetch_success.assert_not_called()
     # After chunks 1, 3 and 6, then once at the end of the run.
     assert mock_rebuild.call_count == 4
+
+
+@patch("clippertv.scheduler.service.login")
+@patch("clippertv.scheduler.service._build_user_store")
+def test_a_user_who_left_since_the_run_started_is_skipped(mock_build, mock_login):
+    store = _mock_user_store()
+    store.get_user_by_id.return_value = None  # deleted their account
+    mock_build.return_value = store
+
+    [result] = run_ingestion(days=7, dry_run=True)
+
+    assert result.error is None
+    mock_login.assert_not_called()
+
+
+def test_cards_are_not_added_for_a_deleted_user():
+    from clippertv.auth.crypto import CredentialEncryption
+    from clippertv.data.user_store import UserStore
+
+    store = UserStore(
+        client=_memory_db(),
+        crypto=CredentialEncryption(CredentialEncryption.generate_key()),
+    )
+    assert store.discover_and_sync_cards("gone", ["100000000001"]) == []
+    assert store.get_user_clipper_cards("gone", include_hidden=True) == []

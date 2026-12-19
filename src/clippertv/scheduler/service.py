@@ -303,6 +303,16 @@ def _fetch_user(
             result.transient = streak == 1
         return result
 
+    def still_connected() -> bool:
+        # The run's user list was read at its start; since then the user may
+        # have deleted their account or disconnected Clipper.
+        fresh = store.get_user_by_id(user.id)
+        return fresh is not None and bool(fresh.credentials_encrypted)
+
+    if not still_connected():
+        log.info("User %s disconnected Clipper since the run started", user.id)
+        return result
+
     creds = store.decrypt_user_credentials(user)
     if not creds:
         # Counted as a failure, so a rotated ENCRYPTION_KEY fails the run's
@@ -335,6 +345,9 @@ def _fetch_user(
             session, start, today.isoformat(), pause=chunk_pause, newest_first=first
         )
         for n, text in enumerate(chunks, start=1):
+            if not still_connected():
+                log.info("User %s disconnected Clipper mid-fetch", user.id)
+                return result
             try:
                 _add(stored, _store_downloads(store, user.id, [text]))
             except Exception as e:

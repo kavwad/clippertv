@@ -132,8 +132,9 @@ def dashboard(
     store: UserStore = Depends(get_user_store),
 ):
     """Render the main dashboard page."""
-    if not user.credentials_encrypted:
-        # Signed in at Cloudflare but hasn't connected Clipper yet.
+    if not user.credentials_encrypted and not accounts:
+        # Signed in at Cloudflare but hasn't connected Clipper yet. (Someone
+        # who disconnected Clipper keeps their cards and their dashboard.)
         return RedirectResponse("/settings", status_code=303)
     ctx = _dashboard_context(user, accounts, ql)
     ctx["user"] = user

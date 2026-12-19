@@ -62,7 +62,7 @@ that filled them is in git history (`src/clippertv/ingest/backfill.py`, removed 
 
 ### Derived layer (`src/clippertv/derive/`)
 - `modes.py` - Operator names and Muni mode (bus / Metro / streetcar / cable car) as tested code
-- `build.py` - Pure functions: raw rows → `boardings` (one per tap-on, exits folded in, journeys within 120 min), `purchases` (passes, reloads, adjustments) and `monthly_totals` per card, month and category. Source precedence and dedup rules are in its docstring
+- `build.py` - Pure functions: raw rows → `boardings` (one per tap-on, exits folded in, journeys within 120 min), `purchases` (passes, reloads, adjustments) and `monthly_totals` per card, month and category. Source precedence and dedup rules are in its docstring. `passes.py` prices monthly passes the CSV shows being ridden but never bought (published adult prices by date)
 - `rebuild.py` - `rebuild(db)`: replaces the derived tables in one transaction (`clippertv-rebuild`). Runs after every ingest, never from a web request
 
 ### Stations (`src/clippertv/stations/`)
@@ -92,7 +92,7 @@ Counts are boardings (every tap-on, $0 transfers included); journeys are a separ
 - `same_origin.py` - Refuses cross-site POST/DELETE (CSRF) via `Sec-Fetch-Site` / `Origin`
 - `auth.py` - `current_user` / `require_auth` dependencies (verify the Access token, create the user on first sign-in). Routes are sync `def`s, so blocking DB calls run in FastAPI's thread pool
 - `auth_routes.py` - "Not signed in" page and logout (ends the Access session)
-- `settings_routes.py` - Connect Clipper account, card rename/hide, categories (chips are the categories the rider has ridden). Clipper logins from the web are capped per user and overall (`clipper_limit.py`)
+- `settings_routes.py` - Connect or disconnect Clipper, card rename/hide, categories (chips are the categories the rider has ridden), delete account (removes the user, cards, shares and the rides of cards no other user has). Clipper logins from the web are capped per user and overall (`clipper_limit.py`)
 - `routes.py` - Dashboard and API endpoints (reads `monthly_totals` through queries). The headline compares month to date (same days last month) while the data's last fetch falls inside the latest month, whole months otherwise
 - `rides.py` - Rides feed: `/api/rides` (JSON) and `/partials/rides` (HTMX panel), filtered by period, category (`Other` = modes the charts fold away), stop and card, paged by cursor (25 a page). Unfiltered, it opens on the last 2 days that had rides (at most 8). A filter form (mode, year, month, card, stop) sits on top. Chart bars, table cells and stops open it via `data-rides`
 - `static/` - `dashboard.js`, `style.css`

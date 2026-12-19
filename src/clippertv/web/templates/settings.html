@@ -58,6 +58,15 @@
     {% if clipper_email and not user.needs_reauth %}
     </details>
     {% endif %}
+    {% if clipper_email %}
+    <div class="form-actions">
+        <button class="button-text danger"
+                hx-post="/settings/clipper/disconnect"
+                hx-confirm="Stop importing rides and forget your Clipper password? Rides already imported stay here.">
+            Disconnect Clipper
+        </button>
+    </div>
+    {% endif %}
 </section>
 
 <section class="panel settings-section">
@@ -135,6 +144,36 @@
         <div class="form-actions">
             <button type="submit" class="button button-secondary">Save</button>
             <span class="save-status"></span>
+        </div>
+    </form>
+</section>
+
+<section class="panel settings-section" id="your-data">
+    <h2 class="panel-title">Your data</h2>
+    <p class="text-muted">
+        ClipperTV keeps your sign-in email, your Clipper email and password
+        (encrypted, and used only to download your ride history once a day),
+        and the rides it imports. Friends you link with see your monthly ride
+        counts, nothing else. The person who runs this site can see the
+        database, so connect Clipper only if you're comfortable with that.
+    </p>
+    <p class="text-muted">
+        Deleting your account removes your Clipper login, your cards, your
+        links with friends and every ride imported for your cards. It can't
+        be undone.
+    </p>
+    <div id="delete-error"></div>
+    <form hx-post="/settings/delete-account"
+          hx-target="#delete-error"
+          hx-swap="innerHTML"
+          hx-confirm="Delete your ClipperTV account and all your rides?"
+          class="stack-form">
+        <label class="field">
+            <span class="field-label">Type "delete" to confirm</span>
+            <input type="text" name="confirm" class="input" autocomplete="off" required>
+        </label>
+        <div class="form-actions">
+            <button type="submit" class="button button-secondary">Delete my account</button>
         </div>
     </form>
 </section>
