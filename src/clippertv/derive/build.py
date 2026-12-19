@@ -18,6 +18,10 @@ Where sources overlap, each boarding is counted once:
    day and mode the larger count wins. A manual Caltrain, BART or ferry ride
    on a day with a tapped ride of that operator is taken to be that ride.
 
+A month of CSV rides on a monthly pass, with no pass of that system bought
+from 12 days before the month to its end, gets one pass purchase
+priced from published prices (``passes.py``): the CSV never shows the sale.
+
 Exit taps are not boardings: their charge or rebate goes to the entry they
 close. Fares paid from a BART high-value-discount purse cost 60/64 of face.
 """
@@ -39,6 +43,7 @@ from clippertv.derive.modes import (
     mode,
     operator,
 )
+from clippertv.derive.passes import pass_price
 
 MATCH_WINDOW = timedelta(minutes=3)
 JOURNEY_WINDOW = timedelta(minutes=120)
@@ -483,6 +488,61 @@ def manual_boardings(
     return out
 
 
+# A pass bought this many days before its month starts is taken to be for it.
+_PASS_LEAD_DAYS = 12
+
+
+def inferred_passes(
+    rows: Iterable[CsvRow], bought: Sequence[Purchase], owners: dict[str, str]
+) -> list[Purchase]:
+    """One pass purchase per card, month and pass ridden but never seen bought.
+
+    Skipped where the owner already has a pass of that system bought from
+    ``_PASS_LEAD_DAYS`` before the month through its end, or the price of
+    the pass isn't known.
+    """
+    first: dict[tuple[str, str, str], CsvRow] = {}
+    for r in sorted(rows, key=lambda r: r.start):
+        if r.pass_type and (r.fare or 0) == 0:
+            first.setdefault((r.account_number, f"{r.start:%Y-%m}", r.pass_type), r)
+    have: dict[tuple[str, str], list[datetime]] = defaultdict(list)
+    for p in bought:
+        if p.kind == "pass":
+            have[(p.owner, p.category)].append(p.ts)
+
+    out = []
+    for (account, period, product), r in sorted(first.items()):
+        month = date.fromisoformat(f"{period}-01")
+        price = pass_price(product, month)
+        if price is None:
+            continue
+        owner = owners.get(account, account)
+        category = _pass_category(product, operator(r.operator))
+        lo = datetime.combine(
+            month - timedelta(days=_PASS_LEAD_DAYS), datetime.min.time()
+        )
+        hi = datetime.combine(
+            (month + timedelta(days=32)).replace(day=1), datetime.min.time()
+        )
+        if any(lo <= ts < hi for ts in have[(owner, category)]):
+            continue
+        out.append(
+            Purchase(
+                account,
+                owner,
+                r.start,
+                "pass",
+                product,
+                price,
+                category,
+                "csv",
+                f"csv-pass:{account}:{period}:{product}",
+            )
+        )
+        have[(owner, category)].append(r.start)
+    return out
+
+
 def add_journeys(boardings: list[Boarding]) -> None:
     """Number journeys: tapped boardings within 120 min of the chain's first one.
 
@@ -562,6 +622,8 @@ def build(
     for owner, group in mp_groups.items():
         dup = _match(p_owner[owner], [p.ts for p in group], MATCH_WINDOW)
         purchases.extend(p for i, p in enumerate(group) if i not in dup)
+
+    purchases.extend(inferred_passes(csv_rows, purchases, owners))
 
     # 4. Hand-entered rides.
     kept.extend(manual_boardings(manual_rows, monthly_rows, kept, owners))

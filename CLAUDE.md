@@ -62,7 +62,7 @@ that filled them is in git history (`src/clippertv/ingest/backfill.py`, removed 
 
 ### Derived layer (`src/clippertv/derive/`)
 - `modes.py` - Operator names and Muni mode (bus / Metro / streetcar / cable car) as tested code
-- `build.py` - Pure functions: raw rows → `boardings` (one per tap-on, exits folded in, journeys within 120 min), `purchases` (passes, reloads, adjustments) and `monthly_totals` per card, month and category. Source precedence and dedup rules are in its docstring
+- `build.py` - Pure functions: raw rows → `boardings` (one per tap-on, exits folded in, journeys within 120 min), `purchases` (passes, reloads, adjustments) and `monthly_totals` per card, month and category. Source precedence and dedup rules are in its docstring. `passes.py` prices monthly passes the CSV shows being ridden but never bought (published adult prices by date)
 - `rebuild.py` - `rebuild(db)`: replaces the derived tables in one transaction (`clippertv-rebuild`). Runs after every ingest, never from a web request
 
 ### Stations (`src/clippertv/stations/`)
