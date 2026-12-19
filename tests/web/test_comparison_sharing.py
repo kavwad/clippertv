@@ -240,14 +240,6 @@ def test_someone_else_cannot_hide_your_card(store):
     assert not store.get_clipper_card(card.id).hidden
 
 
-def test_summary_shows_journeys(store):
-    user = _connected_user(store, "journeys@example.com")
-    store.discover_and_sync_cards(user.id, ["999"])
-    _add_trips(store, "999", ["2026-03"])
-    html = _client(store, user).get("/").text
-    assert "1</strong> journey in March" in html
-
-
 def test_a_month_with_only_a_pass_is_not_this_month(store):
     user = _connected_user(store, "passholder@example.com")
     store.discover_and_sync_cards(user.id, ["1010"])

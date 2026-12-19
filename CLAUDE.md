@@ -67,6 +67,7 @@ Counts are boardings (every tap-on, $0 transfers included); journeys are a separ
 - `categories.py` - Category collapsing (top N / "Other")
 - `comparison.py` - Cross-rider month alignment
 - `summary.py` - Dashboard summary stats, `month_to_date()` spans
+- `transfers.py` - `transfer_savings()`: free and reduced-fare transfers priced against the rider's own nearest full fare for the same ride (pass months excluded)
 
 ### Authentication (`src/clippertv/auth/`)
 - `crypto.py` - CredentialEncryption (Fernet encryption for Clipper credentials)

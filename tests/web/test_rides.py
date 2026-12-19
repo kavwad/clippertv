@@ -163,3 +163,19 @@ def test_headline_uses_whole_months_once_the_data_moves_on(store):
     assert "so far" not in html
     assert "Most ridden in November" in html
     assert "Updated <strong>Dec 1</strong>" in html
+
+
+def test_headline_shows_transfer_savings(store):
+    user = store.create_user("saver@example.com")
+    store.set_clipper_credentials(user.id, "clipper@example.com", "pw")
+    store.discover_and_sync_cards(user.id, ["300"])
+    rides = [
+        ("1", "2026-10-03T09:00:00", "Muni", "Castro", None, 3.0),
+        ("2", "2026-11-03T08:00:00", "BART", "Fruitvale", "16th St Mission", 4.4),
+        ("3", "2026-11-03T08:30:00", "Muni", "Mission", None, 0.0),
+    ]
+    _ingest(store, "300", rides, fetched="2026-12-01 16:00:00")
+    html = _client(user).get("/").text
+    assert "<strong>$3</strong> saved on transfers in November" in html
+    assert "$3 saved on transfers</p>" in html
+    assert "journey" not in html.lower().split("<section")[0]

@@ -44,9 +44,11 @@
     <p class="updated" title="When your rides were last fetched from Clipper">Updated <strong>{{ stats.updated }}</strong></p>
     {% endif %}
     <p>Most ridden {{ stats.month_phrase }} <strong>{{ stats.most_used_mode }}</strong>, {{ most_used_count }} {{ "ride" if most_used_count == 1 else "rides" }}</p>
-    <p title="Rides within two hours of the first one count as one journey"><strong>{{ journeys_this_month }}</strong> {{ "journey" if journeys_this_month == 1 else "journeys" }} {{ stats.month_phrase }}</p>
+    {% if saved_month.saved >= 1 %}
+    <p title="{{ saved_month.free }} free and {{ saved_month.reduced }} reduced-fare {{ "transfer" if saved_month.count == 1 else "transfers" }}, compared with what you usually pay for the same ride"><strong>${{ "{:,.0f}".format(saved_month.saved) }}</strong> saved on transfers {{ stats.month_phrase }}</p>
+    {% endif %}
     {% if not stats.most_recent_month_is_january %}
-    <p>Year to date <strong>{{ "{:,}".format(yearly_trip_total) }} rides</strong>, {{ "{:,}".format(yearly_journey_total) }} journeys, ${{ "{:,}".format(yearly_cost_total) }} spent</p>
+    <p>Year to date <strong>{{ "{:,}".format(yearly_trip_total) }} rides</strong>, ${{ "{:,}".format(yearly_cost_total) }} spent{% if saved_year.saved >= 1 %}, ${{ "{:,.0f}".format(saved_year.saved) }} saved on transfers{% endif %}</p>
     {% endif %}
 </div>
 

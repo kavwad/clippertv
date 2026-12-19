@@ -5,7 +5,7 @@ from __future__ import annotations
 import dataclasses
 from collections import defaultdict
 from collections.abc import Iterable
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -13,10 +13,11 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from clippertv.analytics.categories import collapse_categories
 from clippertv.analytics.comparison import align_riders
 from clippertv.analytics.summary import compare_totals, compute_summary, month_to_date
+from clippertv.analytics.transfers import TransferSavings, transfer_savings
 from clippertv.config import LOCAL_TZ, config
 from clippertv.data.domain import AggregateBucket
 from clippertv.data.models import User
-from clippertv.data.queries import QueryLayer, to_yearly
+from clippertv.data.queries import QueryLayer, RideFilter, to_yearly
 from clippertv.data.user_store import UserStore
 from clippertv.web.auth import require_auth
 from clippertv.web.deps import get_queries, get_user_store
@@ -90,8 +91,11 @@ def _dashboard_context(user: User, accounts: list[str], ql: QueryLayer) -> dict:
 
     this_year = [b for b in to_yearly(raw_monthly) if b.period == year_str]
     yearly_trip_total = sum(b.count for b in this_year)
-    yearly_journey_total = sum(b.journeys for b in this_year)
     yearly_cost_total = round(sum(b.total_fare for b in this_year))
+
+    month_saved, year_saved = _transfer_savings(
+        ql, accounts, current_period, mtd.end if mtd else None
+    )
 
     stats_dict = dataclasses.asdict(stats)
     stats_dict["year"] = year_str
@@ -111,9 +115,9 @@ def _dashboard_context(user: User, accounts: list[str], ql: QueryLayer) -> dict:
         "rider": rider,
         "stats": stats_dict,
         "most_used_count": most_used_count,
-        "journeys_this_month": sum(b.journeys for b in current_buckets),
+        "saved_month": month_saved,
+        "saved_year": year_saved,
         "yearly_trip_total": yearly_trip_total,
-        "yearly_journey_total": yearly_journey_total,
         "yearly_cost_total": yearly_cost_total,
         "color_map": config.transit_categories.color_map,
     }
@@ -246,6 +250,27 @@ def _table_context(user: User, accounts: list[str], ql: QueryLayer) -> dict:
 
 
 # --- Helpers ---
+
+
+def _transfer_savings(
+    ql: QueryLayer, accounts: list[str], period: str, until: date | None
+) -> tuple[TransferSavings, TransferSavings]:
+    """Transfer savings in ``period`` ('YYYY-MM') and its year, up to ``until``.
+
+    Rides from the year before are read too, for the fares compared against.
+    """
+    month_start = date.fromisoformat(f"{period}-01")
+    month_end = until or (month_start + timedelta(days=32)).replace(day=1)
+    year_start = month_start.replace(month=1)
+    rides = ql.rides(
+        accounts,
+        RideFilter(start=year_start.replace(year=year_start.year - 1), end=month_end),
+        limit=100_000,
+    )
+    return (
+        transfer_savings(rides, month_start, month_end),
+        transfer_savings(rides, year_start, month_end),
+    )
 
 
 def _local_date(moment: datetime) -> date:
