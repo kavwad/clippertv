@@ -8,7 +8,7 @@ from typing import Any
 try:
     import libsql
 except ImportError:
-    libsql = None  # ty: ignore[invalid-assignment]
+    libsql = None
 
 
 _conn_lock = Lock()
@@ -38,7 +38,7 @@ def _create_turso_client():
         )
 
     # Connect directly to remote (simpler, no cache issues)
-    return libsql.connect(db_url, auth_token=auth_token)  # ty: ignore[unresolved-attribute]
+    return libsql.connect(db_url, auth_token=auth_token)  # ty: ignore[missing-attribute]
 
 
 def get_turso_client():
