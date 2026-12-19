@@ -27,20 +27,24 @@ def collapse_categories(
     result = []
     for period, period_buckets in sorted(by_period.items()):
         other_count = 0
+        other_journeys = 0
         other_fare = 0.0
         for b in period_buckets:
             if b.category in keep_set:
                 result.append(b)
             else:
                 other_count += b.count
+                other_journeys += b.journeys
                 other_fare += b.total_fare
-        if other_count > 0:
+        # A month can have spend with no boardings (a pass bought, say).
+        if other_count or other_fare:
             result.append(
                 AggregateBucket(
                     period=period,
                     category="Other",
                     count=other_count,
                     total_fare=other_fare,
+                    journeys=other_journeys,
                 )
             )
     return result

@@ -53,12 +53,13 @@ def _row_to_card(row) -> ClipperCard:
         id=row[0],
         user_id=row[1],
         account_number=row[2],
-        rider_name=row[3],
+        card_name=row[3],
         created_at=_parse_dt(row[4]),
+        hidden=bool(row[5]),
     )
 
 
-_CARD_COLUMNS = "id, user_id, account_number, rider_name, created_at"
+_CARD_COLUMNS = "id, user_id, account_number, card_name, created_at, hidden"
 
 
 def _row_to_share(row) -> ComparisonShare:
@@ -237,10 +238,11 @@ class UserStore:
         """Create card records for newly discovered account numbers.
 
         Skips account numbers that already exist for this user.
-        New cards get auto-generated rider names ("Card 1", "Card 2", ...).
+        New cards get generated names ("Card 1", "Card 2", ...). A hidden card
+        counts as existing, so the import never brings it back.
         Returns all cards for the user after sync.
         """
-        existing = self.get_user_clipper_cards(user_id)
+        existing = self.get_user_clipper_cards(user_id, include_hidden=True)
         existing_accounts = {c.account_number for c in existing}
         next_num = len(existing) + 1
 
@@ -252,7 +254,7 @@ class UserStore:
             self.client.execute(
                 """
                 INSERT INTO clipper_cards
-                    (id, user_id, account_number, rider_name, created_at)
+                    (id, user_id, account_number, card_name, created_at)
                 VALUES (?, ?, ?, ?, ?)
                 """,
                 [card_id, user_id, acct, f"Card {next_num}", now],
@@ -260,7 +262,7 @@ class UserStore:
             next_num += 1
 
         self.client.commit()
-        return self.get_user_clipper_cards(user_id)
+        return self.get_user_clipper_cards(user_id, include_hidden=True)
 
     def get_clipper_card(self, card_id: str) -> ClipperCard | None:
         """Get Clipper card by ID."""
@@ -271,26 +273,32 @@ class UserStore:
         row = result.fetchone()
         return _row_to_card(row) if row else None
 
-    def get_user_clipper_cards(self, user_id: str) -> list[ClipperCard]:
-        """Get all Clipper cards for a user."""
+    def get_user_clipper_cards(
+        self, user_id: str, *, include_hidden: bool = False
+    ) -> list[ClipperCard]:
+        """A user's Clipper cards, oldest first; hidden ones only if asked."""
+        hidden = "" if include_hidden else " AND hidden = 0"
         result = self.client.execute(
             f"SELECT {_CARD_COLUMNS} FROM clipper_cards"
-            " WHERE user_id = ? ORDER BY created_at ASC",
+            f" WHERE user_id = ?{hidden} ORDER BY created_at ASC",
             [user_id],
         )
         return [_row_to_card(row) for row in result.fetchall()]
 
-    def update_card_rider_name(self, card_id: str, rider_name: str) -> None:
+    def update_card_name(self, card_id: str, card_name: str) -> None:
         """Rename a Clipper card."""
         self.client.execute(
-            "UPDATE clipper_cards SET rider_name = ? WHERE id = ?",
-            [rider_name, card_id],
+            "UPDATE clipper_cards SET card_name = ? WHERE id = ?",
+            [card_name, card_id],
         )
         self.client.commit()
 
-    def delete_clipper_card(self, card_id: str) -> None:
-        """Delete a Clipper card."""
-        self.client.execute("DELETE FROM clipper_cards WHERE id = ?", [card_id])
+    def set_card_hidden(self, card_id: str, hidden: bool) -> None:
+        """Hide a card from the dashboard, or show it again. Nothing is deleted."""
+        self.client.execute(
+            "UPDATE clipper_cards SET hidden = ? WHERE id = ?",
+            [int(hidden), card_id],
+        )
         self.client.commit()
 
     # --- Comparison sharing ---

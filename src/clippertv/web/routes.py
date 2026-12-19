@@ -12,12 +12,11 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from clippertv.analytics.categories import collapse_categories
 from clippertv.analytics.comparison import align_riders
-from clippertv.analytics.pass_costs import apply_pass_costs
 from clippertv.analytics.summary import compute_summary
 from clippertv.config import config
 from clippertv.data.domain import AggregateBucket
 from clippertv.data.models import User
-from clippertv.data.queries import QueryLayer
+from clippertv.data.queries import QueryLayer, to_yearly
 from clippertv.data.user_store import UserStore
 from clippertv.web.auth import require_auth
 from clippertv.web.deps import get_queries, get_user_store
@@ -42,19 +41,16 @@ def _dashboard_context(user: User, accounts: list[str], ql: QueryLayer) -> dict:
     keep = user.display_categories
     rider = user.public_label
 
-    monthly = (
-        collapse_categories(
-            ql.monthly_by_category(accounts, include_manual=True),
-            keep=keep,
-        )
-        if accounts
-        else []
-    )
+    raw_monthly = ql.monthly_by_category(accounts)
+    monthly = collapse_categories(raw_monthly, keep=keep)
     if not monthly:
         return {"rider": rider, "stats": None, "has_cards": bool(accounts)}
 
-    # Current and previous month for summary
-    all_periods = sorted({b.period for b in monthly})
+    # Current and previous month for summary: months with rides, so a pass
+    # bought on the 1st doesn't make an empty month "this month".
+    all_periods = sorted({b.period for b in monthly if b.count}) or sorted(
+        {b.period for b in monthly}
+    )
     current_period = all_periods[-1]
     prev_period = all_periods[-2] if len(all_periods) > 1 else None
 
@@ -74,22 +70,13 @@ def _dashboard_context(user: User, accounts: list[str], ql: QueryLayer) -> dict:
         top = max(current_buckets, key=lambda b: b.count)
         most_used_count = top.count
 
-    # Yearly totals — fetch once, derive both trip and cost views
-    raw_yearly = ql.yearly_by_category(accounts, include_manual=True)
-    yearly = collapse_categories(raw_yearly, keep=keep)
-    pass_m = ql.pass_months(accounts)
-    yearly_cost = collapse_categories(
-        apply_pass_costs(raw_yearly, pass_m),
-        keep=keep,
-    )
-
     recent_dt = datetime.strptime(current_period, "%Y-%m")
     year_str = str(recent_dt.year)
 
-    yearly_trip_total = sum(b.count for b in yearly if b.period == year_str)
-    yearly_cost_total = round(
-        sum(b.total_fare for b in yearly_cost if b.period == year_str),
-    )
+    this_year = [b for b in to_yearly(raw_monthly) if b.period == year_str]
+    yearly_trip_total = sum(b.count for b in this_year)
+    yearly_journey_total = sum(b.journeys for b in this_year)
+    yearly_cost_total = round(sum(b.total_fare for b in this_year))
 
     stats_dict = dataclasses.asdict(stats)
     stats_dict["year"] = year_str
@@ -101,7 +88,9 @@ def _dashboard_context(user: User, accounts: list[str], ql: QueryLayer) -> dict:
         "rider": rider,
         "stats": stats_dict,
         "most_used_count": most_used_count,
+        "journeys_this_month": sum(b.journeys for b in current_buckets),
         "yearly_trip_total": yearly_trip_total,
+        "yearly_journey_total": yearly_journey_total,
         "yearly_cost_total": yearly_cost_total,
         "color_map": config.transit_categories.color_map,
     }
@@ -131,10 +120,7 @@ def get_trip_data(
 ):
     """Return trip chart data as JSON for Chart.js."""
     keep = user.display_categories
-    buckets = collapse_categories(
-        ql.monthly_by_category(accounts, include_manual=True),
-        keep=keep,
-    )
+    buckets = collapse_categories(ql.monthly_by_category(accounts), keep=keep)
     return _buckets_to_chartjs(buckets, value="count")
 
 
@@ -147,10 +133,7 @@ def get_cost_data(
     """Return cost chart data as JSON for Chart.js."""
     keep = user.display_categories
 
-    buckets = ql.monthly_by_category(accounts, include_manual=True)
-    pass_m = ql.pass_months(accounts)
-    buckets = apply_pass_costs(buckets, pass_m)
-    buckets = collapse_categories(buckets, keep=keep)
+    buckets = collapse_categories(ql.monthly_by_category(accounts), keep=keep)
     return _buckets_to_chartjs(buckets, value="fare")
 
 
@@ -165,8 +148,8 @@ def get_comparison_data(
     Compares monthly trip totals between the authenticated user and the
     people they've linked with (mutual, accepted shares only), one line per
     person summing all of that person's cards. The viewer is listed first.
-    With no links yet, falls back to comparing the viewer's own cards by
-    rider name.
+    With no links yet, falls back to comparing the viewer's own cards, one
+    line per card name.
     """
     people = store.get_comparison_accounts(user.id)
     if not people:
@@ -174,15 +157,15 @@ def get_comparison_data(
 
     rider_counts: dict[str, list[tuple[str, int]]] = {}
     if [u.id for u, _ in people] == [user.id]:
-        rider_accounts: dict[str, list[str]] = defaultdict(list)
+        card_accounts: dict[str, list[str]] = defaultdict(list)
         for card in store.get_user_clipper_cards(user.id):
-            rider_accounts[card.rider_name].append(card.account_number)
-        for name, accounts in rider_accounts.items():
-            rider_counts[name] = ql.monthly_trip_counts(accounts, include_manual=True)
+            card_accounts[card.card_name].append(card.account_number)
+        for name, accounts in card_accounts.items():
+            rider_counts[name] = ql.monthly_trip_counts(accounts)
     else:
         for rider_user, accounts in people:
             label = _rider_label(rider_user, rider_counts)
-            rider_counts[label] = ql.monthly_trip_counts(accounts, include_manual=True)
+            rider_counts[label] = ql.monthly_trip_counts(accounts)
 
     points = align_riders(rider_counts)
     if not points:
@@ -227,27 +210,15 @@ def get_table_html(
 def _table_context(user: User, accounts: list[str], ql: QueryLayer) -> dict:
     """Build table data for the user's accounts."""
     keep = user.display_categories
-    pass_m = ql.pass_months(accounts)
-
-    raw_monthly = ql.monthly_by_category(accounts, include_manual=True)
+    raw_monthly = ql.monthly_by_category(accounts)
     monthly = collapse_categories(raw_monthly, keep=keep)
-    monthly_cost = collapse_categories(
-        apply_pass_costs(raw_monthly, pass_m),
-        keep=keep,
-    )
-
-    raw_yearly = ql.yearly_by_category(accounts, include_manual=True)
-    yearly = collapse_categories(raw_yearly, keep=keep)
-    yearly_cost = collapse_categories(
-        apply_pass_costs(raw_yearly, pass_m),
-        keep=keep,
-    )
+    yearly = collapse_categories(to_yearly(raw_monthly), keep=keep)
 
     return {
         "yearly_trips": _buckets_to_table(yearly, "count"),
-        "yearly_costs": _buckets_to_table(yearly_cost, "fare"),
+        "yearly_costs": _buckets_to_table(yearly, "fare"),
         "monthly_trips": _buckets_to_table(monthly, "count"),
-        "monthly_costs": _buckets_to_table(monthly_cost, "fare"),
+        "monthly_costs": _buckets_to_table(monthly, "fare"),
     }
 
 

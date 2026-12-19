@@ -486,20 +486,21 @@ def manual_boardings(
 def add_journeys(boardings: list[Boarding]) -> None:
     """Number journeys: tapped boardings within 120 min of the chain's first one.
 
-    A hand-entered ride has only a date, so it is always its own journey and
-    never breaks up a chain of taps.
+    Chains run per card, so hiding one card never takes away a journey that
+    began on another. A hand-entered ride has only a date, so it is always its
+    own journey and never breaks up a chain of taps.
     """
-    boardings.sort(key=lambda b: (b.owner, b.ts, b.source_ref))
+    boardings.sort(key=lambda b: (b.account_number, b.ts, b.source_ref))
     n = 0
-    owner = None
+    card = None
     start: datetime | None = None
     for b in boardings:
         if b.source == "manual":
             continue
-        if b.owner != owner or start is None or b.ts - start > JOURNEY_WINDOW:
+        if b.account_number != card or start is None or b.ts - start > JOURNEY_WINDOW:
             n += 1
             start = b.ts
-        owner = b.owner
+        card = b.account_number
         b.journey = n
     for b in boardings:
         if b.source == "manual":

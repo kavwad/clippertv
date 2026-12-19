@@ -252,7 +252,7 @@ def test_store_failure_fails_only_that_account(
     assert results[1].new_rows == 1
 
 
-def test_a_ride_corrected_later_updates_raw_csv_and_reaches_trips():
+def test_a_ride_corrected_later_updates_raw_csv():
     from clippertv.ingest.clipper import parse_csv
     from clippertv.ingest.pipeline import store_rides
 
@@ -260,13 +260,11 @@ def test_a_ride_corrected_later_updates_raw_csv_and_reaches_trips():
     no_start = _SAMPLE_CSV.replace("02/28/2026 21:16:16", "N/A")
     first = store_rides(db, parse_csv(no_start))
     assert (first.new, first.updated) == (1, 0)
-    assert db.execute("SELECT COUNT(*) FROM trips").fetchone()[0] == 0
 
     fixed = _SAMPLE_CSV.replace("$5.35", "$4.35")
     second = store_rides(db, parse_csv(fixed))
     assert (second.new, second.updated) == (0, 1)
     assert db.execute("SELECT fare FROM raw_csv").fetchone()[0] == 4.35
-    assert db.execute("SELECT fare FROM trips").fetchone()[0] == 4.35
 
 
 @patch("clippertv.data.db.get_database")

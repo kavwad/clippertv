@@ -49,7 +49,7 @@ Raw tables hold each source exactly as Clipper delivered it; nothing derived is 
 - `domain.py` - Typed dataclasses (Trip, AggregateBucket, RiderSummary, ComparisonPoint)
 - `migrate.py` - Migration runner (`clippertv-migrate`); applied versions live in `schema_migrations`
 - `migrations/` - Numbered `NNNN_name.sql` / `.py` (`up(conn)`) files; never edit one that has shipped, add a new one
-- `queries.py` - SQL query layer with category_rules JOIN, returns typed objects
+- `queries.py` - Dashboard queries: every number reads `monthly_totals` (plus the latest date from `boardings`)
 - `db.py` - `Database` (web, ingest, backfill): one connection per thread, stale-stream retry, rollback on failure, `transaction()`; `get_database()`; `insert_rows()` for multi-row inserts
 - `turso_client.py` - Opens the Turso connection
 - `models.py` - Pydantic models (User, ClipperCard)
@@ -63,7 +63,6 @@ Raw tables hold each source exactly as Clipper delivered it; nothing derived is 
 Counts are boardings (every tap-on, $0 transfers included); journeys are a separate count. Spend = fares + passes + adjustments; reloads fund fares and are not spend.
 
 ### Analytics (`src/clippertv/analytics/`)
-- `pass_costs.py` - Caltrain monthly pass cost injection
 - `categories.py` - Category collapsing (top N / "Other")
 - `comparison.py` - Cross-rider month alignment
 - `summary.py` - Dashboard summary stats
@@ -78,8 +77,8 @@ Counts are boardings (every tap-on, $0 transfers included); journeys are a separ
 - `same_origin.py` - Refuses cross-site POST/DELETE (CSRF) via `Sec-Fetch-Site` / `Origin`
 - `auth.py` - `current_user` / `require_auth` dependencies (verify the Access token, create the user on first sign-in). Routes are sync `def`s, so blocking DB calls run in FastAPI's thread pool
 - `auth_routes.py` - "Not signed in" page and logout (ends the Access session)
-- `settings_routes.py` - Connect Clipper account, card management, categories
-- `routes.py` - Dashboard and API endpoints (uses queries + analytics, no pandas)
+- `settings_routes.py` - Connect Clipper account, card rename/hide, categories
+- `routes.py` - Dashboard and API endpoints (reads `monthly_totals` through queries)
 - `static/` - `dashboard.js`, `style.css`
 - `templates/` - Jinja2 templates with Chart.js and HTMX
 
@@ -92,8 +91,9 @@ Sign-in is handled by **Cloudflare Access** in front of `transit.kavehwaddell.co
 
 ### Identifier Conventions
 - **account_number** (long, e.g. `100000000002`): canonical Clipper account ID, stored in `trips.account_number` and `clipper_cards.account_number`. This is the join key.
-- **card_serial** (short, e.g. `1200000001`): physical card serial number, stored in `clipper_cards.card_serial`. Optional, not used for data linking.
-- **rider_name** (display, e.g. `kaveh`): friendly label for a card, stored in `clipper_cards.rider_name`.
+- **card_serial** (short, e.g. `1200000001`): physical card serial number. Only statement rows carry it (`raw_statement.card_serial`); the backfill files them under an account number.
+- **card_name** (display, e.g. `Card 1`, `Work`): the card's label, stored in `clipper_cards.card_name`. It names a card, never a person: whose rides they are comes from `clipper_cards.user_id`.
+- **hidden**: a hidden card keeps its stored rides but is left out of the dashboard, and the import won't re-add it.
 
 ### Key Environment Variables
 Required in `.env`:

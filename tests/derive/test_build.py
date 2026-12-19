@@ -291,7 +291,7 @@ def test_journeys_chain_within_two_hours_and_manual_rides_stand_alone():
             csv_row(K1, "2025-01-01T08:00:00", "Muni", 2.85),
             csv_row(K1, "2025-01-01T08:30:00", "BART", 4.0),
             csv_row(K1, "2025-01-01T10:30:00", "Muni", 0.0),  # >120 min after 08:00
-            csv_row(K2, "2025-01-01T08:40:00", "Muni", 0.0),  # same owner
+            csv_row(K2, "2025-01-01T08:40:00", "Muni", 0.0),  # same owner, other card
             csv_row(B1, "2025-01-01T08:00:00", "Muni", 2.85),
         ],
         manual=[ManualRow(1, K1, date(2025, 1, 1), "Cable Car")],
@@ -299,12 +299,16 @@ def test_journeys_chain_within_two_hours_and_manual_rides_stand_alone():
     journeys = {
         (b.account_number, b.ts.hour, b.ts.minute): b.journey for b in built.boardings
     }
-    assert journeys[(K1, 8, 0)] == journeys[(K1, 8, 30)] == journeys[(K2, 8, 40)]
+    assert journeys[(K1, 8, 0)] == journeys[(K1, 8, 30)]
+    # Chains run per card, so hiding K1 can't take K2's ride with it.
+    assert journeys[(K2, 8, 40)] != journeys[(K1, 8, 0)]
     assert journeys[(K1, 10, 30)] != journeys[(K1, 8, 0)]
     assert journeys[(B1, 8, 0)] != journeys[(K1, 8, 0)]
     assert journeys[(K1, 0, 0)] not in {journeys[(K1, 8, 0)], journeys[(K1, 10, 30)]}
     total = sum(t.journeys for t in built.totals.values())
-    assert total == 4
+    assert total == 5
+    k2 = sum(t.journeys for (acct, _, _), t in built.totals.items() if acct == K2)
+    assert k2 == 1
 
 
 def test_totals_count_passes_and_adjustments_but_not_reloads():

@@ -33,7 +33,7 @@ def settings_page(
     store: UserStore = Depends(get_user_store),
 ):
     """Render settings page with user's clipper cards."""
-    cards = store.get_user_clipper_cards(user.id)
+    cards = store.get_user_clipper_cards(user.id, include_hidden=True)
     selected = user.display_categories or _ALL_CATEGORIES
     creds = store.decrypt_user_credentials(user)
     return templates.TemplateResponse(
@@ -136,7 +136,7 @@ def rename_card(
     card_id: str,
     user: User = Depends(require_auth),
     store: UserStore = Depends(get_user_store),
-    rider_name: str = Form(...),
+    card_name: str = Form(...),
 ):
     """Rename a clipper card. Returns updated card row partial."""
     card = store.get_clipper_card(card_id)
@@ -145,9 +145,9 @@ def rename_card(
         return Response("Card not found", status_code=404)
 
     # A blank name keeps the old one; the row is re-rendered either way.
-    rider_name = rider_name.strip()[:50]
-    if rider_name:
-        store.update_card_rider_name(card_id, rider_name)
+    card_name = card_name.strip()[:50]
+    if card_name:
+        store.update_card_name(card_id, card_name)
     card = store.get_clipper_card(card_id)
     return templates.TemplateResponse(
         request,
@@ -156,20 +156,26 @@ def rename_card(
     )
 
 
-@router.delete("/cards/{card_id}")
-def delete_card(
+@router.post("/cards/{card_id}/visibility", response_class=HTMLResponse)
+def set_card_visibility(
+    request: Request,
     card_id: str,
     user: User = Depends(require_auth),
     store: UserStore = Depends(get_user_store),
+    hidden: bool = Form(...),
 ):
-    """Delete a clipper card. Verifies ownership."""
+    """Hide a card from the dashboard or show it again; its rides are kept."""
     card = store.get_clipper_card(card_id)
 
     if not card or card.user_id != user.id:
         return Response("Card not found", status_code=404)
 
-    store.delete_clipper_card(card_id)
-    return Response(status_code=200)
+    store.set_card_hidden(card_id, hidden)
+    return templates.TemplateResponse(
+        request,
+        "partials/card_row.html",
+        {"card": store.get_clipper_card(card_id)},
+    )
 
 
 @router.post("/categories")
@@ -253,7 +259,7 @@ def refresh_cards(
     cards = (
         store.discover_and_sync_cards(user.id, account_numbers)
         if account_numbers
-        else store.get_user_clipper_cards(user.id)
+        else store.get_user_clipper_cards(user.id, include_hidden=True)
     )
     return templates.TemplateResponse(
         request,

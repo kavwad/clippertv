@@ -151,8 +151,8 @@ class TestClipperCardStore:
         cards = user_store.discover_and_sync_cards(user.id, ["111111111", "222222222"])
 
         assert len(cards) == 2
-        assert cards[0].rider_name == "Card 1"
-        assert cards[1].rider_name == "Card 2"
+        assert cards[0].card_name == "Card 1"
+        assert cards[1].card_name == "Card 2"
         assert cards[0].account_number == "111111111"
 
     def test_discover_skips_existing_cards(self, user_store):
@@ -167,27 +167,36 @@ class TestClipperCardStore:
         cards = user_store.discover_and_sync_cards(user.id, ["111111111", "333333333"])
 
         assert len(cards) == 2
-        assert cards[1].rider_name == "Card 2"
+        assert cards[1].card_name == "Card 2"
 
-    def test_update_card_rider_name(self, user_store):
+    def test_update_card_name(self, user_store):
         """Test renaming a card."""
         email = _unique_email("rename")
         user = user_store.create_user(email)
         cards = user_store.discover_and_sync_cards(user.id, ["123456789"])
 
-        user_store.update_card_rider_name(cards[0].id, "My BART Card")
+        user_store.update_card_name(cards[0].id, "My BART Card")
 
         updated = user_store.get_clipper_card(cards[0].id)
-        assert updated.rider_name == "My BART Card"
+        assert updated.card_name == "My BART Card"
 
-    def test_delete_clipper_card(self, user_store):
-        """Test deleting a Clipper card."""
-        email = _unique_email("delete")
+    def test_hidden_card_is_kept_and_not_rediscovered(self, user_store):
+        """Hiding keeps the card, and the import doesn't add it back."""
+        email = _unique_email("hide")
         user = user_store.create_user(email)
         cards = user_store.discover_and_sync_cards(user.id, ["555555555"])
 
-        user_store.delete_clipper_card(cards[0].id)
-        assert user_store.get_clipper_card(cards[0].id) is None
+        user_store.set_card_hidden(cards[0].id, True)
+        assert user_store.get_clipper_card(cards[0].id).hidden
+        assert user_store.get_user_clipper_cards(user.id) == []
+
+        again = user_store.discover_and_sync_cards(user.id, ["555555555"])
+        assert [c.id for c in again] == [cards[0].id]
+
+        user_store.set_card_hidden(cards[0].id, False)
+        assert [c.id for c in user_store.get_user_clipper_cards(user.id)] == [
+            cards[0].id
+        ]
 
     def test_get_user_clipper_cards_empty(self, user_store):
         """Test getting cards for user with no cards."""

@@ -72,9 +72,10 @@ class ClipperCard(BaseModel):
     account_number: str = Field(
         ..., description="Clipper account number (long form, e.g. '100000000002')"
     )
-    rider_name: str = Field(
-        ..., description="Friendly name for this card (e.g., 'Card 1')"
+    card_name: str = Field(
+        ..., description="The card's label (e.g. 'Card 1', 'Work'), not a person"
     )
+    hidden: bool = Field(False, description="Hidden from the dashboard")
     created_at: datetime = Field(
         default_factory=datetime.now, description="Card registration timestamp"
     )
