@@ -1,0 +1,181 @@
+"""The rides feed, tappable totals and the month-to-date headline."""
+
+import libsql
+import pytest
+from fastapi.testclient import TestClient
+
+from clippertv.auth.crypto import CredentialEncryption
+from clippertv.data.db import Database
+from clippertv.data.migrate import migrate
+from clippertv.data.queries import QueryLayer
+from clippertv.data.user_store import UserStore
+from clippertv.derive.rebuild import rebuild
+from clippertv.web import auth as web_auth
+from clippertv.web.cf_access import HEADER_NAME, AccessVerifier
+from clippertv.web.deps import get_queries, get_user_store
+from clippertv.web.main import app
+
+RIDES = [
+    # trip id, start, operator, from, to, fare
+    ("1", "2026-11-03T08:00:00", "BART", "Fruitvale", "16th St Mission", 4.4),
+    ("2", "2026-11-03T08:30:00", "Muni", "Mission", None, 0.0),
+    ("3", "2026-11-20T08:00:00", "BART", "Fruitvale", "Embarcadero (BART)", 4.4),
+    ("4", "2026-12-02T08:00:00", "BART", "Fruitvale", "16th St Mission", 4.4),
+    ("5", "2026-12-04T09:15:00", "Caltrain", "Palo Alto", "4th and King", 7.0),
+    ("6", "2026-12-05T12:05:00", "Muni", "Mission", None, 2.85),
+]
+
+
+@pytest.fixture
+def store(monkeypatch):
+    conn = libsql.connect(":memory:")
+    migrate(conn)
+    store = UserStore(
+        client=conn,
+        crypto=CredentialEncryption(CredentialEncryption.generate_key()),
+    )
+    app.dependency_overrides[get_user_store] = lambda: store
+    app.dependency_overrides[get_queries] = lambda: QueryLayer(conn)
+    monkeypatch.setattr(web_auth.EnvConfig, "CF_ACCESS_TEAM_DOMAIN", "t.example")
+    monkeypatch.setattr(web_auth.EnvConfig, "CF_ACCESS_AUD", "aud")
+    monkeypatch.setattr(AccessVerifier, "email_from_token", lambda _self, t: t)
+    yield store
+    app.dependency_overrides.clear()
+
+
+def _ingest(store, account: str, rides, fetched: str = "2026-12-06 16:00:00"):
+    for trip_id, start, op, src, dst, fare in rides:
+        store.client.execute(
+            "INSERT INTO raw_csv (trip_id, account_number, start_datetime,"
+            " start_location, end_location, fare, operator, last_seen)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            [f"{account}-{trip_id}", account, start, src, dst, fare, op, fetched],
+        )
+    store.client.commit()
+    conn = store.client
+    rebuild(Database(lambda: conn))
+
+
+@pytest.fixture
+def rider(store):
+    user = store.create_user("rider@example.com")
+    store.set_clipper_credentials(user.id, "clipper@example.com", "pw")
+    store.discover_and_sync_cards(user.id, ["100"])
+    _ingest(store, "100", RIDES)
+    return user
+
+
+def _client(user) -> TestClient:
+    return TestClient(app, headers={HEADER_NAME: user.email})
+
+
+def test_api_rides_newest_first_and_pages(rider):
+    client = _client(rider)
+    first = client.get("/api/rides", params={"limit": 4}).json()
+    assert [r["operator"] for r in first["rides"]] == [
+        "Muni",
+        "Caltrain",
+        "BART",
+        "BART",
+    ]
+    rest = client.get(
+        "/api/rides", params={"limit": 4, "cursor": first["next_cursor"]}
+    ).json()
+    assert len(rest["rides"]) == 2
+    assert rest["next_cursor"] is None
+    transfer = rest["rides"][0]
+    assert (transfer["mode"], transfer["transfer"], transfer["fare"]) == (
+        "Muni Bus",
+        True,
+        0,
+    )
+
+
+def test_api_rides_filters(rider):
+    client = _client(rider)
+    nov_bart = client.get(
+        "/api/rides", params={"period": "2026-11", "category": "BART"}
+    ).json()["rides"]
+    assert [r["to"] for r in nov_bart] == ["Embarcadero (BART)", "16th St Mission"]
+    at = client.get("/api/rides", params={"location": "16th St Mission"}).json()
+    assert len(at["rides"]) == 2
+    assert client.get("/api/rides", params={"period": "Nov"}).status_code == 400
+    assert client.get("/api/rides", params={"card": "999"}).status_code == 404
+
+
+def test_other_is_every_mode_the_charts_fold_away(store, rider):
+    store.update_display_categories(rider.id, ["BART"])
+    rides = (
+        _client(rider).get("/api/rides", params={"category": "Other"}).json()["rides"]
+    )
+    assert {r["mode"] for r in rides} == {"Muni Bus", "Caltrain"}
+
+
+def test_feed_partial(rider):
+    html = _client(rider).get("/partials/rides").text
+    assert "Recent rides" in html
+    assert "Fruitvale" in html and "16th St Mission" in html
+    assert "Transfer" in html  # the $0 Muni ride after BART
+    assert "8:00a" in html and "12:05p" in html
+
+
+def test_filtered_partial_totals_the_bar(rider):
+    html = (
+        _client(rider)
+        .get("/partials/rides", params={"period": "2026-11", "category": "BART"})
+        .text
+    )
+    assert "November 2026" in html
+    assert "<strong>2</strong> rides" in html
+    assert "$8.80" in html
+    assert "Show all rides" in html
+
+
+def test_load_more_returns_rows_only(rider):
+    client = _client(rider)
+    cursor = client.get("/api/rides", params={"limit": 1}).json()["next_cursor"]
+    html = client.get("/partials/rides", params={"cursor": cursor}).text
+    assert "<section" not in html
+    assert "Caltrain" in html
+
+
+def test_chart_data_names_its_periods(rider):
+    data = _client(rider).get("/api/trips").json()
+    assert data["periods"] == ["2026-11", "2026-12"]
+
+
+def test_headline_compares_month_to_date(rider):
+    html = _client(rider).get("/").text
+    # Data fetched Dec 6: Dec 1-6 (3 rides) against Nov 1-6 (2 rides).
+    assert "December 2026" in html
+    assert "rides so far" in html
+    assert "1 more than this point in November" in html
+    assert "Updated Dec 6" in html
+
+
+def test_headline_uses_whole_months_once_the_data_moves_on(store):
+    user = store.create_user("done@example.com")
+    store.set_clipper_credentials(user.id, "clipper@example.com", "pw")
+    store.discover_and_sync_cards(user.id, ["200"])
+    _ingest(store, "200", RIDES[:3], fetched="2026-12-01 16:00:00")
+    html = _client(user).get("/").text
+    assert "November 2026" in html
+    assert "so far" not in html
+    assert "Most ridden in November" in html
+    assert "Updated Dec 1" in html
+
+
+def test_headline_shows_transfer_savings(store):
+    user = store.create_user("saver@example.com")
+    store.set_clipper_credentials(user.id, "clipper@example.com", "pw")
+    store.discover_and_sync_cards(user.id, ["300"])
+    rides = [
+        ("1", "2026-10-03T09:00:00", "Muni", "Castro", None, 3.0),
+        ("2", "2026-11-03T08:00:00", "BART", "Fruitvale", "16th St Mission", 4.4),
+        ("3", "2026-11-03T08:30:00", "Muni", "Mission", None, 0.0),
+    ]
+    _ingest(store, "300", rides, fetched="2026-12-01 16:00:00")
+    html = _client(user).get("/").text
+    assert "<strong>$3</strong> saved on transfers in November" in html
+    assert "$3 saved on transfers</p>" in html
+    assert "journey" not in html.lower().split("<section")[0]

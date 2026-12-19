@@ -12,7 +12,8 @@
         <tr>
             <td>{{ row.label }}</td>
             {% for col in table_data.columns[1:] %}
-            <td>{{ row[col] if row[col] is defined else '-' }}</td>
+            {% set value = row[col] if row[col] is defined else '-' %}
+            <td>{% if value != '-' and row.period %}<button type="button" class="cell-link" data-rides="{{ {'period': row.period, 'category': col}|urlencode }}" title="{{ col }} rides, {{ row.label }}">{{ value }}</button>{% else %}{{ value }}{% endif %}</td>
             {% endfor %}
         </tr>
         {% endfor %}

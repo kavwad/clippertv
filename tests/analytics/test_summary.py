@@ -1,6 +1,8 @@
 """Tests for summary stats computation."""
 
-from clippertv.analytics.summary import compute_summary
+from datetime import date
+
+from clippertv.analytics.summary import compute_summary, month_to_date
 from clippertv.data.domain import AggregateBucket, RiderSummary
 
 
@@ -54,3 +56,27 @@ def test_no_previous_month():
     # No previous month: trips_prev=0, trips_now=10 → diff=10, "more"
     assert result.trip_diff == 10
     assert result.trip_diff_text == "more"
+
+
+def test_month_to_date_compares_same_days_last_month():
+    mtd = month_to_date("2026-12", date(2026, 12, 10))
+    assert mtd is not None
+    assert (mtd.start, mtd.end) == (date(2026, 12, 1), date(2026, 12, 11))
+    assert (mtd.prev_start, mtd.prev_end) == (date(2026, 11, 1), date(2026, 11, 11))
+    assert mtd.through == date(2026, 12, 10)
+
+
+def test_month_to_date_stops_at_end_of_a_shorter_month():
+    mtd = month_to_date("2026-03", date(2026, 3, 30))
+    assert mtd is not None
+    assert (mtd.prev_start, mtd.prev_end) == (date(2026, 2, 1), date(2026, 3, 1))
+
+
+def test_month_to_date_spans_new_year():
+    mtd = month_to_date("2027-01", date(2027, 1, 5))
+    assert mtd is not None
+    assert mtd.prev_start == date(2026, 12, 1)
+
+
+def test_a_month_the_data_has_passed_is_complete():
+    assert month_to_date("2026-11", date(2026, 12, 1)) is None

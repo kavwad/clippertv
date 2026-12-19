@@ -4,19 +4,21 @@
 </div>
 <div class="panel empty-state">
     <span class="empty-card" aria-hidden="true"></span>
-    <h2>No trips yet</h2>
+    <h2>No rides yet</h2>
     {% if has_cards %}
-    <p class="text-muted">Your trips will appear here after the first import.</p>
+    <p class="text-muted">Your rides will appear here after the first import.</p>
     <a class="button" href="/settings">Manage cards</a>
     {% else %}
-    <p class="text-muted">Connect your Clipper account and your trip history will show up here.</p>
+    <p class="text-muted">Connect your Clipper account and your ride history will show up here.</p>
     <a class="button" href="/settings#clipper-account">Connect Clipper</a>
     {% endif %}
 </div>
 {% else %}
 
 {% macro change(diff, direction, prefix="") %}
-    {% if stats.previous %}
+    {% if stats.so_far %}
+        {% if diff %}{{ prefix }}{{ "{:,.0f}".format(diff) }} {{ direction }} than{% else %}Same as{% endif %} this point in {{ stats.previous }}
+    {% elif stats.previous %}
         {% if diff %}{{ prefix }}{{ "{:,.0f}".format(diff) }} {{ direction }} than{% else %}Same as{% endif %} {{ stats.previous }}
     {% else %}
         First recorded month
@@ -28,20 +30,25 @@
     <h1{% if rider|length > 6 %} class="long-name"{% endif %}>{{ rider }}’s <em>transit</em></h1>
     <dl class="totals">
         <div>
-            <dt><b>{{ stats.trips_this_month }}</b> {{ "trip" if stats.trips_this_month == 1 else "trips" }}</dt>
+            <dt><b>{{ stats.trips_this_month }}</b> {{ "ride" if stats.trips_this_month == 1 else "rides" }}{% if stats.so_far %} so far{% endif %}</dt>
             <dd>{{ change(stats.trip_diff, stats.trip_diff_text) }}</dd>
         </div>
         <div>
-            <dt><b>${{ "{:,.0f}".format(stats.cost_this_month) }}</b> spent</dt>
+            <dt><b>${{ "{:,.0f}".format(stats.cost_this_month) }}</b> spent{% if stats.so_far %} so far{% endif %}</dt>
             <dd>{{ change(stats.cost_diff, stats.cost_diff_text, "$") }}</dd>
         </div>
     </dl>
+    {% if stats.updated %}
+    <p class="updated" title="When your rides were last fetched from Clipper">Updated {{ stats.updated }}</p>
+    {% endif %}
 </header>
 <div class="summary">
-    <p>Most ridden <strong>{{ stats.most_used_mode }}</strong> · {{ most_used_count }} {{ "trip" if most_used_count == 1 else "trips" }}</p>
-    <p title="Taps within two hours of the first one count as one journey"><strong>{{ journeys_this_month }}</strong> {{ "journey" if journeys_this_month == 1 else "journeys" }} this month</p>
+    <p>Most ridden {{ stats.month_phrase }} <strong>{{ stats.most_used_mode }}</strong>, {{ most_used_count }} {{ "ride" if most_used_count == 1 else "rides" }}</p>
+    {% if saved_month.saved >= 1 %}
+    <p title="{{ saved_month.free }} free and {{ saved_month.reduced }} reduced-fare {{ "transfer" if saved_month.count == 1 else "transfers" }}, compared with what you usually pay for the same ride"><strong>${{ "{:,.0f}".format(saved_month.saved) }}</strong> saved on transfers {{ stats.month_phrase }}</p>
+    {% endif %}
     {% if not stats.most_recent_month_is_january %}
-    <p>Year to date <strong>{{ "{:,}".format(yearly_trip_total) }} trips</strong> · {{ "{:,}".format(yearly_journey_total) }} journeys · ${{ "{:,}".format(yearly_cost_total) }} spent</p>
+    <p>Year to date <strong>{{ "{:,}".format(yearly_trip_total) }} rides</strong>, ${{ "{:,}".format(yearly_cost_total) }} spent{% if saved_year.saved >= 1 %}, ${{ "{:,.0f}".format(saved_year.saved) }} saved on transfers{% endif %}</p>
     {% endif %}
 </div>
 
@@ -49,7 +56,7 @@
     <div class="chart-header">
         <h2>Monthly activity</h2>
         <div class="metrics" role="group" aria-label="Chart metric">
-            <button type="button" data-metric="trips" aria-pressed="true">Trips</button>
+            <button type="button" data-metric="trips" aria-pressed="true">Rides</button>
             <button type="button" data-metric="costs" aria-pressed="false">Spending</button>
         </div>
         <select id="history" aria-label="Activity range">
@@ -64,6 +71,10 @@
     </div>
 </section>
 
+<div id="rides" hx-get="/partials/rides" hx-trigger="load" hx-swap="outerHTML">
+    <p class="text-muted">Loading rides…</p>
+</div>
+
 <section class="tab-group" id="dataTabs">
     <div class="tabs" role="tablist">
         <button class="tab-btn active" data-tab="annual" role="tab" aria-selected="true">By year</button>
@@ -76,9 +87,9 @@
     </div>
 
     <div class="tab-content" id="comparison">
-        <h3 class="table-heading">Trips per month</h3>
+        <h3 class="table-heading">Rides per month</h3>
         <canvas id="comparisonChart"></canvas>
-        <p class="text-muted fine-print">Add friends in <a href="/settings#compare">Settings</a>. Only trip counts are shared.</p>
+        <p class="text-muted fine-print">Add friends in <a href="/settings#compare">Settings</a>. Only ride counts are shared.</p>
     </div>
 </section>
 {% endif %}

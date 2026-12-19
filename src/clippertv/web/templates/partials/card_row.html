@@ -13,7 +13,7 @@
                    aria-label="Card name"
                    title="Click to rename">
         </form>
-        <span class="list-row-sub mono">{{ card.account_number }}{% if card.hidden %} · hidden from the dashboard{% endif %}</span>
+        <span class="list-row-sub mono">{{ card.account_number }}{% if card.hidden %} (hidden from the dashboard){% endif %}</span>
     </div>
     {% if card.hidden %}
     <button class="button-text"
@@ -27,6 +27,6 @@
             hx-vals='{"hidden": "true"}'
             hx-target="#card-{{ card.id }}"
             hx-swap="outerHTML"
-            hx-confirm="Hide this card? Its trips leave your dashboard, and you can show it again here.">Hide</button>
+            hx-confirm="Hide this card? Its rides leave your dashboard, and you can show it again here.">Hide</button>
     {% endif %}
 </div>

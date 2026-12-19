@@ -80,6 +80,7 @@ function loadCharts() {
         const last = monthIndex(source.labels.at(-1));
         const start = months ? source.labels.findIndex(label => monthIndex(label) > last - months) : 0;
         const labels = source.labels.slice(start);
+        const periods = source.periods.slice(start);
         const datasets = source.datasets.map(series => ({
             ...themedSeries(series), data: series.data.slice(start)
         })).filter(series => series.data.some(Boolean));
@@ -87,7 +88,7 @@ function loadCharts() {
         destroyChart('activity');
         status.hidden = true;
         canvas.hidden = false;
-        canvas.setAttribute('aria-label', (money ? 'Spending' : 'Trips') + ' by month and transit service');
+        canvas.setAttribute('aria-label', (money ? 'Spending' : 'Rides') + ' by month and transit service');
         charts.activity = new Chart(canvas, {
             type: 'bar',
             data: { labels, datasets },
@@ -96,6 +97,19 @@ function loadCharts() {
                 animation: matchMedia('(prefers-reduced-motion: reduce)').matches ? false : { duration: 320 },
                 datasets: { bar: { borderRadius: 0, maxBarThickness: 42, categoryPercentage: .71 } },
                 interaction: { mode: 'index', intersect: false },
+                // Tapping a bar opens that month's rides in that service;
+                // tapping elsewhere in the month opens all of them.
+                onClick(event, _active, chart) {
+                    const [bar] = chart.getElementsAtEventForMode(event, 'nearest', { intersect: true }, false);
+                    const [column] = bar ? [bar] : chart.getElementsAtEventForMode(event, 'index', { intersect: false }, false);
+                    if (!column) return;
+                    const params = new URLSearchParams({ period: periods[column.index] });
+                    if (bar) params.set('category', chart.data.datasets[bar.datasetIndex].label);
+                    openRides(params.toString());
+                },
+                onHover(event, active) {
+                    event.native.target.style.cursor = active.length ? 'pointer' : 'default';
+                },
                 plugins: {
                     legend: {
                         position: 'bottom', align: 'center',
@@ -199,6 +213,29 @@ function loadComparisonChart() {
             });
         });
 }
+
+// Rides panel: chart bars, table cells and stops all open it with filters.
+function openRides(query) {
+    const panel = document.getElementById('rides');
+    if (!panel) return;
+    htmx.ajax('GET', '/partials/rides' + (query ? '?' + query : ''), {
+        target: panel, swap: 'outerHTML'
+    }).then(() => {
+        const rides = document.getElementById('rides');
+        if (!rides) return;
+        // Bring the panel into view unless its top is already on screen.
+        const top = rides.getBoundingClientRect().top;
+        if (top < 0 || top > innerHeight * .6) {
+            const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+            rides.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+        }
+    });
+}
+
+document.body.addEventListener('click', event => {
+    const link = event.target.closest('[data-rides]');
+    if (link) openRides(link.dataset.rides);
+});
 
 // Re-init charts after HTMX swaps dashboard content
 document.body.addEventListener('htmx:afterSwap', function(event) {

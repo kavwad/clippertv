@@ -50,7 +50,7 @@ that filled them is in git history (`src/clippertv/ingest/backfill.py`, removed 
 - `domain.py` - Typed dataclasses (Trip, AggregateBucket, RiderSummary, ComparisonPoint)
 - `migrate.py` - Migration runner (`clippertv-migrate`); applied versions live in `schema_migrations`
 - `migrations/` - Numbered `NNNN_name.sql` / `.py` (`up(conn)`) files; never edit one that has shipped, add a new one
-- `queries.py` - Dashboard queries: every number reads `monthly_totals` (plus the latest date from `boardings`)
+- `queries.py` - Dashboard queries: charts and tables read `monthly_totals`; the rides feed (`rides()`, `RideFilter`) and month-to-date totals read `boardings` and `purchases`; `data_as_of()` is the last fetch time (`raw_csv.last_seen`)
 - `db.py` - `Database` (web, ingest, rebuild): one connection per thread, stale-stream retry, rollback on failure, `transaction()`; `get_database()`; `insert_rows()` for multi-row inserts
 - `turso_client.py` - Opens the Turso connection
 - `models.py` - Pydantic models (User, ClipperCard)
@@ -66,7 +66,8 @@ Counts are boardings (every tap-on, $0 transfers included); journeys are a separ
 ### Analytics (`src/clippertv/analytics/`)
 - `categories.py` - Category collapsing (top N / "Other")
 - `comparison.py` - Cross-rider month alignment
-- `summary.py` - Dashboard summary stats
+- `summary.py` - Dashboard summary stats, `month_to_date()` spans
+- `transfers.py` - `transfer_savings()`: free and reduced-fare transfers priced against the rider's own nearest full fare for the same ride (pass months excluded)
 
 ### Authentication (`src/clippertv/auth/`)
 - `crypto.py` - CredentialEncryption (Fernet encryption for Clipper credentials)
@@ -79,7 +80,8 @@ Counts are boardings (every tap-on, $0 transfers included); journeys are a separ
 - `auth.py` - `current_user` / `require_auth` dependencies (verify the Access token, create the user on first sign-in). Routes are sync `def`s, so blocking DB calls run in FastAPI's thread pool
 - `auth_routes.py` - "Not signed in" page and logout (ends the Access session)
 - `settings_routes.py` - Connect Clipper account, card rename/hide, categories
-- `routes.py` - Dashboard and API endpoints (reads `monthly_totals` through queries)
+- `routes.py` - Dashboard and API endpoints (reads `monthly_totals` through queries). The headline compares month to date (same days last month) while the data's last fetch falls inside the latest month, whole months otherwise
+- `rides.py` - Rides feed: `/api/rides` (JSON) and `/partials/rides` (HTMX panel), filtered by period, category (`Other` = modes the charts fold away), stop and card, paged by cursor. Chart bars, table cells and stops open it via `data-rides`
 - `static/` - `dashboard.js`, `style.css`
 - `templates/` - Jinja2 templates with Chart.js and HTMX
 

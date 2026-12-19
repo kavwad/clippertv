@@ -5,18 +5,19 @@ from __future__ import annotations
 import dataclasses
 from collections import defaultdict
 from collections.abc import Iterable
-from datetime import datetime
+from datetime import UTC, date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from clippertv.analytics.categories import collapse_categories
 from clippertv.analytics.comparison import align_riders
-from clippertv.analytics.summary import compute_summary
-from clippertv.config import config
+from clippertv.analytics.summary import compare_totals, compute_summary, month_to_date
+from clippertv.analytics.transfers import TransferSavings, transfer_savings
+from clippertv.config import LOCAL_TZ, config
 from clippertv.data.domain import AggregateBucket
 from clippertv.data.models import User
-from clippertv.data.queries import QueryLayer, to_yearly
+from clippertv.data.queries import QueryLayer, RideFilter, to_yearly
 from clippertv.data.user_store import UserStore
 from clippertv.web.auth import require_auth
 from clippertv.web.deps import get_queries, get_user_store
@@ -59,28 +60,54 @@ def _dashboard_context(user: User, accounts: list[str], ql: QueryLayer) -> dict:
         [b for b in monthly if b.period == prev_period] if prev_period else []
     )
     recent_date = ql.most_recent_date(accounts)
-    stats = compute_summary(
-        current_buckets,
-        prev_buckets,
-        most_recent_date=recent_date,
-    )
+    fetched = ql.data_as_of(accounts)
+    as_of = _local_date(fetched) if fetched else None
+    mtd = month_to_date(current_period, as_of) if as_of else None
 
     most_used_count = 0
+    most_used_mode = "N/A"
     if current_buckets:
         top = max(current_buckets, key=lambda b: b.count)
         most_used_count = top.count
+        most_used_mode = top.category
+
+    if mtd:
+        # The month is still under way: compare with the same days last month.
+        stats = compare_totals(
+            ql.totals_between(accounts, mtd.start, mtd.end),
+            ql.totals_between(accounts, mtd.prev_start, mtd.prev_end),
+            most_used_mode=most_used_mode,
+            most_recent_date=recent_date,
+        )
+    else:
+        stats = compute_summary(
+            current_buckets,
+            prev_buckets,
+            most_recent_date=recent_date,
+        )
 
     recent_dt = datetime.strptime(current_period, "%Y-%m")
     year_str = str(recent_dt.year)
 
     this_year = [b for b in to_yearly(raw_monthly) if b.period == year_str]
     yearly_trip_total = sum(b.count for b in this_year)
-    yearly_journey_total = sum(b.journeys for b in this_year)
     yearly_cost_total = round(sum(b.total_fare for b in this_year))
+
+    month_saved, year_saved = _transfer_savings(
+        ql, accounts, current_period, mtd.end if mtd else None
+    )
 
     stats_dict = dataclasses.asdict(stats)
     stats_dict["year"] = year_str
     stats_dict["previous"] = _format_period(prev_period) if prev_period else None
+    stats_dict["so_far"] = mtd is not None
+    this_month = datetime.now(LOCAL_TZ).strftime("%Y-%m")
+    stats_dict["month_phrase"] = (
+        "this month" if current_period == this_month else f"in {recent_dt:%B}"
+    )
+    if mtd:
+        stats_dict["previous"] = mtd.prev_start.strftime("%B")
+    stats_dict["updated"] = _short_date(as_of) if as_of else None
     stats_dict["most_recent_month"] = recent_dt.strftime("%B")
     stats_dict["most_recent_month_is_january"] = recent_dt.month == 1
 
@@ -88,9 +115,9 @@ def _dashboard_context(user: User, accounts: list[str], ql: QueryLayer) -> dict:
         "rider": rider,
         "stats": stats_dict,
         "most_used_count": most_used_count,
-        "journeys_this_month": sum(b.journeys for b in current_buckets),
+        "saved_month": month_saved,
+        "saved_year": year_saved,
         "yearly_trip_total": yearly_trip_total,
-        "yearly_journey_total": yearly_journey_total,
         "yearly_cost_total": yearly_cost_total,
         "color_map": config.transit_categories.color_map,
     }
@@ -225,6 +252,39 @@ def _table_context(user: User, accounts: list[str], ql: QueryLayer) -> dict:
 # --- Helpers ---
 
 
+def _transfer_savings(
+    ql: QueryLayer, accounts: list[str], period: str, until: date | None
+) -> tuple[TransferSavings, TransferSavings]:
+    """Transfer savings in ``period`` ('YYYY-MM') and its year, up to ``until``.
+
+    Rides from the year before are read too, for the fares compared against.
+    """
+    month_start = date.fromisoformat(f"{period}-01")
+    month_end = until or (month_start + timedelta(days=32)).replace(day=1)
+    year_start = month_start.replace(month=1)
+    rides = ql.rides(
+        accounts,
+        RideFilter(start=year_start.replace(year=year_start.year - 1), end=month_end),
+        limit=100_000,
+    )
+    return (
+        transfer_savings(rides, month_start, month_end),
+        transfer_savings(rides, year_start, month_end),
+    )
+
+
+def _local_date(moment: datetime) -> date:
+    """The Bay Area date of a UTC timestamp (naive ones are taken as UTC)."""
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    return moment.astimezone(LOCAL_TZ).date()
+
+
+def _short_date(day: date) -> str:
+    """'Dec 1'."""
+    return f"{day:%b} {day.day}"
+
+
 def _rider_label(user: User, taken: Iterable[str]) -> str:
     """Chart label for a person, unique among labels already taken.
 
@@ -289,7 +349,7 @@ def _buckets_to_chartjs(
             }
         )
 
-    return {"labels": labels, "datasets": datasets}
+    return {"labels": labels, "periods": periods, "datasets": datasets}
 
 
 def _buckets_to_table(
@@ -302,7 +362,7 @@ def _buckets_to_table(
     columns = ["Period"] + categories
     data = []
     for p in periods:
-        record: dict[str, str | int] = {"label": _format_period(p)}
+        record: dict[str, str | int] = {"label": _format_period(p), "period": p}
         for cat in categories:
             val = by_period[p].get(cat, 0)
             if value_type == "fare":

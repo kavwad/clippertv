@@ -1,14 +1,19 @@
-"""Dashboard queries. Every number comes from monthly_totals.
+"""Dashboard queries over the derived tables.
 
-``monthly_totals`` is rebuilt from the raw tables after each import (see
-``clippertv.derive``), so the web app only ever reads finished totals.
+Charts and tables read ``monthly_totals``. The rides feed and month-to-date
+numbers read ``boardings`` and ``purchases``, which sum to the same totals.
+All three are rebuilt from the raw tables after each import (see
+``clippertv.derive``), so the web app only ever reads finished rows.
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date, datetime
 
-from clippertv.data.domain import AggregateBucket
+from clippertv.data.domain import AggregateBucket, Purchase, Ride
 
 
 def _placeholders(n: int) -> str:
@@ -33,6 +38,44 @@ def to_yearly(buckets: list[AggregateBucket]) -> list[AggregateBucket]:
         )
         for (period, category), s in sorted(sums.items())
     ]
+
+
+@dataclass(frozen=True)
+class RideFilter:
+    """Which boardings to list. Dates are inclusive start, exclusive end.
+
+    ``modes`` keeps only those modes; ``exclude_modes`` drops them (the chart's
+    "Other" is every mode it doesn't show). ``location`` matches a boarding's
+    start or end stop.
+    """
+
+    start: date | None = None
+    end: date | None = None
+    modes: Sequence[str] = ()
+    exclude_modes: Sequence[str] = ()
+    location: str | None = None
+
+    def where(self, alias: str = "") -> tuple[str, list]:
+        """SQL conditions (joined with AND, leading ' AND ') and their params."""
+        col = f"{alias}." if alias else ""
+        sql: list[str] = []
+        params: list = []
+        if self.start:
+            sql.append(f"{col}ts >= ?")
+            params.append(self.start.isoformat())
+        if self.end:
+            sql.append(f"{col}ts < ?")
+            params.append(self.end.isoformat())
+        if self.modes:
+            sql.append(f"{col}mode IN ({_placeholders(len(self.modes))})")
+            params.extend(self.modes)
+        if self.exclude_modes:
+            sql.append(f"{col}mode NOT IN ({_placeholders(len(self.exclude_modes))})")
+            params.extend(self.exclude_modes)
+        if self.location:
+            sql.append(f"({col}location = ? OR {col}end_location = ?)")
+            params.extend([self.location, self.location])
+        return "".join(f" AND {c}" for c in sql), params
 
 
 class QueryLayer:
@@ -96,3 +139,155 @@ class QueryLayer:
             account_numbers,
         ).fetchone()
         return row[0] if row and row[0] else None
+
+    def data_as_of(self, account_numbers: list[str]) -> datetime | None:
+        """When Clipper's ride history for these cards was last fetched (UTC).
+
+        Every import touches ``last_seen`` on each row it downloads, so the
+        latest one is when the data was current.
+        """
+        if not account_numbers:
+            return None
+        ph = _placeholders(len(account_numbers))
+        row = self.conn.execute(
+            f"SELECT MAX(last_seen) FROM raw_csv WHERE account_number IN ({ph})",
+            account_numbers,
+        ).fetchone()
+        if not row or not row[0]:
+            return None
+        return datetime.fromisoformat(row[0])
+
+    def totals_between(
+        self, account_numbers: list[str], start: date, end: date
+    ) -> tuple[int, float]:
+        """Boardings and spend from ``start`` up to (not including) ``end``.
+
+        Spend is fares plus passes and adjustments bought in the range, the
+        same sum ``monthly_totals`` keeps per month.
+        """
+        if not account_numbers:
+            return 0, 0.0
+        ph = _placeholders(len(account_numbers))
+        span = [start.isoformat(), end.isoformat()]
+        count, fares = self.conn.execute(
+            f"""
+            SELECT COUNT(*), COALESCE(SUM(fare), 0) FROM boardings
+            WHERE account_number IN ({ph}) AND ts >= ? AND ts < ?
+            """,
+            [*account_numbers, *span],
+        ).fetchone()
+        (bought,) = self.conn.execute(
+            f"""
+            SELECT COALESCE(SUM(amount), 0) FROM purchases
+            WHERE account_number IN ({ph}) AND ts >= ? AND ts < ?
+              AND kind IN ('pass', 'adjustment')
+            """,
+            [*account_numbers, *span],
+        ).fetchone()
+        return int(count), float(fares) + float(bought)
+
+    def rides(
+        self,
+        account_numbers: list[str],
+        where: RideFilter | None = None,
+        *,
+        before: tuple[str, int] | None = None,
+        limit: int = 25,
+    ) -> list[Ride]:
+        """Boardings newest first, ``limit`` at a time.
+
+        ``before`` is the (ts, id) of the last ride of the previous page. A
+        boarding is a transfer when it is not the first of its journey; that
+        is worked out over all of the cards' rides, before any filter.
+        """
+        if not account_numbers:
+            return []
+        ph = _placeholders(len(account_numbers))
+        cond, params = (where or RideFilter()).where("b")
+        if before:
+            cond += " AND (b.ts < ? OR (b.ts = ? AND b.id < ?))"
+            params += [before[0], before[0], before[1]]
+        rows = self.conn.execute(
+            f"""
+            WITH ordered AS (
+                SELECT id, ROW_NUMBER() OVER (
+                    PARTITION BY journey ORDER BY ts, id
+                ) AS leg
+                FROM boardings WHERE account_number IN ({ph})
+            )
+            SELECT b.id, b.account_number, b.ts, b.operator, b.mode,
+                   b.location, b.end_location, b.route, b.fare, b.source,
+                   b.journey, o.leg > 1
+            FROM boardings b JOIN ordered o ON o.id = b.id
+            WHERE 1 = 1{cond}
+            ORDER BY b.ts DESC, b.id DESC
+            LIMIT ?
+            """,
+            [*account_numbers, *params, limit],
+        ).fetchall()
+        return [
+            Ride(
+                id=r[0],
+                account_number=r[1],
+                ts=datetime.fromisoformat(r[2]),
+                operator=r[3],
+                mode=r[4],
+                location=r[5],
+                end_location=r[6],
+                route=r[7],
+                fare=r[8],
+                source=r[9],
+                journey=r[10],
+                transfer=bool(r[11]),
+            )
+            for r in rows
+        ]
+
+    def ride_totals(
+        self, account_numbers: list[str], where: RideFilter
+    ) -> tuple[int, float]:
+        """How many boardings match, and their fares (passes not included)."""
+        if not account_numbers:
+            return 0, 0.0
+        ph = _placeholders(len(account_numbers))
+        cond, params = where.where()
+        count, fares = self.conn.execute(
+            f"""
+            SELECT COUNT(*), COALESCE(SUM(fare), 0) FROM boardings
+            WHERE account_number IN ({ph}){cond}
+            """,
+            [*account_numbers, *params],
+        ).fetchone()
+        return int(count), float(fares)
+
+    def purchases(
+        self, account_numbers: list[str], start: date, end: date
+    ) -> list[Purchase]:
+        """Passes and statement adjustments bought in a date range, oldest first.
+
+        Reloads are left out: they fund fares that are already counted.
+        """
+        if not account_numbers:
+            return []
+        ph = _placeholders(len(account_numbers))
+        rows = self.conn.execute(
+            f"""
+            SELECT account_number, ts, kind, product, amount, category
+            FROM purchases
+            WHERE account_number IN ({ph}) AND ts >= ? AND ts < ?
+              AND kind IN ('pass', 'adjustment')
+            ORDER BY ts, id
+            """,
+            [*account_numbers, start.isoformat(), end.isoformat()],
+        ).fetchall()
+        return [
+            Purchase(
+                account_number=r[0],
+                ts=datetime.fromisoformat(r[1]),
+                kind=r[2],
+                product=r[3],
+                amount=r[4],
+                category=r[5],
+            )
+            for r in rows
+        ]

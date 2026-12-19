@@ -1,0 +1,20 @@
+{# Rows of the rides list; "Load more" swaps itself for the next page. #}
+{% for r in items %}
+{% if r.day_label %}
+<li class="ride-day"><h3>{{ r.day_label }}</h3></li>
+{% endif %}
+<li class="ride{% if r.transfer %} is-transfer{% endif %}" style="--mode: {{ r.color }}">
+    <span class="ride-time">{{ r.time or "" }}</span>
+    <span class="ride-mode">{{ r.mode }}{% if r.route %} <span class="ride-route">{{ r.route }}</span>{% endif %}{% if r.card %} <small class="ride-card">{{ r.card }}</small>{% endif %}</span>
+    <span class="ride-where">
+        {%- if r.start %}<button type="button" class="ride-stop" data-rides="{{ {'location': r.start}|urlencode }}" title="Rides at {{ r.start }}">{{ r.start }}</button>{% endif %}
+        {%- if r.end %}<span aria-label="to"> → </span><button type="button" class="ride-stop" data-rides="{{ {'location': r.end}|urlencode }}" title="Rides at {{ r.end }}">{{ r.end }}</button>{% endif -%}
+    </span>
+    <span class="ride-fare">{{ r.fare }}{% if r.note %} <small>{{ r.note }}</small>{% endif %}</span>
+</li>
+{% endfor %}
+{% if more_url %}
+<li class="ride-more">
+    <button type="button" class="button button-secondary button-small" hx-get="{{ more_url }}" hx-target="closest li" hx-swap="outerHTML">Load more</button>
+</li>
+{% endif %}

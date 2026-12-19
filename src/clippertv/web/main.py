@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from clippertv.config import EnvConfig
 from clippertv.web.auth import auth_exception_handlers
 from clippertv.web.auth_routes import router as auth_router
+from clippertv.web.rides import router as rides_router
 from clippertv.web.routes import router
 from clippertv.web.same_origin import SameOriginMiddleware
 from clippertv.web.settings_routes import router as settings_router
@@ -35,6 +36,7 @@ app.mount(
 app.include_router(auth_router)
 app.include_router(settings_router)
 app.include_router(router)
+app.include_router(rides_router)
 
 
 def run():

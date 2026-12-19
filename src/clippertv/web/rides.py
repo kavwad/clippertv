@@ -1,0 +1,363 @@
+"""Rides feed: the signed-in user's boardings, newest first, with filters.
+
+``/api/rides`` returns them as JSON; ``/partials/rides`` renders the feed panel
+for HTMX. Both take the same filters, so a chart bar, a table cell or a stop
+in the feed can open the rides behind it:
+
+- ``period``: ``YYYY-MM`` or ``YYYY``
+- ``category``: a chart category; ``Other`` is every mode the charts fold away
+- ``location``: a stop, matched against where a ride started or ended
+- ``card``: one of the user's account numbers
+- ``cursor``: where the previous page ended (``next_cursor`` from it)
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date, datetime
+from urllib.parse import urlencode
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import HTMLResponse
+
+from clippertv.analytics.categories import kept_categories
+from clippertv.config import LOCAL_TZ, config
+from clippertv.data.domain import Purchase, Ride
+from clippertv.data.models import ClipperCard, User
+from clippertv.data.queries import QueryLayer, RideFilter
+from clippertv.data.user_store import UserStore
+from clippertv.derive.modes import MUNI_BUS
+from clippertv.web.auth import require_auth
+from clippertv.web.deps import get_queries, get_user_store
+from clippertv.web.templating import make_templates
+
+router = APIRouter()
+templates = make_templates()
+
+PAGE_SIZE = 25
+MAX_PAGE_SIZE = 100
+OTHER = "Other"
+# Route values that name no line.
+_NO_ROUTE = {"", "MTANONE", "NONE", "NBUS", "FERRY"}
+_MUNI_MODES = ("Muni", "Streetcar", "Cable Car")
+
+
+@dataclass(frozen=True)
+class Filters:
+    """What the user asked to see, as given in the query string."""
+
+    period: str | None = None
+    category: str | None = None
+    location: str | None = None
+    card: str | None = None
+
+    def params(self, **extra: str | None) -> str:
+        """Query string for these filters plus ``extra``, skipping blanks."""
+        values = {
+            "period": self.period,
+            "category": self.category,
+            "location": self.location,
+            "card": self.card,
+            **extra,
+        }
+        return urlencode({k: v for k, v in values.items() if v})
+
+    @property
+    def any(self) -> bool:
+        return bool(self.period or self.category or self.location or self.card)
+
+
+def period_span(period: str) -> tuple[date, date]:
+    """'2026-03' -> (Mar 1, Apr 1); '2026' -> (Jan 1 2026, Jan 1 2027)."""
+    try:
+        if len(period) == 4:
+            year = int(period)
+            return date(year, 1, 1), date(year + 1, 1, 1)
+        start = date.fromisoformat(f"{period}-01")
+    except ValueError:
+        raise HTTPException(400, "period must be YYYY or YYYY-MM") from None
+    if start.month == 12:
+        return start, date(start.year + 1, 1, 1)
+    return start, date(start.year, start.month + 1, 1)
+
+
+def _period_label(period: str) -> str:
+    if len(period) == 4:
+        return period
+    return datetime.strptime(period, "%Y-%m").strftime("%B %Y")
+
+
+def _parse_cursor(cursor: str | None) -> tuple[str, int] | None:
+    if not cursor:
+        return None
+    ts, _, ride_id = cursor.rpartition("|")
+    try:
+        datetime.fromisoformat(ts)
+        return ts, int(ride_id)
+    except ValueError:
+        raise HTTPException(400, "bad cursor") from None
+
+
+def _cursor(ride: Ride) -> str:
+    return f"{ride.ts.isoformat()}|{ride.id}"
+
+
+@dataclass(frozen=True)
+class Page:
+    filters: Filters
+    rides: list[Ride]
+    next_cursor: str | None
+    cards: dict[str, str]  # account -> card name, for the user's visible cards
+    where: RideFilter
+    accounts: list[str]
+
+
+def _page(
+    user: User,
+    cards: list[ClipperCard],
+    ql: QueryLayer,
+    filters: Filters,
+    cursor: str | None,
+    limit: int,
+) -> Page:
+    names = {c.account_number: c.card_name for c in cards}
+    accounts = list(names)
+    if filters.card:
+        if filters.card not in names:
+            raise HTTPException(404, "No such card")
+        accounts = [filters.card]
+
+    start = end = None
+    if filters.period:
+        start, end = period_span(filters.period)
+    modes: list[str] = []
+    exclude: list[str] = []
+    if filters.category == OTHER:
+        exclude = kept_categories(
+            ql.monthly_by_category(list(names)), keep=user.display_categories
+        )
+    elif filters.category:
+        modes = [filters.category]
+    where = RideFilter(
+        start=start,
+        end=end,
+        modes=modes,
+        exclude_modes=exclude,
+        location=filters.location,
+    )
+    rides = ql.rides(accounts, where, before=_parse_cursor(cursor), limit=limit + 1)
+    more = len(rides) > limit
+    rides = rides[:limit]
+    return Page(
+        filters=filters,
+        rides=rides,
+        next_cursor=_cursor(rides[-1]) if more else None,
+        cards=names,
+        where=where,
+        accounts=accounts,
+    )
+
+
+def _filters(
+    period: str | None = Query(None, max_length=7),
+    category: str | None = Query(None, max_length=60),
+    location: str | None = Query(None, max_length=120),
+    card: str | None = Query(None, max_length=40),
+) -> Filters:
+    return Filters(period=period, category=category, location=location, card=card)
+
+
+def _user_cards(
+    user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
+) -> list[ClipperCard]:
+    return store.get_user_clipper_cards(user.id)
+
+
+@router.get("/api/rides")
+def rides_json(
+    user: User = Depends(require_auth),
+    cards: list[ClipperCard] = Depends(_user_cards),
+    ql: QueryLayer = Depends(get_queries),
+    filters: Filters = Depends(_filters),
+    cursor: str | None = None,
+    limit: int = Query(PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
+):
+    """Rides newest first, ``limit`` at a time; pass ``next_cursor`` for more."""
+    page = _page(user, cards, ql, filters, cursor, limit)
+    return {
+        "rides": [
+            {
+                "id": r.id,
+                "card": page.cards.get(r.account_number),
+                "account_number": r.account_number,
+                "time": r.ts.isoformat(),
+                "time_known": r.source != "manual",
+                "operator": r.operator,
+                "mode": r.mode,
+                "route": _route(r),
+                "from": r.location,
+                "to": r.end_location,
+                "fare": round(r.fare, 2),
+                "transfer": r.transfer,
+                "journey": r.journey,
+                "source": r.source,
+            }
+            for r in page.rides
+        ],
+        "next_cursor": page.next_cursor,
+    }
+
+
+@router.get("/partials/rides", response_class=HTMLResponse)
+def rides_partial(
+    request: Request,
+    user: User = Depends(require_auth),
+    cards: list[ClipperCard] = Depends(_user_cards),
+    ql: QueryLayer = Depends(get_queries),
+    filters: Filters = Depends(_filters),
+    cursor: str | None = None,
+    day: str | None = Query(None, max_length=10),
+):
+    """The rides panel, or with ``cursor`` just the next page of its list.
+
+    ``day`` is the last day the page before showed, so a day split across
+    pages gets one heading.
+    """
+    page = _page(user, cards, ql, filters, cursor, PAGE_SIZE)
+    items = _items(page, last_day=day)
+    ctx: dict = {
+        "items": items,
+        "more_url": (
+            "/partials/rides?"
+            + filters.params(cursor=page.next_cursor, day=items[-1]["day"])
+            if page.next_cursor and items
+            else None
+        ),
+    }
+    if cursor:
+        return templates.TemplateResponse(request, "partials/ride_items.html", ctx)
+
+    ctx.update(_panel(page, ql, filters, user))
+    return templates.TemplateResponse(request, "partials/rides.html", ctx)
+
+
+def _panel(page: Page, ql: QueryLayer, filters: Filters, user: User) -> dict:
+    """Heading, totals and passes for the panel around the list."""
+    title = [
+        part
+        for part in (
+            filters.category,
+            filters.location,
+            page.cards.get(filters.card) if filters.card else None,
+        )
+        if part
+    ]
+    ctx: dict = {
+        "filtered": filters.any,
+        "title": ", ".join(title) if title else "Rides",
+        "period_label": _period_label(filters.period) if filters.period else None,
+        "total": None,
+        "passes": [],
+    }
+    if not filters.any:
+        ctx["title"] = "Recent rides"
+        return ctx
+
+    count, fares = ql.ride_totals(page.accounts, page.where)
+    ctx["total"] = {"count": count, "fares": fares}
+    if filters.period and not filters.location:
+        start, end = period_span(filters.period)
+        ctx["passes"] = [
+            p
+            for p in ql.purchases(page.accounts, start, end)
+            if _purchase_in(p, filters.category, page.where.exclude_modes)
+        ]
+    return ctx
+
+
+def _purchase_in(p: Purchase, category: str | None, others: Sequence[str]) -> bool:
+    """Whether a pass belongs under the chart category that was tapped.
+
+    The charts file a Muni pass under the Muni mode ridden most that month,
+    so it shows under any Muni category.
+    """
+    if not category:
+        return True
+    if category == OTHER:
+        return p.category not in others
+    if p.category == MUNI_BUS and category.startswith(_MUNI_MODES):
+        return True
+    return p.category == category
+
+
+# --- Presenting rides ---
+
+
+def _route(r: Ride) -> str | None:
+    route = (r.route or "").strip()
+    return None if route.upper() in _NO_ROUTE else route
+
+
+def _stop(name: str | None) -> str | None:
+    """A stop worth showing: not blank, not a placeholder like 'SFM bus'."""
+    name = (name or "").strip()
+    if not name or name.lower().endswith(" bus"):
+        return None
+    return name
+
+
+def _clock(ts: datetime) -> str:
+    """'8:12a', '12:05p'."""
+    hour = ts.hour % 12 or 12
+    return f"{hour}:{ts.minute:02d}{'a' if ts.hour < 12 else 'p'}"
+
+
+def _day_label(day: date, today: date) -> str:
+    if day == today:
+        return "Today"
+    label = f"{day:%a}, {day:%b} {day.day}"
+    return label if day.year == today.year else f"{label}, {day.year}"
+
+
+def _fare(r: Ride) -> tuple[str, str | None]:
+    """Fare text and an optional note: transfers and $0 rides say so."""
+    if r.transfer and r.fare == 0:
+        return "Free", "Transfer"
+    if r.transfer:
+        return f"${r.fare:,.2f}", "Transfer"
+    if r.fare == 0:
+        return "$0", "No fare charged"
+    return f"${r.fare:,.2f}", None
+
+
+def _items(page: Page, *, last_day: str | None, today: date | None = None) -> list:
+    """Rows for the template: one per ride, each saying if it starts a day."""
+    today = today or datetime.now(LOCAL_TZ).date()
+    show_card = len(page.cards) > 1
+    items = []
+    prev = last_day
+    for r in page.rides:
+        day = r.ts.date().isoformat()
+        fare, note = _fare(r)
+        if r.source == "manual":
+            note = "Added by hand" if note is None else f"{note}, added by hand"
+        items.append(
+            {
+                "day": day,
+                "day_label": _day_label(r.ts.date(), today) if day != prev else None,
+                "time": _clock(r.ts) if r.source != "manual" else None,
+                "mode": r.mode,
+                "route": _route(r),
+                "color": config.transit_categories.get_color(r.mode),
+                "start": _stop(r.location),
+                "end": _stop(r.end_location),
+                "fare": fare,
+                "note": note,
+                "transfer": r.transfer,
+                "card": page.cards.get(r.account_number) if show_card else None,
+            }
+        )
+        prev = day
+    return items
