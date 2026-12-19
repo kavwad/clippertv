@@ -11,7 +11,7 @@
     <p class="rides-total">
         {% if period_label %}<span>{{ period_label }}</span>{% endif %}
         {% if total %}
-        <span><strong>{{ "{:,}".format(total.count) }}</strong> {{ "trip" if total.count == 1 else "trips" }}</span>
+        <span><strong>{{ "{:,}".format(total.count) }}</strong> {{ "ride" if total.count == 1 else "rides" }}</span>
         <span><strong>${{ "{:,.2f}".format(total.fares) }}</strong> in fares</span>
         {% endif %}
     </p>

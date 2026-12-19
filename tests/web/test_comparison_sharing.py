@@ -145,7 +145,7 @@ def test_dashboard_with_card_before_first_import(store):
     user = _connected_user(store, "new@example.com")
     store.discover_and_sync_cards(user.id, ["444"])
     html = _client(store, user).get("/").text
-    assert "No trips yet" in html
+    assert "No rides yet" in html
     assert "Manage cards" in html
     assert "Monthly activity" not in html
 
@@ -221,7 +221,7 @@ def test_hiding_a_card_leaves_its_trips_out_and_showing_brings_them_back(store):
     assert resp.status_code == 200
     assert "hidden from the dashboard" in resp.text
     assert client.get("/api/trips").json()["datasets"] == []
-    assert "No trips yet" in client.get("/").text
+    assert "No rides yet" in client.get("/").text
     # Still listed in Settings, so it can be shown again.
     assert "777" in client.get("/settings").text
 

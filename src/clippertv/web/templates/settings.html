@@ -11,15 +11,15 @@
     {% if user.needs_reauth %}
     <div class="banner banner-warn">
         Clipper stopped accepting your saved password. Enter your current
-        Clipper password below to keep your trips updating.
+        Clipper password below to keep your rides updating.
     </div>
     {% elif clipper_email %}
     <p class="status-line"><span class="status-dot" aria-hidden="true"></span>Connected as {{ clipper_email }}</p>
     {% else %}
     <p class="text-muted">
-        Connect your clippercard.com account so ClipperTV can import your trips.
+        Connect your clippercard.com account so ClipperTV can import your rides.
         Your Clipper password is stored encrypted and only used to download
-        your trip history.
+        your ride history.
     </p>
     {% endif %}
 
@@ -61,7 +61,7 @@
 
 <section class="panel settings-section">
     <h2 class="panel-title">Cards</h2>
-    <p class="text-muted">Click a card's name to rename it. Hiding a card leaves its trips out of your dashboard.</p>
+    <p class="text-muted">Click a card's name to rename it. Hiding a card leaves its rides out of your dashboard.</p>
 
     <div id="card-list" class="list">
         {% for card in cards %}
@@ -114,7 +114,7 @@
 
 <section class="panel settings-section" id="compare">
     <h2 class="panel-title">Race with friends</h2>
-    <p class="text-muted">Link accounts to see each other's monthly trip counts on the dashboard. Links are mutual: once someone accepts, you both see each other. Only trip counts are shared, never fares, places or card details. Either of you can remove a link at any time.</p>
+    <p class="text-muted">Link accounts to see each other's monthly ride counts on the dashboard. Links are mutual: once someone accepts, you both see each other. Only ride counts are shared, never fares, places or card details. Either of you can remove a link at any time.</p>
     {% include "partials/sharing.html" %}
 </section>
 

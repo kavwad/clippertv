@@ -126,7 +126,7 @@ def test_filtered_partial_totals_the_bar(rider):
         .text
     )
     assert "November 2026" in html
-    assert "<strong>2</strong> trips" in html
+    assert "<strong>2</strong> rides" in html
     assert "$8.80" in html
     assert "Show all rides" in html
 
@@ -148,7 +148,7 @@ def test_headline_compares_month_to_date(rider):
     html = _client(rider).get("/").text
     # Data fetched Dec 6: Dec 1-6 (3 rides) against Nov 1-6 (2 rides).
     assert "December 2026" in html
-    assert "trips so far" in html
+    assert "rides so far" in html
     assert "1 more than this point in November" in html
     assert "Updated <strong>Dec 6</strong>" in html
 

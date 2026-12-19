@@ -88,7 +88,7 @@ function loadCharts() {
         destroyChart('activity');
         status.hidden = true;
         canvas.hidden = false;
-        canvas.setAttribute('aria-label', (money ? 'Spending' : 'Trips') + ' by month and transit service');
+        canvas.setAttribute('aria-label', (money ? 'Spending' : 'Rides') + ' by month and transit service');
         charts.activity = new Chart(canvas, {
             type: 'bar',
             data: { labels, datasets },
