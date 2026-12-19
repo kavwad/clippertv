@@ -10,10 +10,9 @@ saved you.
 
 ## Use it
 
-1. Ask [Kaveh](https://github.com/kavwad) to add your email. The site is invite-only.
-2. Open [transit.kavehwaddell.com](https://transit.kavehwaddell.com) and sign in
-   with the code it emails you.
-3. In **Settings**, enter the email and password you use on clippercard.com.
+1. Open [transit.kavehwaddell.com](https://transit.kavehwaddell.com) and sign in
+   with your email. You'll get a code to type in.
+2. In **Settings**, enter the email and password you use on clippercard.com.
 
 Your rides load early each morning. The first load covers the past week, and the
 next Monday fills in the two months before that. Tap a bar in a chart to see the
