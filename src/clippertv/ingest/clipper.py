@@ -194,8 +194,31 @@ def login(session: ClipperSession, email: str, password: str) -> ClipperSession:
     if resp2.status_code not in (200, 302):
         raise ClipperAuthError(f"Could not login: {resp2.status_code}")
 
+    if _is_login_page(resp2.text):
+        # Clipper answers a wrong email or password with 200 and the login
+        # form again, served at /dashboard (checked against the live site,
+        # Dec 2026). Without this, the failure surfaced only later, as an
+        # empty CSV download that looked like a Clipper outage.
+        raise ClipperAuthError("Clipper didn't accept that email and password")
+
     session.csrf_token = find_csrf_token(resp2.text)
     return session
+
+
+_BAD_LOGIN_TEXT = "does not match our records"
+
+
+def _is_login_page(html_text: str) -> bool:
+    """Whether a page is Clipper's login form rather than the signed-in site.
+
+    Matches on the error text and the "Log In" title, both seen on the live
+    wrong-password page. Not on a password input: the signed-in pages haven't
+    been checked for one, and a false match would fail every login.
+    """
+    if _BAD_LOGIN_TEXT in html_text:
+        return True
+    title = BeautifulSoup(html_text, "html.parser").title
+    return title is not None and title.get_text(strip=True).lower() == "log in"
 
 
 def validate_and_discover(email: str, password: str) -> list[str] | None:
@@ -228,7 +251,7 @@ def validate_and_discover(email: str, password: str) -> list[str] | None:
             csv_content = download_csv(session, start, end)
         except ClipperAuthError:
             # Logged in, but the history request was refused: keep the
-            # credentials and let the monthly import find the cards later.
+            # credentials and let the daily import find the cards later.
             return []
         except requests.RequestException as e:
             raise ClipperUnavailable(f"Could not reach Clipper: {e}") from e
@@ -342,7 +365,10 @@ def download_csv(
             f" Response: {resp.text[:200]}"
         )
     if resp.status_code == 404:
-        raise ClipperAuthError(
+        # A known Clipper server fault, not a refused login: the session was
+        # accepted moments ago. Counting it against the password is what put
+        # the "reconnect Clipper" banner up after a bad Clipper day.
+        raise ClipperUnavailable(
             "CSV download endpoint returned 404."
             " This is a known Clipper server issue."
             f" Response: {resp.text[:200]}"
@@ -359,7 +385,8 @@ def download_csv(
         )
 
     if not resp.text:
-        raise ClipperAuthError(
+        # A CSV with no rides still has its header, so empty means Clipper failed.
+        raise ClipperUnavailable(
             "CSV download returned empty content."
             " This appears to be a Clipper server issue."
             " The endpoint exists but is not returning data."

@@ -12,6 +12,7 @@ from clippertv.config import config
 from clippertv.data.models import User
 from clippertv.data.user_store import UserStore
 from clippertv.ingest.clipper import ClipperUnavailable, validate_and_discover
+from clippertv.scheduler.service import REAUTH_AFTER_FAILURES
 from clippertv.web.auth import require_auth
 from clippertv.web.deps import get_user_store
 from clippertv.web.templating import make_templates
@@ -216,7 +217,7 @@ def connect_clipper(
         store.discover_and_sync_cards(user.id, account_numbers)
         return Response(status_code=200, headers={"HX-Redirect": "/"})
 
-    # Saved, so the monthly import picks the cards up once there are trips.
+    # Saved, so the daily import picks the cards up once there are trips.
     return Response(status_code=200, headers={"HX-Redirect": "/settings"})
 
 
@@ -250,9 +251,12 @@ def refresh_cards(
         )
 
     if account_numbers is None:
-        store.set_needs_reauth(user.id, True)
+        # Same rule as the daily import: one refused login can be Clipper's
+        # doing, so ask for a reconnect only after several in a row.
+        store.record_fetch_failure(user.id, flag_reauth_at=REAUTH_AFTER_FAILURES)
         return Response(
-            "Could not connect to Clipper. Your password may have changed.",
+            "Clipper turned the sign-in away. If your Clipper password changed,"
+            " reconnect below; otherwise try again later.",
             status_code=401,
         )
 

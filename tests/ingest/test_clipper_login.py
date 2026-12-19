@@ -81,8 +81,11 @@ def test_login_page_without_form_is_clipper_unavailable() -> None:
     [
         (503, b"unavailable", True),  # server error, after retries
         (404, b"<a href=/50x.html>", True),  # Clipper's 50x page as a 404
-        (404, b"not found", False),  # a plain 404 could be a refused session
-        (200, b"", False),  # empty data could be a refused session too
+        # The login was accepted moments before, and a wrong password fails at
+        # login, so these are Clipper's faults (a dropped session retries
+        # tomorrow anyway).
+        (404, b"not found", True),
+        (200, b"", True),
         (401, b"denied", False),  # may be the session or credentials: re-login
         (403, b"denied", False),
     ],
@@ -114,3 +117,61 @@ def test_login_post_failure_classification(status: int, site_side: bool) -> None
         login(session, "user@example.com", "password")
     assert isinstance(info.value, ClipperUnavailable) is site_side
     assert isinstance(info.value, ClipperAuthError) is not site_side
+
+
+class _LoginAdapter(BaseAdapter):
+    """GET: the login form. POST: ``post_body`` with a 200, as Clipper does."""
+
+    def __init__(self, post_body: bytes) -> None:
+        super().__init__()
+        self.post_body = post_body
+
+    def send(
+        self, request, stream=False, timeout=None, verify=True, cert=None, proxies=None
+    ):
+        resp = requests.Response()
+        resp.status_code = 200
+        resp._content = self.post_body if request.method == "POST" else _LOGIN_FORM
+        resp.url = request.url
+        resp.request = request
+        return resp
+
+    def close(self) -> None:
+        pass
+
+
+# Trimmed from Clipper's real answer to a wrong password (Dec 2026): 200, no
+# redirect, the login form again with an error.
+_WRONG_PASSWORD_PAGE = (
+    b"<title>Log In</title><p>Oops! There are errors in your submission."
+    b" This email address and password combination does not match our records."
+    b" Please try again.</p><form><input name='_csrf' value='t'>"
+    b"<input type='email' name='username'><input type='password' name='password'>"
+    b"</form>"
+)
+_DASHBOARD = b"<title>Dashboard</title><input name='_csrf' value='t'><a>Logout</a>"
+
+
+def test_wrong_password_fails_at_login() -> None:
+    session = ClipperSession()
+    session.mount("https://", _LoginAdapter(_WRONG_PASSWORD_PAGE))
+
+    with pytest.raises(ClipperAuthError, match="didn't accept"):
+        login(session, "user@example.com", "wrong")
+
+
+def test_login_form_without_the_error_text_is_still_a_failure() -> None:
+    page = b"<title> Log In </title><form><input name='_csrf' value='t'></form>"
+    session = ClipperSession()
+    session.mount("https://", _LoginAdapter(page))
+
+    with pytest.raises(ClipperAuthError):
+        login(session, "user@example.com", "wrong")
+
+
+def test_dashboard_means_signed_in() -> None:
+    session = ClipperSession()
+    session.mount("https://", _LoginAdapter(_DASHBOARD))
+
+    login(session, "user@example.com", "right")
+    assert session.csrf_token == "t"

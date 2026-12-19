@@ -48,7 +48,7 @@ nothing writes to them now, but every rebuild reads them, so never drop them. Th
 that filled them is in git history (`src/clippertv/ingest/backfill.py`, removed after use).
 
 ### Scheduler (`src/clippertv/scheduler/`)
-- `service.py` - Platform-agnostic ingestion runner (`run_ingestion()`, `clippertv-ingest` CLI); reads Clipper credentials from DB. In production it runs as a daily Modal cron in `modal_app.py` (see Deployment). Each user's window reaches back to their last successful fetch (`users.last_fetched_at`, capped at 65 days), so a missed run backfills itself. Clipper failures count in `users.fetch_failures`; `needs_reauth` is set only after 3 turned-away logins in a row.
+- `service.py` - Platform-agnostic ingestion runner (`run_ingestion()`, `clippertv-ingest` CLI); reads Clipper credentials from DB. In production it runs as a daily Modal cron in `modal_app.py` (see Deployment). Each user's window reaches back to their last successful fetch (`users.last_fetched_at`, capped at 65 days), so a missed run backfills itself. Clipper failures count in `users.fetch_failures`; `needs_reauth` is set only after 3 turned-away logins in a row (Settings' card refresh follows the same rule). Only a refused login is the password's fault: a failed CSV download (404, empty, 5xx) is `ClipperUnavailable`. Each run is logged in `ingest_runs` (trigger, status, per-user rows seen/new and newest ride per card; no emails). `--only <email prefix>` runs one user.
 - `__main__.py` - `python -m clippertv.scheduler` support
 
 ### Data Layer (`src/clippertv/data/`)
@@ -142,6 +142,7 @@ The app lives in the `kavwad` Modal workspace, not the CLI's global default prof
 uv run modal run modal_migrate.py       # apply pending DB migrations (CD does this first)
 uv run modal deploy modal_app.py        # deploy both functions
 uv run modal run modal_app.py::ingest   # one-off ingest (e.g. backfill a gap)
+uv run modal run modal_app.py::ingest --only kavwad   # one user only
 ```
 
 - **Image**: built from `pyproject.toml` + `uv.lock` via `uv_sync()`; the `clippertv`

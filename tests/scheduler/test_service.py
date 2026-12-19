@@ -4,6 +4,7 @@ from datetime import date, datetime
 from unittest.mock import MagicMock, patch
 
 import libsql
+import pytest
 
 from clippertv.data.db import Database
 from clippertv.data.migrate import migrate
@@ -222,12 +223,13 @@ def test_cli_exit_code_failure(mock_run):
     assert main(["--days", "7"]) == 1
 
 
+@patch("clippertv.scheduler.service._start_run", return_value=None)
 @patch("clippertv.data.db.get_database")
 @patch("clippertv.scheduler.service.download_transactions")
 @patch("clippertv.scheduler.service.login")
 @patch("clippertv.scheduler.service._build_user_store")
 def test_store_failure_fails_only_that_account(
-    mock_build, mock_login, mock_download, mock_db
+    mock_build, mock_login, mock_download, mock_db, _no_run_log
 ):
     """A database error while storing fails one account, not the whole run."""
     store = _mock_user_store()
@@ -364,3 +366,65 @@ def test_lookback_start():
     # A longer window asked for by hand is honoured, not capped.
     assert lookback_start(today, 90, None) == date(2026, 9, 20)
     assert lookback_start(today, 90, datetime(2020, 1, 1)) == date(2026, 9, 20)
+
+
+@patch("clippertv.data.db.get_database")
+@patch("clippertv.scheduler.service.download_transactions")
+@patch("clippertv.scheduler.service.login")
+@patch("clippertv.scheduler.service._build_user_store")
+def test_rows_seen_and_newest_ride_are_reported_and_logged(
+    mock_build, mock_login, mock_download, mock_db
+):
+    """A rerun stores nothing new but still says what Clipper sent."""
+    import json
+
+    mock_build.return_value = _mock_user_store()
+    mock_download.return_value = [{"path": "test.csv", "content": _SAMPLE_CSV}]
+    db = mock_db.return_value = _memory_db()
+
+    run_ingestion(days=7, trigger="daily")
+    again = run_ingestion(days=7, trigger="manual")[0]
+
+    assert (again.new_rows, again.seen_rows) == (0, 1)
+    assert again.newest == {"1234": "2026-02-28T21:16:16"}
+    runs = db.execute(
+        "SELECT trigger, status, accounts, new_rows, failures, detail"
+        " FROM ingest_runs ORDER BY id"
+    ).fetchall()
+    assert [r[:5] for r in runs] == [
+        ("daily", "ok", 1, 1, 0),
+        ("manual", "ok", 1, 0, 0),
+    ]
+    detail = json.loads(runs[1][5])
+    assert detail[0]["user_id"] == "user-1"
+    assert detail[0]["seen_rows"] == 1
+    assert "account" not in detail[0]  # no emails in the log
+
+
+@patch("clippertv.data.db.get_database")
+@patch("clippertv.scheduler.service._build_user_store")
+def test_a_crashed_run_is_logged(mock_build, mock_db):
+    db = mock_db.return_value = _memory_db()
+    mock_build.side_effect = RuntimeError("no store")
+
+    with pytest.raises(RuntimeError):
+        run_ingestion(days=7)
+    assert db.execute("SELECT status FROM ingest_runs").fetchall() == [("crashed",)]
+
+
+@patch("clippertv.scheduler.service.login")
+@patch("clippertv.scheduler.service._build_user_store")
+def test_only_runs_one_user(mock_build, mock_login):
+    store = _mock_user_store()
+    other = _SAMPLE_USER.model_copy(
+        update={"id": "user-2", "email": "bob@example.com", "needs_reauth": True}
+    )
+    store.get_all_users_with_credentials.return_value = [_SAMPLE_USER, other]
+    mock_build.return_value = store
+
+    results = run_ingestion(dry_run=True, only="BOB")
+
+    # A flagged user named by hand is tried anyway.
+    assert [r.user_id for r in results] == ["user-2"]
+    with pytest.raises(ValueError, match="matches 0 user"):
+        run_ingestion(dry_run=True, only="nobody")
