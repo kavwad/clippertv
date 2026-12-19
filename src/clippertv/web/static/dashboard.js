@@ -1,8 +1,12 @@
 // Chart.js defaults to match style.css
 Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
 Chart.defaults.font.size = 12;
-Chart.defaults.color = '#5d6c7c';
-Chart.defaults.borderColor = '#d8d8c9';
+function chartPalette() {
+    const css = getComputedStyle(document.documentElement);
+    Chart.defaults.color = css.getPropertyValue('--muted').trim();
+    Chart.defaults.borderColor = css.getPropertyValue('--hairline').trim();
+}
+chartPalette();
 Chart.defaults.plugins.legend.labels.usePointStyle = true;
 Chart.defaults.plugins.legend.labels.pointStyle = 'rectRounded';
 Chart.defaults.plugins.tooltip.backgroundColor = '#0d2238';
@@ -16,6 +20,32 @@ const monthTicks = { maxRotation: 0, autoSkip: true, autoSkipPadding: 12 };
 
 // Track chart instances for cleanup on rider switch
 const charts = {};
+
+function colorSeries(series) {
+    const color = appearance.seriesColor(series.originalColor);
+    series.backgroundColor = color;
+    if (series.borderColor) series.borderColor = color;
+}
+
+function themedSeries(series) {
+    const copy = { ...series, originalColor: series.backgroundColor };
+    colorSeries(copy);
+    return copy;
+}
+
+window.addEventListener('themechange', () => {
+    chartPalette();
+    for (const chart of Object.values(charts)) {
+        if (!chart) continue;
+        // Chart.js copies scale defaults when it creates the chart.
+        for (const scale of Object.values(chart.options.scales)) {
+            scale.ticks.color = Chart.defaults.color;
+            scale.grid.color = Chart.defaults.borderColor;
+        }
+        chart.data.datasets.forEach(colorSeries);
+        chart.update('none');
+    }
+});
 
 function destroyChart(name) {
     if (charts[name]) {
@@ -51,7 +81,7 @@ function loadCharts() {
         const start = months ? source.labels.findIndex(label => monthIndex(label) > last - months) : 0;
         const labels = source.labels.slice(start);
         const datasets = source.datasets.map(series => ({
-            ...series, data: series.data.slice(start)
+            ...themedSeries(series), data: series.data.slice(start)
         })).filter(series => series.data.some(Boolean));
 
         destroyChart('activity');
@@ -134,7 +164,7 @@ function loadComparisonChart() {
         .then(data => {
             charts.comparison = new Chart(compCanvas, {
                 type: 'line',
-                data: data,
+                data: { labels: data.labels, datasets: data.datasets.map(themedSeries) },
                 options: {
                     responsive: true,
                     maintainAspectRatio: true,
