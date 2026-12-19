@@ -50,7 +50,7 @@ that filled them is in git history (`src/clippertv/ingest/backfill.py`, removed 
 - `domain.py` - Typed dataclasses (Trip, AggregateBucket, RiderSummary, ComparisonPoint)
 - `migrate.py` - Migration runner (`clippertv-migrate`); applied versions live in `schema_migrations`
 - `migrations/` - Numbered `NNNN_name.sql` / `.py` (`up(conn)`) files; never edit one that has shipped, add a new one
-- `queries.py` - Dashboard queries: charts and tables read `monthly_totals`; the rides feed (`rides()`, `RideFilter`) and month-to-date totals read `boardings` and `purchases`; `data_as_of()` is the last fetch time (`raw_csv.last_seen`)
+- `queries.py` - Dashboard queries: charts and tables read `monthly_totals`; the rides feed (`rides()`, `RideFilter`) and month-to-date totals read `boardings` and `purchases`; `data_as_of()` is the last successful fetch (`users.last_fetched_at`, falling back to `raw_csv.last_seen`)
 - `db.py` - `Database` (web, ingest, rebuild): one connection per thread, stale-stream retry, rollback on failure, `transaction()`; `get_database()`; `insert_rows()` for multi-row inserts
 - `turso_client.py` - Opens the Turso connection
 - `models.py` - Pydantic models (User, ClipperCard)
