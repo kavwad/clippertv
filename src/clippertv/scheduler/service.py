@@ -161,7 +161,26 @@ def run_ingestion(
         log.info("%s: %d new ride(s), %d corrected", email, stored.new, stored.updated)
         results.append(IngestionResult(account=email, new_rows=stored.new))
 
+    if not dry_run and any(r.error is None for r in results):
+        failed = _rebuild()
+        if failed:
+            results.append(failed)
     return results
+
+
+def _rebuild() -> IngestionResult | None:
+    """Rebuild the derived tables from everything stored; a failure, if any."""
+    from clippertv.data.db import get_database
+    from clippertv.derive.rebuild import rebuild
+
+    try:
+        rebuild(get_database())
+    except Exception as e:
+        log.exception("Rebuilding the derived tables failed")
+        return IngestionResult(
+            account="(rebuild)", new_rows=0, error=f"{type(e).__name__}: {e}"
+        )
+    return None
 
 
 def main(argv: list[str] | None = None) -> int:
