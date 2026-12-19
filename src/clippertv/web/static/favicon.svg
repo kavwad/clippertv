@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 36" fill="none" stroke-width="5">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 36" fill="none" stroke-width="4">
  <style>@media (prefers-color-scheme: dark) { path:first-of-type { stroke: #79dacf } }</style>
- <path stroke="#12474a" d="M43 2.5H18a15.5 15.5 0 0 0 0 31h12"/>
- <path stroke="#df4825" d="M40.5 9H18a9 9 0 0 0 0 18h15"/>
- <path stroke="#f5a321" d="M38 15.5H18a2.5 2.5 0 0 0 0 5h17.5"/>
+ <path stroke="#12474a" d="M43 2H18a16 16 0 0 0 0 32h12"/>
+ <path stroke="#df4825" d="M40.5 7.5H18a10.5 10.5 0 0 0 0 21h15"/>
+ <path stroke="#f5a321" d="M38 13H18a5 5 0 0 0 0 10h17.5"/>
 </svg>

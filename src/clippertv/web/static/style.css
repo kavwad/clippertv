@@ -388,8 +388,13 @@ h2 {
 .eyebrow::before {
     content: "";
     width: 52px;
-    height: 12px;
-    background: linear-gradient(#d74727 33%, #ffad2b 33% 67%, #176765 67%);
+    height: 14px;
+    /* Three transit lines, with track between them. */
+    background: linear-gradient(
+        #d74727 0 3px, transparent 3px 5.5px,
+        #ffad2b 5.5px 8.5px, transparent 8.5px 11px,
+        #176765 11px 14px
+    );
     transform: skew(-24deg);
     margin-left: 3px;
 }
@@ -435,13 +440,21 @@ h2 {
     color: var(--muted);
 }
 
-.panorama .updated {
-    margin-top: 14px;
+/* Sits on the right end of the summary rule, cutting into it. */
+.summary .updated {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    transform: translateY(50%);
+    padding-left: 10px;
+    background: var(--bg);
     font-size: 12px;
+    line-height: 1.2;
     color: var(--faint);
 }
 
 .summary {
+    position: relative;
     display: flex;
     justify-content: space-between;
     flex-wrap: wrap;
