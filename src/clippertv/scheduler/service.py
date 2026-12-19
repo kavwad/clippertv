@@ -40,6 +40,10 @@ MAX_CATCHUP_DAYS = 65
 # morning shouldn't put a banner on the dashboard.
 REAUTH_AFTER_FAILURES = 3
 
+# After the first pass, accounts that failed on Clipper's side get one more
+# try this long after, so a short outage doesn't cost a day.
+RETRY_AFTER_SECONDS = 120
+
 
 @dataclass
 class IngestionResult:
@@ -49,6 +53,8 @@ class IngestionResult:
     # A failure that is likely to clear by itself (Clipper or the network,
     # first time in a row). Health checks can let these pass.
     transient: bool = False
+    # Clipper or the network failed (not the login): worth another try.
+    retryable: bool = False
     user_id: str | None = None
     # Rows Clipper sent, new or not, and each card's newest ride among them.
     seen_rows: int = 0
@@ -74,14 +80,17 @@ def _build_user_store():
     return UserStore.from_env()
 
 
-def _store_downloads(store, user_id: str, downloads: list[dict]) -> StoreResult:
-    """Store each downloaded CSV raw, then add any card seen for the first time."""
+def _store_downloads(store, user_id: str | None, texts: list[str]) -> StoreResult:
+    """Store each downloaded CSV raw, then add any card seen for the first time.
+
+    With no ``user_id`` (a CSV loaded from a file), new cards aren't added.
+    """
     from clippertv.data.db import get_database
 
     total = StoreResult()
     accounts: set[str] = set()
-    for download in downloads:
-        result = store_rides(get_database(), parse_csv(download["content"]))
+    for text in texts:
+        result = store_rides(get_database(), parse_csv(text))
         total.new += result.new
         total.updated += result.updated
         total.seen += result.seen
@@ -89,7 +98,7 @@ def _store_downloads(store, user_id: str, downloads: list[dict]) -> StoreResult:
             if when > total.newest.get(account, ""):
                 total.newest[account] = when
         accounts.update(result.accounts)
-    if accounts:
+    if accounts and user_id:
         store.discover_and_sync_cards(user_id, sorted(accounts))
     total.accounts = sorted(accounts)
     return total
@@ -98,12 +107,12 @@ def _store_downloads(store, user_id: str, downloads: list[dict]) -> StoreResult:
 def run_ingestion(
     *,
     days: int = 30,
-    output_dir: str = "downloads",
     dry_run: bool = False,
     retry_flagged: bool = True,
     pause: float = 0.0,
     only: str | None = None,
     trigger: str = "cli",
+    retry_after: float = RETRY_AFTER_SECONDS,
 ) -> list[IngestionResult]:
     """Download and ingest recent transactions for all users with credentials.
 
@@ -118,23 +127,24 @@ def run_ingestion(
         days: Number of days to look back, at least. A user whose last
             successful fetch is older is fetched back to it (up to
             ``MAX_CATCHUP_DAYS``), so a missed run fills in on the next one.
-        output_dir: Directory for downloaded CSVs.
-        dry_run: If True, validate login only.
+        dry_run: If True, validate logins only.
         retry_flagged: If False, skip users already asked to reconnect Clipper,
             so a daily run doesn't keep trying a password that may be wrong.
         pause: Seconds (jittered) to wait between accounts' logins.
         only: Run just the user whose sign-in email starts with this
             (case-insensitive). Raises ValueError unless exactly one matches.
         trigger: What started the run, as logged (e.g. "daily", "manual").
+        retry_after: Seconds before one more try for accounts that failed on
+            Clipper's side (negative: no retry).
 
     Returns:
         Per-account results with row counts or errors.
     """
     if dry_run:
-        return _run(days, output_dir, dry_run, retry_flagged, pause, only)
+        return _run(days, dry_run, retry_flagged, pause, only, retry_after)
     run_id = _start_run(trigger, only)
     try:
-        results = _run(days, output_dir, dry_run, retry_flagged, pause, only)
+        results = _run(days, dry_run, retry_flagged, pause, only, retry_after)
     except BaseException:
         _finish_run(run_id, [], crashed=True)
         raise
@@ -144,11 +154,11 @@ def run_ingestion(
 
 def _run(
     days: int,
-    output_dir: str,
     dry_run: bool,
     retry_flagged: bool,
     pause: float,
     only: str | None,
+    retry_after: float,
 ) -> list[IngestionResult]:
     store = _build_user_store()
     users = store.get_all_users_with_credentials()
@@ -162,140 +172,153 @@ def _run(
             )
         users = matches
         retry_flagged = True  # asked for by name
+    if not retry_flagged:
+        for user in users:
+            if user.needs_reauth:
+                # Clipper has turned this login away for days. Don't keep
+                # trying a password that may be wrong; the weekly run retries.
+                log.info("Skipping user %s until they reconnect Clipper", user.id)
+        users = [u for u in users if not u.needs_reauth]
     if not users:
-        log.warning("No users with credentials in database")
+        log.warning("No users to fetch")
         return []
 
     today = date.today()
-    end_date = today.isoformat()
-
-    results: list[IngestionResult] = []
-
-    def clipper_failed(user_id: str, account: str, error: str, *, auth: bool) -> None:
-        """Count a Clipper failure against the user and record the result."""
-        streak = 0
-        try:
-            streak = store.record_fetch_failure(
-                user_id, flag_reauth_at=REAUTH_AFTER_FAILURES if auth else None
-            )
-        except Exception:
-            log.exception("Failed to record the failure for user %s", user_id)
-        results.append(
-            IngestionResult(
-                account=account,
-                new_rows=0,
-                error=error,
-                transient=streak == 1,
-                user_id=user_id,
-            )
-        )
-
-    first = True
-    for user in users:
-        if user.needs_reauth and not retry_flagged:
-            # Clipper has turned this login away for days. Don't keep trying a
-            # password that may be wrong (lockouts); the weekly run retries.
-            log.info("Skipping user %s until they reconnect Clipper", user.id)
-            continue
-
-        creds = store.decrypt_user_credentials(user)
-        if not creds:
-            log.warning("Failed to decrypt credentials for user %s", user.id)
-            # Count it, so a rotated ENCRYPTION_KEY fails the run's health check
-            # instead of reporting "0 failure(s)".
-            results.append(
-                IngestionResult(
-                    account=user.id,
-                    new_rows=0,
-                    error="could not decrypt stored credentials",
-                    user_id=user.id,
-                )
-            )
-            continue
-
-        if not first and pause:
+    by_user: dict[str, IngestionResult] = {}
+    for i, user in enumerate(users):
+        if i and pause:
             # Space logins out so several accounts don't hit Clipper at once.
             time.sleep(random.uniform(pause / 2, pause * 1.5))
-        first = False
+        by_user[user.id] = _fetch_user(store, user, today, days, dry_run)
 
-        email = creds["username"]
-        password = creds["password"]
-        start_date = lookback_start(today, days, user.last_fetched_at).isoformat()
-        log.info("Processing account: %s (%s to %s)", email, start_date, end_date)
+    # One more try for accounts Clipper or the network let down. A second
+    # failure isn't counted again: one bad morning is one failure.
+    retry = [u for u in users if by_user[u.id].retryable]
+    if retry and retry_after >= 0:
+        log.info("Retrying %d account(s) in %ds", len(retry), retry_after)
+        time.sleep(retry_after)
+        for user in retry:
+            again = _fetch_user(store, user, today, days, dry_run, count=False)
+            if again.error is None:
+                by_user[user.id] = again
 
-        session = ClipperSession()
-        try:
-            login(session, email, password)
-            downloads = download_transactions(
-                session, output_dir, start_date, end_date, dry_run
-            )
-        except (requests.RequestException, ClipperUnavailable) as e:
-            # Clipper or the network failed, not the credentials: no re-login.
-            log.error("Transient Clipper/network error for %s: %s", email, e)
-            clipper_failed(user.id, email, str(e), auth=False)
-            continue
-        except ClipperAuthError as e:
-            log.error("Clipper turned away the login for %s: %s", email, e)
-            clipper_failed(user.id, email, str(e), auth=True)
-            continue
-        except Exception as e:
-            # Our own bug or a database error: fail this account loudly, but
-            # don't tell the user their Clipper password stopped working.
-            log.exception("Download failed for %s", email)
-            results.append(
-                IngestionResult(
-                    account=email,
-                    new_rows=0,
-                    error=f"{type(e).__name__}: {e}",
-                    user_id=user.id,
-                )
-            )
-            continue
-
-        if dry_run:
-            results.append(IngestionResult(account=email, new_rows=0, user_id=user.id))
-            continue
-        fetched_at = datetime.now(UTC)
-        try:
-            stored = _store_downloads(store, user.id, downloads)
-            # Login, download and store succeeded: the data is current as of
-            # now, and any reauth flag left by past failures is stale.
-            store.record_fetch_success(user.id, fetched_at)
-        except Exception as e:
-            # A bad CSV or a database error fails this account, not the run.
-            log.exception("Storing rides failed for %s", email)
-            results.append(
-                IngestionResult(
-                    account=email,
-                    new_rows=0,
-                    error=f"{type(e).__name__}: {e}",
-                    user_id=user.id,
-                )
-            )
-            continue
-
-        log.info(
-            "%s: %d row(s) from Clipper, %d new, %d corrected; newest %s",
-            email,
-            stored.seen,
-            stored.new,
-            stored.updated,
-            stored.newest or "none",
-        )
-        results.append(
-            IngestionResult(
-                account=email,
-                new_rows=stored.new,
-                user_id=user.id,
-                seen_rows=stored.seen,
-                newest=stored.newest,
-            )
-        )
-
+    results = [by_user[u.id] for u in users]
     if not dry_run and any(r.error is None for r in results):
         failed = _rebuild()
         if failed:
             results.append(failed)
+    return results
+
+
+def _fetch_user(
+    store, user, today: date, days: int, dry_run: bool, *, count: bool = True
+) -> IngestionResult:
+    """Log in as one user, download their recent rides and store them.
+
+    Clipper's own failures count toward the user's failure streak (with
+    ``count``); a refused login can lead to a reconnect request.
+    """
+    result = IngestionResult(account=user.id, new_rows=0, user_id=user.id)
+
+    def failed(error: str, *, auth: bool | None) -> IngestionResult:
+        result.error = error
+        if auth is None:  # our bug or the database: not Clipper's, not counted
+            return result
+        result.retryable = not auth
+        if count:
+            try:
+                streak = store.record_fetch_failure(
+                    user.id, flag_reauth_at=REAUTH_AFTER_FAILURES if auth else None
+                )
+            except Exception:
+                log.exception("Failed to record the failure for user %s", user.id)
+                streak = 0
+            result.transient = streak == 1
+        return result
+
+    creds = store.decrypt_user_credentials(user)
+    if not creds:
+        # Counted as a failure, so a rotated ENCRYPTION_KEY fails the run's
+        # health check instead of reporting "0 failure(s)".
+        log.warning("Failed to decrypt credentials for user %s", user.id)
+        return failed("could not decrypt stored credentials", auth=None)
+
+    email = creds["username"]
+    result.account = email
+    start = lookback_start(today, days, user.last_fetched_at).isoformat()
+    log.info("Fetching %s (%s to %s)", email, start, today.isoformat())
+
+    session = ClipperSession()
+    try:
+        login(session, email, creds["password"])
+        if dry_run:
+            return result
+        texts = download_transactions(session, start, today.isoformat())
+    except ClipperAuthError as e:
+        log.error("Clipper turned away %s: %s", email, e)
+        return failed(str(e), auth=True)
+    except (requests.RequestException, ClipperUnavailable) as e:
+        # Clipper or the network failed, not the credentials.
+        log.error("Clipper/network error for %s: %s", email, e)
+        return failed(str(e), auth=False)
+    except Exception as e:
+        log.exception("Download failed for %s", email)
+        return failed(f"{type(e).__name__}: {e}", auth=None)
+
+    fetched_at = datetime.now(UTC)
+    try:
+        stored = _store_downloads(store, user.id, texts)
+        # Login, download and store succeeded: the data is current as of
+        # now, and any reauth flag left by past failures is stale.
+        store.record_fetch_success(user.id, fetched_at)
+    except Exception as e:
+        # A bad CSV or a database error fails this account, not the run.
+        log.exception("Storing rides failed for %s", email)
+        return failed(f"{type(e).__name__}: {e}", auth=None)
+
+    log.info(
+        "%s: %d row(s) from Clipper, %d new, %d corrected; newest %s",
+        email,
+        stored.seen,
+        stored.new,
+        stored.updated,
+        stored.newest or "none",
+    )
+    result.new_rows = stored.new
+    result.seen_rows = stored.seen
+    result.newest = stored.newest
+    return result
+
+
+def ingest_files(paths: list[str]) -> list[IngestionResult]:
+    """Store ride-history CSVs saved from clippercard.com, then rebuild.
+
+    For history the scheduled fetch can't reach. Cards new to the database
+    aren't added (a file doesn't say whose they are); connect the account in
+    Settings for that. Logged in ingest_runs like any run.
+    """
+    run_id = _start_run("file", None)
+    try:
+        results = []
+        for path in paths:
+            with open(path) as f:
+                stored = _store_downloads(None, None, [f.read()])
+            log.info("%s: %d row(s), %d new", path, stored.seen, stored.new)
+            results.append(
+                IngestionResult(
+                    account=path,
+                    new_rows=stored.new,
+                    seen_rows=stored.seen,
+                    newest=stored.newest,
+                )
+            )
+        failed = _rebuild()
+        if failed:
+            results.append(failed)
+    except BaseException:
+        _finish_run(run_id, [], crashed=True)
+        raise
+    _finish_run(run_id, results)
     return results
 
 
@@ -382,10 +405,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--days",
         type=int,
-        default=30,
-        help="Days to look back (default: 30)",
+        default=7,
+        help="Days to look back at least (default: 7; further back to each"
+        " user's last fetch)",
     )
-    parser.add_argument("--output", default="downloads", help="Download directory")
+    parser.add_argument(
+        "--file",
+        nargs="+",
+        metavar="CSV",
+        help="Store CSVs saved from clippercard.com instead of fetching",
+    )
     parser.add_argument("--dry-run", action="store_true", help="Validate login only")
     parser.add_argument(
         "--only",
@@ -401,12 +430,10 @@ def main(argv: list[str] | None = None) -> int:
         datefmt="%Y-%m-%d %H:%M:%S",
     )
 
-    results = run_ingestion(
-        days=args.days,
-        output_dir=args.output,
-        dry_run=args.dry_run,
-        only=args.only,
-    )
+    if args.file:
+        results = ingest_files(args.file)
+    else:
+        results = run_ingestion(days=args.days, dry_run=args.dry_run, only=args.only)
 
     total_new = 0
     failures = 0

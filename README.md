@@ -7,7 +7,7 @@ Transit dashboard for Bay Area Clipper card riders. Download your transaction hi
 - **CSV ingestion** from clippercard.com, stored exactly as Clipper delivers it
 - **Interactive dashboard** with Chart.js visualizations and HTMX interactions
 - **Multi-user auth** with per-user Clipper card management
-- **Scheduled ingestion** monthly on Modal (or on demand via CLI)
+- **Scheduled ingestion** daily on Modal (or on demand via CLI)
 
 ## Quick Start
 
@@ -21,17 +21,14 @@ cp .env.example .env  # then fill in values
 # Run dashboard
 uv run uvicorn clippertv.web.main:app --reload --host 0.0.0.0
 
-# Download and ingest transactions
-clipper-download --last-month --ingest
-
-# Scheduled ingestion (all accounts, last 30 days)
-uv run clippertv-ingest --days 65 -v
+# Fetch and store recent rides for every connected account
+uv run clippertv-ingest -v
 ```
 
 ## Deployment
 
 Runs on [Modal](https://modal.com) (serverless, scale-to-zero) via `modal_app.py`:
-the FastAPI dashboard as an ASGI app, plus a monthly ingestion cron. Served at
+the FastAPI dashboard as an ASGI app, plus a daily ingestion cron. Served at
 `https://transit.kavehwaddell.com` through a Cloudflare Worker reverse proxy.
 Pushes to `main` auto-deploy via GitHub Actions.
 

@@ -37,6 +37,12 @@ _SAMPLE_CSV = (
 )
 
 
+@pytest.fixture(autouse=True)
+def _no_sleep(monkeypatch):
+    """Retries and login spacing wait for real; not in tests."""
+    monkeypatch.setattr("clippertv.scheduler.service.time.sleep", lambda s: None)
+
+
 def _memory_db() -> Database:
     db = Database(lambda: libsql.connect(":memory:"))
     migrate(db.conn)
@@ -63,7 +69,7 @@ def _mock_user_store():
 def test_run_ingestion_success(mock_build, mock_login, mock_download, mock_turso):
     """Successful ingestion returns row count."""
     mock_build.return_value = _mock_user_store()
-    mock_download.return_value = [{"path": "test.csv", "content": _SAMPLE_CSV}]
+    mock_download.return_value = [_SAMPLE_CSV]
     db = mock_turso.return_value = _memory_db()
 
     results = run_ingestion(days=30)
@@ -199,7 +205,7 @@ def test_run_ingestion_discovers_cards(
     """Ingestion auto-discovers cards from CSV account numbers."""
     store = _mock_user_store()
     mock_build.return_value = store
-    mock_download.return_value = [{"path": "test.csv", "content": _SAMPLE_CSV}]
+    mock_download.return_value = [_SAMPLE_CSV]
     mock_turso.return_value = _memory_db()
 
     run_ingestion(days=30)
@@ -245,8 +251,8 @@ def test_store_failure_fails_only_that_account(
     store.get_all_users_with_credentials.return_value = [_SAMPLE_USER, other]
     mock_build.return_value = store
     mock_download.side_effect = [
-        [{"path": "a.csv", "content": "not,a,clipper,csv\n1,2,3,4\n"}],
-        [{"path": "b.csv", "content": _SAMPLE_CSV}],
+        ["not,a,clipper,csv\n1,2,3,4\n"],
+        [_SAMPLE_CSV],
     ]
     broken = MagicMock()
     broken.transaction.side_effect = RuntimeError("database is down")
@@ -259,8 +265,8 @@ def test_store_failure_fails_only_that_account(
     assert [r.new_rows for r in results] == [0, 1]
 
     mock_download.side_effect = [
-        [{"path": "a.csv", "content": _SAMPLE_CSV}],
-        [{"path": "b.csv", "content": _SAMPLE_CSV}],
+        [_SAMPLE_CSV],
+        [_SAMPLE_CSV],
     ]
     healthy = _memory_db()
     mock_db.side_effect = [broken, healthy, healthy]
@@ -293,7 +299,7 @@ def test_a_ride_corrected_later_updates_raw_csv():
 @patch("clippertv.scheduler.service._build_user_store")
 def test_a_failed_rebuild_fails_the_run(mock_build, mock_login, mock_download, mock_db):
     mock_build.return_value = _mock_user_store()
-    mock_download.return_value = [{"path": "test.csv", "content": _SAMPLE_CSV}]
+    mock_download.return_value = [_SAMPLE_CSV]
     mock_db.return_value = _memory_db()
 
     with patch("clippertv.derive.rebuild.rebuild", side_effect=RuntimeError("boom")):
@@ -312,7 +318,7 @@ def test_a_failed_rebuild_fails_the_run(mock_build, mock_login, mock_download, m
 def test_a_successful_fetch_is_recorded(mock_build, mock_login, mock_download, mock_db):
     store = _mock_user_store()
     mock_build.return_value = store
-    mock_download.return_value = [{"path": "test.csv", "content": _SAMPLE_CSV}]
+    mock_download.return_value = [_SAMPLE_CSV]
     mock_db.return_value = _memory_db()
 
     run_ingestion(days=7)
@@ -337,19 +343,23 @@ def test_flagged_users_wait_for_the_weekly_run(mock_build, mock_login):
     mock_login.assert_called_once()
 
 
+@patch("clippertv.data.db.get_database")
 @patch("clippertv.scheduler.service.download_transactions")
 @patch("clippertv.scheduler.service.login")
 @patch("clippertv.scheduler.service._build_user_store")
-def test_download_reaches_back_to_the_last_fetch(mock_build, mock_login, mock_download):
+def test_download_reaches_back_to_the_last_fetch(
+    mock_build, mock_login, mock_download, mock_db
+):
     store = _mock_user_store()
     stale = _SAMPLE_USER.model_copy(update={"last_fetched_at": datetime(2000, 1, 1)})
     store.get_all_users_with_credentials.return_value = [stale]
     mock_build.return_value = store
     mock_download.return_value = []
+    mock_db.return_value = _memory_db()
 
-    run_ingestion(days=7, dry_run=True)
+    run_ingestion(days=7)
 
-    start = date.fromisoformat(mock_download.call_args.args[2])
+    start = date.fromisoformat(mock_download.call_args.args[1])
     assert (date.today() - start).days == MAX_CATCHUP_DAYS
 
 
@@ -379,7 +389,7 @@ def test_rows_seen_and_newest_ride_are_reported_and_logged(
     import json
 
     mock_build.return_value = _mock_user_store()
-    mock_download.return_value = [{"path": "test.csv", "content": _SAMPLE_CSV}]
+    mock_download.return_value = [_SAMPLE_CSV]
     db = mock_db.return_value = _memory_db()
 
     run_ingestion(days=7, trigger="daily")
@@ -428,3 +438,50 @@ def test_only_runs_one_user(mock_build, mock_login):
     assert [r.user_id for r in results] == ["user-2"]
     with pytest.raises(ValueError, match="matches 0 user"):
         run_ingestion(dry_run=True, only="nobody")
+
+
+@patch("clippertv.data.db.get_database")
+@patch("clippertv.scheduler.service.download_transactions")
+@patch("clippertv.scheduler.service.login")
+@patch("clippertv.scheduler.service._build_user_store")
+def test_a_clipper_hiccup_is_retried_in_the_same_run(
+    mock_build, mock_login, mock_download, mock_db
+):
+    """Clipper failing once costs a retry, not a day, and counts once."""
+    store = _mock_user_store()
+    mock_build.return_value = store
+    mock_download.side_effect = [ClipperUnavailable("503"), [_SAMPLE_CSV]]
+    mock_db.return_value = _memory_db()
+
+    results = run_ingestion(days=7)
+
+    assert [(r.error, r.new_rows) for r in results] == [(None, 1)]
+    store.record_fetch_failure.assert_called_once()
+    store.record_fetch_success.assert_called_once()
+
+
+@patch("clippertv.scheduler.service.login")
+@patch("clippertv.scheduler.service._build_user_store")
+def test_a_refused_login_is_not_retried(mock_build, mock_login):
+    mock_build.return_value = _mock_user_store()
+    mock_login.side_effect = ClipperAuthError("didn't accept")
+
+    run_ingestion(days=7)
+
+    assert mock_login.call_count == 1  # no second try of a wrong password
+
+
+@patch("clippertv.data.db.get_database")
+def test_ingest_files_stores_and_logs(mock_db, tmp_path):
+    from clippertv.scheduler.service import ingest_files
+
+    db = mock_db.return_value = _memory_db()
+    path = tmp_path / "rides.csv"
+    path.write_text(_SAMPLE_CSV)
+
+    results = ingest_files([str(path)])
+
+    assert [(r.seen_rows, r.new_rows) for r in results] == [(1, 1)]
+    assert db.execute("SELECT trigger, status FROM ingest_runs").fetchall() == [
+        ("file", "ok")
+    ]

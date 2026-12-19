@@ -6,12 +6,11 @@
 uv sync
 uv run uvicorn clippertv.web.main:app --reload --host 0.0.0.0
 
-# Download and ingest Clipper card transactions
-clipper-download --last-month --ingest
-clipper-download --days 14 --ingest    # Rolling window
-
-# Scheduled ingestion (all accounts; Modal runs it daily, see Deployment)
-uv run clippertv-ingest --days 7 -v
+# Ingestion (all accounts; Modal runs it daily, see Deployment)
+uv run clippertv-ingest -v                  # each user back to their last fetch, >= 7 days
+uv run clippertv-ingest --only kavwad       # one user (sign-in email prefix)
+uv run clippertv-ingest --file rides.csv    # a CSV saved from clippercard.com
+uv run clipper-download --email you@x.com --days 30   # CSVs to ./downloads, no DB
 
 # Tests
 uv run pytest                        # All tests
@@ -39,7 +38,7 @@ Dev/deploy tooling is in the `dev` dependency-group: `pytest`, `ruff`, `ty`, `mo
 ## Architecture
 
 ### Ingestion (`src/clippertv/ingest/`)
-- `clipper.py` - CSV downloader, `parse_csv()` → `CsvRide` rows, CLI entry point (`clipper-download`)
+- `clipper.py` - clippercard.com client: `login()` (a wrong password comes back as a 200 login page and is caught there), `download_transactions()` (one CSV text per ≤30-day chunk, in memory), `parse_csv()` → `CsvRide` rows. `ClipperSession` retries connection errors, 429 and 5xx itself. `clipper-download` only saves CSVs to files
 - `pipeline.py` - `store_rides()`: upserts CSV rows into `raw_csv` on TRIP ID, exactly as delivered
 Raw tables hold each source exactly as Clipper delivered it; nothing derived is stored there.
 `raw_statement` (Card Transaction History PDFs) and `raw_monthly` (the old app's parsed
@@ -48,7 +47,7 @@ nothing writes to them now, but every rebuild reads them, so never drop them. Th
 that filled them is in git history (`src/clippertv/ingest/backfill.py`, removed after use).
 
 ### Scheduler (`src/clippertv/scheduler/`)
-- `service.py` - Platform-agnostic ingestion runner (`run_ingestion()`, `clippertv-ingest` CLI); reads Clipper credentials from DB. In production it runs as a daily Modal cron in `modal_app.py` (see Deployment). Each user's window reaches back to their last successful fetch (`users.last_fetched_at`, capped at 65 days), so a missed run backfills itself. Clipper failures count in `users.fetch_failures`; `needs_reauth` is set only after 3 turned-away logins in a row (Settings' card refresh follows the same rule). Only a refused login is the password's fault: a failed CSV download (404, empty, 5xx) is `ClipperUnavailable`. Each run is logged in `ingest_runs` (trigger, status, per-user rows seen/new and newest ride per card; no emails). `--only <email prefix>` runs one user.
+- `service.py` - Platform-agnostic ingestion runner (`run_ingestion()`, `clippertv-ingest` CLI); reads Clipper credentials from DB. In production it runs as a daily Modal cron in `modal_app.py` (see Deployment). Each user's window reaches back to their last successful fetch (`users.last_fetched_at`, capped at 65 days), so a missed run backfills itself. Clipper failures count in `users.fetch_failures`; `needs_reauth` is set only after 3 turned-away logins in a row (Settings' card refresh follows the same rule). Only a refused login is the password's fault: a failed CSV download (404, empty, 5xx) is `ClipperUnavailable`. Each run is logged in `ingest_runs` (trigger, status, per-user rows seen/new and newest ride per card; no emails). `--only <email prefix>` runs one user. Accounts that fail on Clipper's side get one more try 2 minutes later in the same run (counted once). `ingest_files()` / `--file` stores saved CSVs.
 - `__main__.py` - `python -m clippertv.scheduler` support
 
 ### Data Layer (`src/clippertv/data/`)
