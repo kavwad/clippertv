@@ -67,7 +67,8 @@ def settings_page(
     """Render settings page with user's clipper cards."""
     cards = store.get_user_clipper_cards(user.id, include_hidden=True)
     shown = [c.account_number for c in cards if not c.hidden]
-    ridden = {b.category for b in ql.monthly_by_category(shown)}
+    # Categories with rides; one with only spend (an MTC adjustment) gets no chip.
+    ridden = {b.category for b in ql.monthly_by_category(shown) if b.count}
     choices = category_choices(ridden, user.display_categories)
     selected = user.display_categories or choices
     creds = store.decrypt_user_credentials(user)
