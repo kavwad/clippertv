@@ -692,7 +692,7 @@ h2 {
 
 .ride {
     display: grid;
-    grid-template-columns: 4.2em minmax(7em, auto) 1fr auto;
+    grid-template-columns: 4.2em minmax(10.5em, auto) 1fr auto;
     align-items: baseline;
     gap: 2px 14px;
     padding: 9px 0 9px 12px;
@@ -713,9 +713,13 @@ h2 {
     font-weight: 650;
 }
 
-.ride-route {
+.ride-line b {
+    font-weight: 650;
+}
+
+.ride-line.is-unknown,
+.ride-at {
     color: var(--muted);
-    font-weight: 500;
 }
 
 .ride-where {

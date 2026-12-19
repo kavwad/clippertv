@@ -160,7 +160,8 @@ def test_muni_rows_name_the_line(store):
     )
     client = _client(user)
     html = _list(client.get("/partials/rides", params={"period": "2026-11"}).text)
-    assert "7 Haight/Noriega" in html
+    assert "<b>7</b> Haight/Noriega" in html
+    assert "Unknown line" in html  # Castro, no line
     assert "Rides at Haight/Noriega" not in html  # a line, not a stop
     assert "Rides at Castro" in html
     rides = client.get("/api/rides").json()["rides"]

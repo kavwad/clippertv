@@ -56,7 +56,7 @@ OPERATORS = {
 
 MUNI_BUS = "Muni Bus"
 MUNI_METRO = "Muni Metro"
-STREETCAR = "Streetcar"
+STREETCAR = "Historic Streetcar"  # the F (and the E, when it runs)
 CABLE_CAR = "Cable Car"
 
 _METRO_LINES = {"J", "K", "L", "M", "N", "T", "S", "KT"}
@@ -263,6 +263,8 @@ def manual_mode(category: str | None) -> tuple[str, str]:
     a trip) comes back with an operator the caller will not count.
     """
     label = (category or "").replace(" Entrance", "").strip()
+    if label == "Streetcar":  # the old name
+        label = STREETCAR
     if label in (MUNI_BUS, MUNI_METRO, CABLE_CAR, STREETCAR, "Muni"):
         return "Muni", MUNI_BUS if label == "Muni" else label
     op = operator(label)

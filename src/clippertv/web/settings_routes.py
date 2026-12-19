@@ -38,7 +38,7 @@ _TOO_MANY = "That's a lot of tries in a short time. Please wait an hour and try 
 _ALL_CATEGORIES = [
     "Muni Bus",
     "Muni Metro",
-    "Streetcar",
+    "Historic Streetcar",
     "BART",
     "Cable Car",
     "Caltrain",

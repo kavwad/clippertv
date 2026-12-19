@@ -46,7 +46,7 @@ MAX_PAGE_SIZE = 100
 OTHER = "Other"
 # Route values that name no line.
 _NO_ROUTE = {"", "MTANONE", "NONE", "NBUS", "FERRY", "9999"}
-_MUNI_MODES = ("Muni", "Streetcar", "Cable Car")
+_MUNI_MODES = ("Muni", "Historic Streetcar", "Cable Car")
 
 
 @dataclass(frozen=True)
@@ -467,6 +467,7 @@ def _items(page: Page, *, last_day: str | None, today: date | None = None) -> li
                 "mode": r.mode,
                 "route": _route(r),
                 "line": line,
+                "unknown_line": r.operator == "Muni" and line is None,
                 "color": config.transit_categories.get_color(r.mode),
                 "start": None if names_line else _stop(r.location),
                 "end": _stop(r.end_location),
