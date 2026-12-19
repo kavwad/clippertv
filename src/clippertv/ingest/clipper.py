@@ -120,7 +120,9 @@ def parse_csv(csv_content: str) -> list[CsvRide]:
         return []
 
     rides = []
-    for row in csv.DictReader(io.StringIO(csv_content)):
+    # A UTF-8 byte-order mark would otherwise stick to the first header.
+    text = csv_content.removeprefix("\ufeff")
+    for row in csv.DictReader(io.StringIO(text)):
         trip_id = _text(row.get("TRIP ID"))
         account = _text(row.get("ACCOUNT NUMBER"))
         if not trip_id or not account:

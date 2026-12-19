@@ -63,3 +63,7 @@ class TestParseCSV:
     def test_row_without_trip_id_is_skipped(self):
         csv_text = SAMPLE_CSV.replace('"11052564"', '""')
         assert [r.trip_id for r in parse_csv(csv_text)] == ["11047705", "10003757"]
+
+    def test_byte_order_mark_is_ignored(self):
+        rides = parse_csv("\ufeff" + SAMPLE_CSV)
+        assert rides[0].account_number == "100000000002"
