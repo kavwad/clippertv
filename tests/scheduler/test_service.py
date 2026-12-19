@@ -460,6 +460,33 @@ def test_a_clipper_hiccup_is_retried_in_the_same_run(
     store.record_fetch_success.assert_called_once()
 
 
+@patch("clippertv.scheduler.service._store_downloads")
+@patch("clippertv.scheduler.service.download_transactions")
+@patch("clippertv.scheduler.service.login")
+@patch("clippertv.scheduler.service._build_user_store")
+def test_a_retry_that_fails_on_our_side_reports_that(
+    mock_build, mock_login, mock_download, mock_store
+):
+    """A storage error on the retry isn't hidden behind Clipper's hiccup."""
+    store = _mock_user_store()
+    store.record_fetch_failure.return_value = 1  # first failure: transient
+    mock_build.return_value = store
+    mock_download.side_effect = [ClipperUnavailable("503"), [_SAMPLE_CSV]]
+    mock_store.side_effect = RuntimeError("database is locked")
+
+    results = run_ingestion(days=7)
+
+    assert len(results) == 1
+    assert results[0].error == "RuntimeError: database is locked"
+    assert not results[0].transient  # the health check must fail
+    store.record_fetch_failure.assert_called_once()
+
+
+def test_cli_rejects_dry_run_with_files(tmp_path):
+    with pytest.raises(SystemExit):
+        main(["--file", str(tmp_path / "rides.csv"), "--dry-run"])
+
+
 @patch("clippertv.scheduler.service.login")
 @patch("clippertv.scheduler.service._build_user_store")
 def test_a_refused_login_is_not_retried(mock_build, mock_login):

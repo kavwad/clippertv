@@ -199,7 +199,10 @@ def _run(
         time.sleep(retry_after)
         for user in retry:
             again = _fetch_user(store, user, today, days, dry_run, count=False)
-            if again.error is None:
+            # Keep the first outcome only if Clipper failed the same way
+            # again; success, or a different kind of error (our parse, the
+            # database, a refused login), is the run's real result.
+            if not again.retryable:
                 by_user[user.id] = again
 
     results = [by_user[u.id] for u in users]
@@ -430,6 +433,8 @@ def main(argv: list[str] | None = None) -> int:
         datefmt="%Y-%m-%d %H:%M:%S",
     )
 
+    if args.file and args.dry_run:
+        parser.error("--dry-run only checks logins; it can't be used with --file")
     if args.file:
         results = ingest_files(args.file)
     else:
