@@ -4,7 +4,7 @@ Transit dashboard for Bay Area Clipper card riders. Download your transaction hi
 
 ## Features
 
-- **CSV ingestion** from clippercard.com API with automatic categorization
+- **CSV ingestion** from clippercard.com, stored exactly as Clipper delivers it
 - **Interactive dashboard** with Chart.js visualizations and HTMX interactions
 - **Multi-user auth** with per-user Clipper card management
 - **Scheduled ingestion** monthly on Modal (or on demand via CLI)
@@ -47,7 +47,7 @@ See [CLAUDE.md](CLAUDE.md#deployment) for image/secret/CI details.
 ```
 clippertv/
 ├── src/clippertv/
-│   ├── ingest/            # CSV download, parsing, storage
+│   ├── ingest/            # CSV download, raw storage, one-time statement backfill
 │   ├── data/              # Models, Turso storage, DB client, user store, migrations
 │   ├── auth/              # Clipper credential encryption
 │   ├── analytics/         # Pass costs, categories, comparison, summary

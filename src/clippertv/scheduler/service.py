@@ -22,7 +22,7 @@ from clippertv.ingest.clipper import (
     login,
     parse_csv,
 )
-from clippertv.ingest.pipeline import ingest
+from clippertv.ingest.pipeline import StoreResult, store_rides
 
 log = logging.getLogger(__name__)
 
@@ -39,6 +39,23 @@ def _build_user_store():
     from clippertv.data.user_store import UserStore
 
     return UserStore.from_env()
+
+
+def _store_downloads(store, user_id: str, downloads: list[dict]) -> StoreResult:
+    """Store each downloaded CSV raw, then add any card seen for the first time."""
+    from clippertv.data.db import get_database
+
+    total = StoreResult()
+    accounts: set[str] = set()
+    for download in downloads:
+        result = store_rides(get_database(), parse_csv(download["content"]))
+        total.new += result.new
+        total.updated += result.updated
+        accounts.update(result.accounts)
+    if accounts:
+        store.discover_and_sync_cards(user_id, sorted(accounts))
+    total.accounts = sorted(accounts)
+    return total
 
 
 def run_ingestion(
@@ -61,8 +78,6 @@ def run_ingestion(
     Returns:
         Per-account results with row counts or errors.
     """
-    from clippertv.data.turso_store import TursoStore
-
     store = _build_user_store()
     users = store.get_all_users_with_credentials()
     if not users:
@@ -73,7 +88,6 @@ def run_ingestion(
     start_date = (today - timedelta(days=days)).isoformat()
     end_date = today.isoformat()
 
-    turso = None if dry_run else TursoStore()
     results: list[IngestionResult] = []
 
     for user in users:
@@ -125,39 +139,27 @@ def run_ingestion(
             )
             continue
 
-        # Login + download succeeded, so the stored credentials are valid.
-        # Clear any stale reauth flag left by a past transient failure.
-        if user.needs_reauth:
-            store.set_needs_reauth(user.id, False)
-
-        if dry_run:
-            results.append(IngestionResult(account=email, new_rows=0))
+        try:
+            # Login + download succeeded, so the stored credentials are valid.
+            # Clear any stale reauth flag left by a past transient failure.
+            if user.needs_reauth:
+                store.set_needs_reauth(user.id, False)
+            if dry_run:
+                results.append(IngestionResult(account=email, new_rows=0))
+                continue
+            stored = _store_downloads(store, user.id, downloads)
+        except Exception as e:
+            # A bad CSV or a database error fails this account, not the run.
+            log.exception("Storing rides failed for %s", email)
+            results.append(
+                IngestionResult(
+                    account=email, new_rows=0, error=f"{type(e).__name__}: {e}"
+                )
+            )
             continue
 
-        # Collect all account numbers from downloaded CSVs and ingest
-        total = 0
-        all_account_numbers: set[str] = set()
-        for download in downloads:
-            df = parse_csv(download["content"])
-            if df.empty:
-                continue
-            for acct_num, card_df in df.groupby("account_number"):
-                acct_str = str(acct_num)
-                all_account_numbers.add(acct_str)
-                assert turso is not None
-                total += ingest(
-                    card_df,
-                    account_number=acct_str,
-                    user_id=None,
-                    store=turso,
-                )
-
-        # Auto-discover new cards from this download
-        if all_account_numbers:
-            store.discover_and_sync_cards(user.id, sorted(all_account_numbers))
-
-        log.info("%s: %d new transactions", email, total)
-        results.append(IngestionResult(account=email, new_rows=total))
+        log.info("%s: %d new ride(s), %d corrected", email, stored.new, stored.updated)
+        results.append(IngestionResult(account=email, new_rows=stored.new))
 
     return results
 

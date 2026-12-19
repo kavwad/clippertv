@@ -1,6 +1,6 @@
 """Tests for Clipper CSV parsing."""
 
-import pandas as pd
+from datetime import datetime
 
 from clippertv.ingest.clipper import parse_csv
 
@@ -12,76 +12,54 @@ SAMPLE_CSV = """"ACCOUNT NUMBER","END DATE/TIME","END LOCATION","FARE","OPERATOR
 
 
 class TestParseCSV:
-    """Test CSV content parsing into normalized DataFrame."""
-
-    def test_column_names(self):
-        df = parse_csv(SAMPLE_CSV)
-        expected = {
-            "account_number",
-            "transaction_date",
-            "end_datetime",
-            "start_location",
-            "end_location",
-            "fare",
-            "operator",
-            "pass_type",
-            "trip_id",
-        }
-        assert set(df.columns) == expected
+    """CSV rows come back as Clipper sent them, with blanks as None."""
 
     def test_row_count(self):
-        df = parse_csv(SAMPLE_CSV)
-        assert len(df) == 3
+        assert len(parse_csv(SAMPLE_CSV)) == 3
 
     def test_fare_parsed_as_float(self):
-        df = parse_csv(SAMPLE_CSV)
-        assert df.iloc[0]["fare"] == 2.85
-        assert df.iloc[1]["fare"] == 5.35
+        rides = parse_csv(SAMPLE_CSV)
+        assert rides[0].fare == 2.85
+        assert rides[1].fare == 5.35
 
     def test_zero_fare(self):
-        df = parse_csv(SAMPLE_CSV)
-        assert df.iloc[2]["fare"] == 0.0
+        assert parse_csv(SAMPLE_CSV)[2].fare == 0.0
 
     def test_na_end_datetime_is_none(self):
-        df = parse_csv(SAMPLE_CSV)
-        assert pd.isna(df.iloc[0]["end_datetime"])
+        assert parse_csv(SAMPLE_CSV)[0].end_datetime is None
 
     def test_valid_end_datetime_parsed(self):
-        df = parse_csv(SAMPLE_CSV)
-        assert pd.notna(df.iloc[1]["end_datetime"])
+        assert parse_csv(SAMPLE_CSV)[1].end_datetime == datetime(2026, 2, 28, 22, 0, 43)
 
     def test_na_end_location_is_none(self):
-        df = parse_csv(SAMPLE_CSV)
-        assert pd.isna(df.iloc[0]["end_location"])
+        assert parse_csv(SAMPLE_CSV)[0].end_location is None
 
     def test_valid_end_location(self):
-        df = parse_csv(SAMPLE_CSV)
-        assert df.iloc[1]["end_location"] == "16th Street / Mission"
+        assert parse_csv(SAMPLE_CSV)[1].end_location == "16th Street / Mission"
 
     def test_none_start_location_is_null(self):
-        df = parse_csv(SAMPLE_CSV)
-        assert pd.isna(df.iloc[2]["start_location"])
+        assert parse_csv(SAMPLE_CSV)[2].start_location is None
 
     def test_pass_type_stripped(self):
-        df = parse_csv(SAMPLE_CSV)
-        assert df.iloc[0]["pass_type"] == "Cash Value"
+        assert parse_csv(SAMPLE_CSV)[0].pass_type == "Cash Value"
 
     def test_na_pass_type(self):
-        df = parse_csv(SAMPLE_CSV)
-        assert pd.isna(df.iloc[2]["pass_type"])
+        assert parse_csv(SAMPLE_CSV)[2].pass_type is None
 
     def test_trip_id_is_string(self):
-        df = parse_csv(SAMPLE_CSV)
-        assert df.iloc[0]["trip_id"] == "11052564"
+        assert parse_csv(SAMPLE_CSV)[0].trip_id == "11052564"
 
-    def test_transaction_date_is_datetime(self):
-        df = parse_csv(SAMPLE_CSV)
-        assert isinstance(df.iloc[0]["transaction_date"], pd.Timestamp)
+    def test_start_datetime_is_datetime(self):
+        assert parse_csv(SAMPLE_CSV)[0].start_datetime == datetime(
+            2026, 2, 28, 23, 45, 19
+        )
 
     def test_account_number_preserved(self):
-        df = parse_csv(SAMPLE_CSV)
-        assert df.iloc[0]["account_number"] == "100000000002"
+        assert parse_csv(SAMPLE_CSV)[0].account_number == "100000000002"
 
-    def test_empty_csv_returns_empty_df(self):
-        df = parse_csv("")
-        assert len(df) == 0
+    def test_empty_csv_returns_nothing(self):
+        assert parse_csv("") == []
+
+    def test_row_without_trip_id_is_skipped(self):
+        csv_text = SAMPLE_CSV.replace('"11052564"', '""')
+        assert [r.trip_id for r in parse_csv(csv_text)] == ["11047705", "10003757"]
