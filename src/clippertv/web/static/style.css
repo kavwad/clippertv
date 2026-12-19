@@ -432,7 +432,9 @@ h2 {
 
 .totals b {
     font: 800 clamp(38px, 4vw, 54px)/1.1 "Barlow Condensed", sans-serif;
-    letter-spacing: -.025em;
+    /* A little air between digits; the last one's spacing trails into the label. */
+    letter-spacing: .02em;
+    margin-right: -.04em;
 }
 
 .totals dd {
