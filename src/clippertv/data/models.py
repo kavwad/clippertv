@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 class User(BaseModel):
@@ -27,8 +27,7 @@ class User(BaseModel):
         default_factory=datetime.now, description="Last update timestamp"
     )
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
     @property
     def public_label(self) -> str:
@@ -80,5 +79,4 @@ class ClipperCard(BaseModel):
         default_factory=datetime.now, description="Card registration timestamp"
     )
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)

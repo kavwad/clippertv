@@ -50,6 +50,6 @@ def _top_categories(buckets: list[AggregateBucket], n: int) -> list[str]:
     """Return top N categories by total count across all periods."""
     totals: dict[str, int] = defaultdict(int)
     for b in buckets:
-        if b.category not in ("Reload", "Unknown"):
+        if b.category != "Unknown":
             totals[b.category] += b.count
     return sorted(totals, key=lambda k: totals[k], reverse=True)[:n]

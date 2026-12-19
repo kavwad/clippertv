@@ -128,7 +128,10 @@ async def rename_card(
     if not card or card.user_id != user.id:
         return Response("Card not found", status_code=404)
 
-    store.update_card_rider_name(card_id, rider_name)
+    # A blank name keeps the old one; the row is re-rendered either way.
+    rider_name = rider_name.strip()[:50]
+    if rider_name:
+        store.update_card_rider_name(card_id, rider_name)
     card = store.get_clipper_card(card_id)
     return templates.TemplateResponse(
         request,

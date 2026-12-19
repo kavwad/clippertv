@@ -26,7 +26,7 @@ uv run python migrations/run_migration.py      # run SQL/Python migrations
 All runtime deps live in `[project.dependencies]` and install with `uv sync`:
 - Database: `libsql` (Turso client)
 - Auth: `pyjwt` (Cloudflare Access tokens), `cryptography`, `pydantic[email]`
-- HTTP: `requests`, `bs4`
+- HTTP: `requests`, `beautifulsoup4`
 - Data: `pandas`
 - Web: `fastapi`, `jinja2`, `uvicorn`, `python-multipart`
 

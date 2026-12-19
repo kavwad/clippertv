@@ -5,6 +5,7 @@ import requests
 from requests.adapters import BaseAdapter
 
 from clippertv.ingest.clipper import (
+    ClipperAuthError,
     ClipperSession,
     ClipperUnavailable,
     download_csv,
@@ -98,6 +99,7 @@ def test_download_csv_failure_classification(
     with pytest.raises(RuntimeError) as info:
         download_csv(session, "2026-11-01", "2026-11-28")
     assert isinstance(info.value, ClipperUnavailable) is site_side
+    assert isinstance(info.value, ClipperAuthError) is not site_side
 
 
 @pytest.mark.parametrize(
@@ -111,3 +113,4 @@ def test_login_post_failure_classification(status: int, site_side: bool) -> None
     with pytest.raises(RuntimeError) as info:
         login(session, "user@example.com", "password")
     assert isinstance(info.value, ClipperUnavailable) is site_side
+    assert isinstance(info.value, ClipperAuthError) is not site_side

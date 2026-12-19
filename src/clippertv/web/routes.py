@@ -128,17 +128,6 @@ async def dashboard(request: Request, user: User = Depends(require_auth)):
     return templates.TemplateResponse(request, "dashboard.html", ctx)
 
 
-@router.get("/partials/dashboard", response_class=HTMLResponse)
-async def dashboard_partial(request: Request, user: User = Depends(require_auth)):
-    """Return dashboard content partial for HTMX swap."""
-    ctx = _dashboard_context(user)
-    return templates.TemplateResponse(
-        request,
-        "partials/dashboard_content.html",
-        ctx,
-    )
-
-
 @router.get("/api/trips")
 async def get_trip_data(user: User = Depends(require_auth)):
     """Return trip chart data as JSON for Chart.js."""
@@ -217,12 +206,6 @@ async def get_comparison_data(user: User = Depends(require_auth)):
         )
 
     return {"labels": labels, "datasets": datasets}
-
-
-@router.get("/api/tables")
-async def get_table_data(user: User = Depends(require_auth)):
-    """Return pivot table data for display."""
-    return _table_context(user)
 
 
 @router.get("/partials/tables", response_class=HTMLResponse)

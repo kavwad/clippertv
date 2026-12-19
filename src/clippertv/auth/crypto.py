@@ -2,7 +2,7 @@
 
 import json
 
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, InvalidToken
 
 
 class CredentialEncryption:
@@ -40,14 +40,17 @@ class CredentialEncryption:
             encrypted: Encrypted credentials string
 
         Returns:
-            Dictionary with username and password, or None if decryption fails
+            Dictionary with username and password, or None if the token was
+            made with another key, was altered, or doesn't hold credentials
         """
         try:
             decrypted = self.cipher.decrypt(encrypted.encode())
             data = json.loads(decrypted.decode())
-            return data
-        except Exception:
+        except (InvalidToken, ValueError):
             return None
+        if not isinstance(data, dict):
+            return None
+        return data
 
     @staticmethod
     def generate_key() -> str:

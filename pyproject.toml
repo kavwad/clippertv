@@ -3,7 +3,7 @@ name = "clippertv"
 version = "0.2.0"
 requires-python = ">=3.13,<3.14"
 dependencies = [
-    "bs4>=0.0.2",
+    "beautifulsoup4>=4.14.0",
     "pydantic[email]>=2.14.4",
     "requests>=2.34.2",
     "libsql>=0.1.11",

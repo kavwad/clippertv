@@ -14,13 +14,9 @@ import time
 from datetime import date, datetime, timedelta
 from io import StringIO
 
-from dotenv import load_dotenv
-
-load_dotenv()
-
-import pandas as pd  # noqa: E402
-import requests  # noqa: E402
-from bs4 import BeautifulSoup  # noqa: E402
+import pandas as pd
+import requests
+from bs4 import BeautifulSoup
 
 log = logging.getLogger(__name__)
 
@@ -28,13 +24,27 @@ HOST = "https://www.clippercard.com"
 USER_AGENT = "clipper-downloader/0.3"
 
 
-class ClipperUnavailable(RuntimeError):
+class ClipperError(RuntimeError):
+    """A request to clippercard.com didn't give us what we asked for."""
+
+
+class ClipperUnavailable(ClipperError):
     """clippercard.com refused or failed a request for reasons of its own.
 
     Raised only where the failure can't be the account's credentials: the login
     page refused or replaced by a block page (before credentials are sent), 429
-    or 5xx, and Clipper's 50x page served as a 404. Anything ambiguous stays a
-    plain RuntimeError. Callers should retry later, not ask for a re-login.
+    or 5xx, Clipper's 50x page served as a 404, or the network failing. Callers
+    should retry later, not ask for a re-login.
+    """
+
+
+class ClipperAuthError(ClipperError):
+    """Clipper turned us away after we sent credentials or used the session.
+
+    This may mean a wrong or changed password, or a session Clipper dropped:
+    Clipper's answers don't say which. Callers treat it as "sign in to Clipper
+    again". Anything else that goes wrong (a bug here, a database error) is
+    neither of these and should not be reported as a password problem.
     """
 
 
@@ -135,7 +145,7 @@ def find_csrf_token(html_text: str) -> str:
     soup = BeautifulSoup(html_text, "html.parser")
     token = soup.find("input", attrs={"name": "_csrf"})
     if not token or not token.get("value"):
-        raise RuntimeError("CSRF token not found in HTML")
+        raise ClipperAuthError("CSRF token not found in HTML")
     return str(token["value"])
 
 
@@ -150,7 +160,7 @@ def login(session: ClipperSession, email: str, password: str) -> ClipperSession:
         raise ClipperUnavailable(f"Could not get login page: {resp.status_code}")
     try:
         csrf = find_csrf_token(resp.text)
-    except RuntimeError as e:
+    except ClipperAuthError as e:
         # No credentials sent yet: a page without the form is a block/challenge.
         raise ClipperUnavailable(f"Login page has no login form: {e}") from e
 
@@ -173,7 +183,7 @@ def login(session: ClipperSession, email: str, password: str) -> ClipperSession:
     if resp2.status_code == 429 or resp2.status_code >= 500:
         raise ClipperUnavailable(f"Could not login: {resp2.status_code}")
     if resp2.status_code not in (200, 302):
-        raise RuntimeError(f"Could not login: {resp2.status_code}")
+        raise ClipperAuthError(f"Could not login: {resp2.status_code}")
 
     session.csrf_token = find_csrf_token(resp2.text)
     return session
@@ -183,21 +193,20 @@ def validate_and_discover(email: str, password: str) -> list[str] | None:
     """Validate Clipper credentials and discover associated card account numbers.
 
     Tries a 7-day window first, then 30 days if no cards found.
-    Returns account_number list on success, or None if auth fails.
-    Raises ClipperUnavailable when Clipper itself refuses or fails, so callers
-    can say "try later" instead of "wrong password" or "no cards".
+    Returns account_number list on success, or None if Clipper turned the
+    login away (ClipperAuthError). Raises ClipperUnavailable when Clipper
+    itself refuses or fails, so callers can say "try later" instead of "wrong
+    password" or "no cards". Any other error propagates.
     """
     session = ClipperSession()
 
     try:
         login(session, email, password)
-    except ClipperUnavailable:
-        raise
-    except (requests.ConnectionError, requests.Timeout) as e:
-        # Never reached Clipper's answer, so this says nothing about the password.
-        raise ClipperUnavailable(f"Could not reach Clipper: {e}") from e
-    except Exception:
+    except ClipperAuthError:
         return None
+    except requests.RequestException as e:
+        # No usable answer from Clipper, so this says nothing about the password.
+        raise ClipperUnavailable(f"Could not reach Clipper: {e}") from e
 
     today = date.today()
 
@@ -208,10 +217,12 @@ def validate_and_discover(email: str, password: str) -> list[str] | None:
 
         try:
             csv_content = download_csv(session, start, end)
-        except ClipperUnavailable:
-            raise
-        except Exception:
+        except ClipperAuthError:
+            # Logged in, but the history request was refused: keep the
+            # credentials and let the monthly import find the cards later.
             return []
+        except requests.RequestException as e:
+            raise ClipperUnavailable(f"Could not reach Clipper: {e}") from e
 
         if not csv_content:
             continue
@@ -261,7 +272,7 @@ def download_csv(
 
     csrf_token = session.csrf_token
     if not csrf_token:
-        raise RuntimeError("No CSRF token available - login may have failed")
+        raise ClipperAuthError("No CSRF token available - login may have failed")
 
     headers = {
         "User-Agent": USER_AGENT,
@@ -322,7 +333,7 @@ def download_csv(
             f" Response: {resp.text[:200]}"
         )
     if resp.status_code == 404:
-        raise RuntimeError(
+        raise ClipperAuthError(
             "CSV download endpoint returned 404."
             " This is a known Clipper server issue."
             f" Response: {resp.text[:200]}"
@@ -334,12 +345,12 @@ def download_csv(
     if resp.status_code != 200:
         # Other 4xx after login may mean the session or credentials were
         # refused, so leave it to the caller to treat as a re-login case.
-        raise RuntimeError(
+        raise ClipperAuthError(
             f"CSV download failed: {resp.status_code} - {resp.text[:200]}"
         )
 
     if not resp.text:
-        raise RuntimeError(
+        raise ClipperAuthError(
             "CSV download returned empty content."
             " This appears to be a Clipper server issue."
             " The endpoint exists but is not returning data."
