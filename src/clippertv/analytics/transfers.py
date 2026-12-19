@@ -8,6 +8,12 @@ stops). A ride with no such fare to compare against counts for nothing.
 A month where the operator also carried the rider for $0 outside a transfer
 is a pass month: transfers then saved nothing over the pass, so they are left
 out.
+
+A transfer within one operator (Muni to Muni) has always been free or
+discounted. A transfer between operators only got the regional discount (up to
+the highest local fare, $2.85) once Next Generation Clipper launched on
+2025-12-10; before that, a BART ride after Muni was a full fare that merely
+happened inside the same journey, so it counts for nothing.
 """
 
 from __future__ import annotations
@@ -21,6 +27,16 @@ from datetime import date, datetime
 from clippertv.data.domain import Ride
 
 _CENT = 0.005
+REGIONAL_TRANSFERS_FROM = date(2025, 12, 10)
+
+
+def discounted_transfer(r: Ride) -> bool:
+    """Whether a boarding could have had a transfer discount at the time."""
+    if not r.transfer:
+        return False
+    if r.operator_seen:  # e.g. Muni, BART, then Muni again
+        return True
+    return r.ts.date() >= REGIONAL_TRANSFERS_FROM
 
 
 @dataclass(frozen=True)
@@ -50,7 +66,7 @@ def transfer_savings(rides: Sequence[Ride], start: date, end: date) -> TransferS
     full: dict[tuple[str, ...], list[tuple[datetime, float]]] = defaultdict(list)
     pass_months: set[tuple[str, str]] = set()
     for r in sorted(rides, key=lambda r: r.ts):
-        if r.transfer or r.source == "manual":
+        if discounted_transfer(r) or r.source == "manual":
             continue
         if r.fare > _CENT:
             full[_key(r)].append((r.ts, r.fare))
@@ -64,7 +80,9 @@ def transfer_savings(rides: Sequence[Ride], start: date, end: date) -> TransferS
         datetime.combine(end, datetime.min.time()),
     )
     for r in rides:
-        if not r.transfer or r.source == "manual" or not lo <= r.ts < hi:
+        if not discounted_transfer(r) or r.source == "manual":
+            continue
+        if not lo <= r.ts < hi:
             continue
         if (r.operator, f"{r.ts:%Y-%m}") in pass_months:
             continue

@@ -102,6 +102,7 @@ def test_rides_newest_first_with_transfers(rides_ql):
     rides = rides_ql.rides(["A", "B"])
     assert [r.mode for r in rides] == ["Caltrain", "Muni Metro", "Muni Bus", "BART"]
     assert [r.transfer for r in rides] == [False, False, True, False]
+    assert [r.operator_seen for r in rides] == [False, False, True, False]
     assert rides[-1].end_location == "16th St Mission"
 
 

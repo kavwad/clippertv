@@ -140,6 +140,24 @@ def test_feed_rows(rider):
     assert "8:00a" in html
 
 
+def test_old_cross_operator_ride_is_not_called_a_transfer(store):
+    user = store.create_user("old@example.com")
+    store.set_clipper_credentials(user.id, "old-clipper@example.com", "pw")
+    store.discover_and_sync_cards(user.id, ["200"])
+    _ingest(
+        store,
+        "200",
+        [
+            ("1", "2021-06-01T08:00:00", "Muni", "Mission", None, 2.5),
+            ("2", "2021-06-01T08:20:00", "BART", "16th St Mission", "Fruitvale", 3.7),
+        ],
+    )
+    html = _list(
+        _client(user).get("/partials/rides", params={"period": "2021-06"}).text
+    )
+    assert "Fruitvale" in html and "Transfer" not in html
+
+
 def test_filter_form(rider):
     client = _client(rider)
     html = client.get("/partials/rides").text

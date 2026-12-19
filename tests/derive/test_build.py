@@ -417,3 +417,20 @@ def test_a_rebate_days_after_an_open_entry_is_ignored():
     )
     [b] = built.boardings
     assert b.fare == pytest.approx(14.45)
+
+
+def test_an_operator_never_seen_before_keeps_its_own_name():
+    # A new rider's WestCAT bus, then BART: nothing is dropped or renamed, the
+    # bus gets its own category, and the two chain into one journey.
+    built = run(
+        csv=[
+            csv_row(K1, "2026-12-01T08:00:00", "WestCAT", 2.5, loc="Hercules"),
+            csv_row(K1, "2026-12-01T08:40:00", "BART", 1.85, loc="El Cerrito"),
+        ]
+    )
+    assert [(b.operator, b.mode) for b in built.boardings] == [
+        ("WestCAT", "WestCAT"),
+        ("BART", "BART"),
+    ]
+    assert len({b.journey for b in built.boardings}) == 1
+    assert built.totals[(K1, "2026-12", "WestCAT")].fares == pytest.approx(2.5)

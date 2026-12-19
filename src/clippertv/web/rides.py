@@ -26,6 +26,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 
 from clippertv.analytics.categories import kept_categories
+from clippertv.analytics.transfers import discounted_transfer
 from clippertv.config import LOCAL_TZ, config
 from clippertv.data.domain import Purchase, Ride
 from clippertv.data.models import ClipperCard, User
@@ -386,10 +387,15 @@ def _day_label(day: date, today: date) -> str:
 
 
 def _fare(r: Ride) -> tuple[str, str | None]:
-    """Fare text and an optional note: transfers and $0 rides say so."""
-    if r.transfer and r.fare == 0:
+    """Fare text and an optional note: transfers and $0 rides say so.
+
+    Only a boarding that could have had a transfer discount is called a
+    transfer: before regional transfers began, a BART ride after Muni was
+    simply a full fare.
+    """
+    if discounted_transfer(r) and r.fare == 0:
         return "Free", "Transfer"
-    if r.transfer:
+    if discounted_transfer(r):
         return f"${r.fare:,.2f}", "Transfer"
     if r.fare == 0:
         return "$0", "No fare charged"

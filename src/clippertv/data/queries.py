@@ -224,12 +224,14 @@ class QueryLayer:
             WITH ordered AS (
                 SELECT id, ROW_NUMBER() OVER (
                     PARTITION BY journey ORDER BY ts, id
-                ) AS leg
+                ) AS leg, ROW_NUMBER() OVER (
+                    PARTITION BY journey, operator ORDER BY ts, id
+                ) AS operator_leg
                 FROM boardings WHERE account_number IN ({ph})
             )
             SELECT b.id, b.account_number, b.ts, b.operator, b.mode,
                    b.location, b.end_location, b.route, b.fare, b.source,
-                   b.journey, o.leg > 1
+                   b.journey, o.leg > 1, o.operator_leg > 1
             FROM boardings b JOIN ordered o ON o.id = b.id
             WHERE 1 = 1{cond}
             ORDER BY b.ts DESC, b.id DESC
@@ -251,6 +253,7 @@ class QueryLayer:
                 source=r[9],
                 journey=r[10],
                 transfer=bool(r[11]),
+                operator_seen=bool(r[12]),
             )
             for r in rows
         ]
