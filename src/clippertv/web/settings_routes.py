@@ -14,8 +14,11 @@ from clippertv.data.user_store import UserStore
 from clippertv.ingest.clipper import ClipperUnavailable, validate_and_discover
 from clippertv.scheduler.service import REAUTH_AFTER_FAILURES
 from clippertv.web.auth import require_auth
+from clippertv.web.clipper_limit import LoginLimiter, get_login_limiter
 from clippertv.web.deps import get_user_store
 from clippertv.web.templating import make_templates
+
+_TOO_MANY = "That's a lot of tries in a short time. Please wait an hour and try again."
 
 _ALL_CATEGORIES = [
     cat
@@ -199,8 +202,11 @@ def connect_clipper(
     store: UserStore = Depends(get_user_store),
     clipper_email: str = Form(...),
     clipper_password: str = Form(...),
+    limiter: LoginLimiter = Depends(get_login_limiter),
 ):
     """Connect (or reconnect) the user's Clipper account and find their cards."""
+    if not limiter.allow(user.id):
+        return _connect_error(request, _TOO_MANY)
     try:
         account_numbers = validate_and_discover(clipper_email, clipper_password)
     except ClipperUnavailable:
@@ -234,12 +240,15 @@ def refresh_cards(
     request: Request,
     user: User = Depends(require_auth),
     store: UserStore = Depends(get_user_store),
+    limiter: LoginLimiter = Depends(get_login_limiter),
 ):
     """Re-validate Clipper credentials and discover new cards."""
     creds = store.decrypt_user_credentials(user)
 
     if not creds:
         return Response("No stored credentials", status_code=400)
+    if not limiter.allow(user.id):
+        return Response(_TOO_MANY, status_code=429)
 
     try:
         account_numbers = validate_and_discover(creds["username"], creds["password"])
