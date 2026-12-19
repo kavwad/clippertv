@@ -94,7 +94,7 @@ Counts are boardings (every tap-on, $0 transfers included); journeys are a separ
 - `auth_routes.py` - "Not signed in" page and logout (ends the Access session)
 - `settings_routes.py` - Connect Clipper account, card rename/hide, categories
 - `routes.py` - Dashboard and API endpoints (reads `monthly_totals` through queries). The headline compares month to date (same days last month) while the data's last fetch falls inside the latest month, whole months otherwise
-- `rides.py` - Rides feed: `/api/rides` (JSON) and `/partials/rides` (HTMX panel), filtered by period, category (`Other` = modes the charts fold away), stop and card, paged by cursor. Chart bars, table cells and stops open it via `data-rides`
+- `rides.py` - Rides feed: `/api/rides` (JSON) and `/partials/rides` (HTMX panel), filtered by period, category (`Other` = modes the charts fold away), stop and card, paged by cursor (25 a page). Unfiltered, it opens on the last 2 days that had rides (at most 8). A filter form (mode, year, month, card, stop) sits on top. Chart bars, table cells and stops open it via `data-rides`
 - `static/` - `dashboard.js`, `style.css`
 - `templates/` - Jinja2 templates with Chart.js and HTMX
 

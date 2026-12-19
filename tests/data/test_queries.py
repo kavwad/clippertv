@@ -131,6 +131,12 @@ def test_rides_pages_by_cursor(rides_ql):
     ]
 
 
+def test_ride_stops(rides_ql):
+    stops = rides_ql.ride_stops(["A"])
+    assert set(stops) == {"Fruitvale", "16th St Mission", "Mission", "Castro"}
+    assert rides_ql.ride_stops([]) == []
+
+
 def test_ride_totals(rides_ql):
     count, fares = rides_ql.ride_totals(["A"], RideFilter(modes=["BART"]))
     assert (count, fares) == (1, pytest.approx(4.0))
