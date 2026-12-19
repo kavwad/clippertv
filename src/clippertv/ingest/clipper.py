@@ -204,8 +204,8 @@ def validate_and_discover(email: str, password: str) -> list[str] | None:
         login(session, email, password)
     except ClipperAuthError:
         return None
-    except (requests.ConnectionError, requests.Timeout) as e:
-        # Never reached Clipper's answer, so this says nothing about the password.
+    except requests.RequestException as e:
+        # No usable answer from Clipper, so this says nothing about the password.
         raise ClipperUnavailable(f"Could not reach Clipper: {e}") from e
 
     today = date.today()
@@ -221,7 +221,7 @@ def validate_and_discover(email: str, password: str) -> list[str] | None:
             # Logged in, but the history request was refused: keep the
             # credentials and let the monthly import find the cards later.
             return []
-        except (requests.ConnectionError, requests.Timeout) as e:
+        except requests.RequestException as e:
             raise ClipperUnavailable(f"Could not reach Clipper: {e}") from e
 
         if not csv_content:

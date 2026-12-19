@@ -121,6 +121,10 @@ def test_validate_download_network_failure_is_unavailable(mock_login, mock_downl
     """Losing the connection mid-download says nothing about the account."""
     import requests
 
-    mock_download.side_effect = requests.Timeout("read timed out")
-    with pytest.raises(ClipperUnavailable):
-        validate_and_discover("user@example.com", "password")
+    for error in (
+        requests.Timeout("read timed out"),
+        requests.exceptions.ChunkedEncodingError("connection broken"),
+    ):
+        mock_download.side_effect = error
+        with pytest.raises(ClipperUnavailable):
+            validate_and_discover("user@example.com", "password")

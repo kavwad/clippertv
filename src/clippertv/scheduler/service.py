@@ -101,7 +101,7 @@ def run_ingestion(
             downloads = download_transactions(
                 session, output_dir, start_date, end_date, dry_run
             )
-        except (requests.ConnectionError, requests.Timeout, ClipperUnavailable) as e:
+        except (requests.RequestException, ClipperUnavailable) as e:
             # Clipper or the network failed, not the credentials: no re-login.
             log.error("Transient Clipper/network error for %s: %s", email, e)
             results.append(IngestionResult(account=email, new_rows=0, error=str(e)))
