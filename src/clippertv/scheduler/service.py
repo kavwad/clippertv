@@ -55,9 +55,11 @@ def lookback_start(today: date, days: int, last_fetched: datetime | None) -> dat
     start = today - timedelta(days=days)
     if last_fetched is not None:
         # One day of overlap before the last fetch; TRIP ID dedup absorbs it.
+        # Only this automatic extension is capped, never the requested window.
         catch_up = last_fetched.date() - timedelta(days=1)
-        start = min(start, catch_up)
-    return max(start, today - timedelta(days=MAX_CATCHUP_DAYS))
+        floor = today - timedelta(days=MAX_CATCHUP_DAYS)
+        start = min(start, max(catch_up, floor))
+    return start
 
 
 def _build_user_store():
