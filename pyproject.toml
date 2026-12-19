@@ -54,8 +54,10 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/ingest/test_clipper.py" = ["E501"]
-"src/clippertv/web/routes.py" = ["B008"]  # Depends() in defaults is standard FastAPI
-"src/clippertv/web/settings_routes.py" = ["B008"]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI's dependency markers belong in parameter defaults.
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Form"]
 
 [tool.pytest.ini_options]
 markers = [

@@ -18,8 +18,9 @@ from clippertv.config import config
 from clippertv.data.domain import AggregateBucket
 from clippertv.data.models import User
 from clippertv.data.queries import QueryLayer
-from clippertv.data.turso_client import get_turso_client, initialize_database
-from clippertv.web.auth import get_user_store, require_auth
+from clippertv.data.user_store import UserStore
+from clippertv.web.auth import require_auth
+from clippertv.web.deps import get_queries, get_user_store
 from clippertv.web.templating import make_templates
 
 router = APIRouter()
@@ -27,28 +28,17 @@ templates = make_templates()
 
 RIDER_COLORS = ["#0099CC", "#00A55E", "#FDB813", "#BA0C2F", "#6C6C6C", "#4DD0E1"]
 
-_ql: QueryLayer | None = None
+
+def user_accounts(
+    user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
+) -> list[str]:
+    """Account numbers of the signed-in user's cards."""
+    return [c.account_number for c in store.get_user_clipper_cards(user.id)]
 
 
-def _get_ql() -> QueryLayer:
-    global _ql
-    if _ql is None:
-        initialize_database()
-        _ql = QueryLayer(get_turso_client())
-    return _ql
-
-
-def _get_user_accounts(user: User) -> list[str]:
-    """Get all account numbers for an authenticated user."""
-    store = get_user_store()
-    cards = store.get_user_clipper_cards(user.id)
-    return [c.account_number for c in cards]
-
-
-def _dashboard_context(user: User) -> dict:
+def _dashboard_context(user: User, accounts: list[str], ql: QueryLayer) -> dict:
     """Build template context for the authenticated user."""
-    ql = _get_ql()
-    accounts = _get_user_accounts(user)
     keep = user.display_categories
     rider = user.public_label
 
@@ -118,21 +108,28 @@ def _dashboard_context(user: User) -> dict:
 
 
 @router.get("/", response_class=HTMLResponse)
-async def dashboard(request: Request, user: User = Depends(require_auth)):
+def dashboard(
+    request: Request,
+    user: User = Depends(require_auth),
+    accounts: list[str] = Depends(user_accounts),
+    ql: QueryLayer = Depends(get_queries),
+):
     """Render the main dashboard page."""
     if not user.credentials_encrypted:
         # Signed in at Cloudflare but hasn't connected Clipper yet.
         return RedirectResponse("/settings", status_code=303)
-    ctx = _dashboard_context(user)
+    ctx = _dashboard_context(user, accounts, ql)
     ctx["user"] = user
     return templates.TemplateResponse(request, "dashboard.html", ctx)
 
 
 @router.get("/api/trips")
-async def get_trip_data(user: User = Depends(require_auth)):
+def get_trip_data(
+    user: User = Depends(require_auth),
+    accounts: list[str] = Depends(user_accounts),
+    ql: QueryLayer = Depends(get_queries),
+):
     """Return trip chart data as JSON for Chart.js."""
-    ql = _get_ql()
-    accounts = _get_user_accounts(user)
     keep = user.display_categories
     buckets = collapse_categories(
         ql.monthly_by_category(accounts, include_manual=True),
@@ -142,10 +139,12 @@ async def get_trip_data(user: User = Depends(require_auth)):
 
 
 @router.get("/api/costs")
-async def get_cost_data(user: User = Depends(require_auth)):
+def get_cost_data(
+    user: User = Depends(require_auth),
+    accounts: list[str] = Depends(user_accounts),
+    ql: QueryLayer = Depends(get_queries),
+):
     """Return cost chart data as JSON for Chart.js."""
-    ql = _get_ql()
-    accounts = _get_user_accounts(user)
     keep = user.display_categories
 
     buckets = ql.monthly_by_category(accounts, include_manual=True)
@@ -156,7 +155,11 @@ async def get_cost_data(user: User = Depends(require_auth)):
 
 
 @router.get("/api/comparison")
-async def get_comparison_data(user: User = Depends(require_auth)):
+def get_comparison_data(
+    user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
+    ql: QueryLayer = Depends(get_queries),
+):
     """Return comparison chart data as JSON for Chart.js.
 
     Compares monthly trip totals between the authenticated user and the
@@ -165,21 +168,19 @@ async def get_comparison_data(user: User = Depends(require_auth)):
     With no links yet, falls back to comparing the viewer's own cards by
     rider name.
     """
-    ql = _get_ql()
-    store = get_user_store()
-    user_accounts = store.get_comparison_accounts(user.id)
-    if not user_accounts:
+    people = store.get_comparison_accounts(user.id)
+    if not people:
         return {"labels": [], "datasets": []}
 
     rider_counts: dict[str, list[tuple[str, int]]] = {}
-    if [u.id for u, _ in user_accounts] == [user.id]:
+    if [u.id for u, _ in people] == [user.id]:
         rider_accounts: dict[str, list[str]] = defaultdict(list)
         for card in store.get_user_clipper_cards(user.id):
             rider_accounts[card.rider_name].append(card.account_number)
         for name, accounts in rider_accounts.items():
             rider_counts[name] = ql.monthly_trip_counts(accounts, include_manual=True)
     else:
-        for rider_user, accounts in user_accounts:
+        for rider_user, accounts in people:
             label = _rider_label(rider_user, rider_counts)
             rider_counts[label] = ql.monthly_trip_counts(accounts, include_manual=True)
 
@@ -209,19 +210,22 @@ async def get_comparison_data(user: User = Depends(require_auth)):
 
 
 @router.get("/partials/tables", response_class=HTMLResponse)
-async def get_table_html(request: Request, user: User = Depends(require_auth)):
+def get_table_html(
+    request: Request,
+    user: User = Depends(require_auth),
+    accounts: list[str] = Depends(user_accounts),
+    ql: QueryLayer = Depends(get_queries),
+):
     """Return pre-rendered table HTML for HTMX swap."""
     return templates.TemplateResponse(
         request,
         "partials/tables.html",
-        _table_context(user),
+        _table_context(user, accounts, ql),
     )
 
 
-def _table_context(user: User) -> dict:
+def _table_context(user: User, accounts: list[str], ql: QueryLayer) -> dict:
     """Build table data for the user's accounts."""
-    ql = _get_ql()
-    accounts = _get_user_accounts(user)
     keep = user.display_categories
     pass_m = ql.pass_months(accounts)
 

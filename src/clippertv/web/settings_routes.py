@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from typing import Annotated
 
 from email_validator import EmailNotValidError, validate_email
@@ -11,8 +10,10 @@ from fastapi.responses import HTMLResponse, Response
 
 from clippertv.config import config
 from clippertv.data.models import User
+from clippertv.data.user_store import UserStore
 from clippertv.ingest.clipper import ClipperUnavailable, validate_and_discover
-from clippertv.web.auth import get_user_store, require_auth
+from clippertv.web.auth import require_auth
+from clippertv.web.deps import get_user_store
 from clippertv.web.templating import make_templates
 
 _ALL_CATEGORIES = [
@@ -26,9 +27,12 @@ templates = make_templates()
 
 
 @router.get("", response_class=HTMLResponse)
-async def settings_page(request: Request, user: User = Depends(require_auth)):
+def settings_page(
+    request: Request,
+    user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
+):
     """Render settings page with user's clipper cards."""
-    store = get_user_store()
     cards = store.get_user_clipper_cards(user.id)
     selected = user.display_categories or _ALL_CATEGORIES
     creds = store.decrypt_user_credentials(user)
@@ -42,13 +46,12 @@ async def settings_page(request: Request, user: User = Depends(require_auth)):
             "all_categories": _ALL_CATEGORIES,
             "selected_categories": selected,
             "color_map": config.transit_categories.color_map,
-            **_sharing_context(user),
+            **_sharing_context(store, user),
         },
     )
 
 
-def _sharing_context(user: User, message: str | None = None) -> dict:
-    store = get_user_store()
+def _sharing_context(store: UserStore, user: User, message: str | None = None) -> dict:
     return {
         "incoming": store.get_incoming_invites(user),
         "outgoing": store.get_outgoing_invites(user),
@@ -57,11 +60,13 @@ def _sharing_context(user: User, message: str | None = None) -> dict:
     }
 
 
-def _render_sharing(request: Request, user: User, message: str | None = None):
+def _render_sharing(
+    request: Request, store: UserStore, user: User, message: str | None = None
+):
     return templates.TemplateResponse(
         request,
         "partials/sharing.html",
-        {"user": user, **_sharing_context(user, message)},
+        {"user": user, **_sharing_context(store, user, message)},
     )
 
 
@@ -75,54 +80,65 @@ _INVITE_MESSAGES = {
 
 
 @router.post("/name")
-async def save_name(
+def save_name(
     user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
     name: str = Form(""),
 ):
     """Save the display name other people see on Comparison."""
-    store = get_user_store()
     store.update_user_name(user.id, name[:50])
     return Response(status_code=204)
 
 
 @router.post("/sharing/invite", response_class=HTMLResponse)
-async def invite(
+def invite(
     request: Request,
     user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
     email: str = Form(...),
 ):
     """Invite someone by email to a mutual comparison link."""
     try:
         valid = validate_email(email, check_deliverability=False).normalized
     except EmailNotValidError:
-        return _render_sharing(request, user, "That doesn't look like an email.")
-    result = get_user_store().invite_to_compare(user, valid)
-    return _render_sharing(request, user, _INVITE_MESSAGES[result])
+        return _render_sharing(request, store, user, "That doesn't look like an email.")
+    result = store.invite_to_compare(user, valid)
+    return _render_sharing(request, store, user, _INVITE_MESSAGES[result])
 
 
 @router.post("/sharing/{share_id}/accept", response_class=HTMLResponse)
-async def accept(request: Request, share_id: str, user: User = Depends(require_auth)):
+def accept(
+    request: Request,
+    share_id: str,
+    user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
+):
     """Accept an incoming invite."""
-    get_user_store().accept_invite(user, share_id)
-    return _render_sharing(request, user)
+    store.accept_invite(user, share_id)
+    return _render_sharing(request, store, user)
 
 
 @router.post("/sharing/{share_id}/remove", response_class=HTMLResponse)
-async def remove(request: Request, share_id: str, user: User = Depends(require_auth)):
+def remove(
+    request: Request,
+    share_id: str,
+    user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
+):
     """Decline, cancel or unlink a share."""
-    get_user_store().remove_share(user, share_id)
-    return _render_sharing(request, user)
+    store.remove_share(user, share_id)
+    return _render_sharing(request, store, user)
 
 
 @router.post("/cards/{card_id}/rename", response_class=HTMLResponse)
-async def rename_card(
+def rename_card(
     request: Request,
     card_id: str,
     user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
     rider_name: str = Form(...),
 ):
     """Rename a clipper card. Returns updated card row partial."""
-    store = get_user_store()
     card = store.get_clipper_card(card_id)
 
     if not card or card.user_id != user.id:
@@ -141,12 +157,12 @@ async def rename_card(
 
 
 @router.delete("/cards/{card_id}")
-async def delete_card(
+def delete_card(
     card_id: str,
     user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
 ):
     """Delete a clipper card. Verifies ownership."""
-    store = get_user_store()
     card = store.get_clipper_card(card_id)
 
     if not card or card.user_id != user.id:
@@ -157,12 +173,12 @@ async def delete_card(
 
 
 @router.post("/categories")
-async def save_categories(
+def save_categories(
     user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
     categories: Annotated[list[str] | None, Form()] = None,
 ):
     """Save display category preferences."""
-    store = get_user_store()
     # None means "show all" (default behavior)
     cats = categories or None
     store.update_display_categories(user.id, cats)
@@ -170,17 +186,16 @@ async def save_categories(
 
 
 @router.post("/clipper", response_class=HTMLResponse)
-async def connect_clipper(
+def connect_clipper(
     request: Request,
     user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
     clipper_email: str = Form(...),
     clipper_password: str = Form(...),
 ):
     """Connect (or reconnect) the user's Clipper account and find their cards."""
     try:
-        account_numbers = await asyncio.to_thread(
-            validate_and_discover, clipper_email, clipper_password
-        )
+        account_numbers = validate_and_discover(clipper_email, clipper_password)
     except ClipperUnavailable:
         return _connect_error(
             request,
@@ -190,7 +205,6 @@ async def connect_clipper(
     if account_numbers is None:
         return _connect_error(request, "Clipper didn't accept that email and password.")
 
-    store = get_user_store()
     store.set_clipper_credentials(user.id, clipper_email, clipper_password)
     if account_numbers:
         store.discover_and_sync_cards(user.id, account_numbers)
@@ -209,21 +223,19 @@ def _connect_error(request: Request, error: str) -> HTMLResponse:
 
 
 @router.post("/refresh-cards", response_class=HTMLResponse)
-async def refresh_cards(
+def refresh_cards(
     request: Request,
     user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
 ):
     """Re-validate Clipper credentials and discover new cards."""
-    store = get_user_store()
     creds = store.decrypt_user_credentials(user)
 
     if not creds:
         return Response("No stored credentials", status_code=400)
 
     try:
-        account_numbers = await asyncio.to_thread(
-            validate_and_discover, creds["username"], creds["password"]
-        )
+        account_numbers = validate_and_discover(creds["username"], creds["password"])
     except ClipperUnavailable:
         # Clipper's problem, not the password: don't flag a re-login.
         return Response(

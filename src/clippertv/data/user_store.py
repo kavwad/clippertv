@@ -96,14 +96,13 @@ class UserStore:
     def from_env(cls) -> "UserStore":
         """Build a UserStore from environment config."""
         from ..config import EnvConfig
-        from .turso_client import get_turso_client, initialize_database
+        from .db import get_database
 
-        initialize_database()
         enc_key = EnvConfig.ENCRYPTION_KEY
         if not enc_key:
             raise ValueError("ENCRYPTION_KEY must be set")
         return cls(
-            client=get_turso_client(),
+            client=get_database(),
             crypto=CredentialEncryption(encryption_key=enc_key),
         )
 
@@ -137,8 +136,21 @@ class UserStore:
         return user
 
     def get_or_create_user_by_email(self, email: str) -> User:
-        """Return the user for a signed-in email, creating it on first visit."""
-        return self.get_user_by_email(email) or self.create_user(email)
+        """Return the user for a signed-in email, creating it on first visit.
+
+        Two first requests can race to create the same user; the loser of the
+        insert (UNIQUE on email) reads the winner's row instead.
+        """
+        user = self.get_user_by_email(email)
+        if user:
+            return user
+        try:
+            return self.create_user(email)
+        except ValueError:
+            user = self.get_user_by_email(email)
+            if user is None:
+                raise
+            return user
 
     def get_user_by_email(self, email: str) -> User | None:
         """Find user by email address (case-insensitive)."""
