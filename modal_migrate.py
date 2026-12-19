@@ -7,9 +7,14 @@ an old schema. It is its own tiny app: ``modal run`` on it starts nothing else.
 """
 
 import modal
-from modal_app import clippertv_secret, image
+from modal_app import clippertv_secret
+from modal_app import image as app_image
 
 app = modal.App("clippertv-migrate")
+
+# Modal ships only this file into the container, and importing it there
+# imports modal_app too, so modal_app has to ship as well.
+image = app_image.add_local_python_source("modal_app")
 
 
 @app.function(image=image, secrets=[clippertv_secret], timeout=300)
