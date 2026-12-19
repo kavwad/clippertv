@@ -37,13 +37,21 @@ image = (
 
 clippertv_secret = modal.Secret.from_name("clippertv")
 
+# The Modal region nearest the Turso database (see `web`).
+DB_REGION = "us-west"
+
 
 @app.function(
     image=image,
     secrets=[clippertv_secret],
-    # US regions only: the dashboard calls Clipper too (signup, card refresh),
-    # and an Amsterdam address was refused by Clipper (see ingest below).
-    region="us",
+    # Next to the database. Turso lives in AWS us-west-2 (Oregon) and every
+    # query is a round trip to it: ~160 ms from Modal's us-east, 4-75 ms from
+    # us-west (Dec 2026). A dashboard page makes several, so this is most of
+    # its load time. A narrow region costs 1.75x instead of 1.15x for "us".
+    # Still in the US: the dashboard calls Clipper too (signup, card refresh),
+    # and an Amsterdam address was refused by Clipper (see ingest below);
+    # Clipper's login page answered 200 from us-west.
+    region=DB_REGION,
     # Keep one container warm so the first visit doesn't wait for a cold start.
     # `keep_warm` (below) drops this to 0 overnight; a deploy resets it to 1.
     min_containers=1,
@@ -232,6 +240,9 @@ def first_import(user_id: str) -> dict[str, int]:
     image=image,
     secrets=[clippertv_secret],
     timeout=900,
+    # A rebuild rewrites every derived row: next to the database it takes a
+    # fraction of the time, so an upload shows up on the dashboard sooner.
+    region=DB_REGION,
     # Uploads queue their rebuilds rather than running several side by side,
     # and one that collides with the daily ingest's rebuild tries again.
     max_containers=1,

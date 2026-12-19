@@ -15,7 +15,7 @@ from fastapi.responses import RedirectResponse, Response
 from starlette.requests import HTTPConnection
 
 from clippertv.config import EnvConfig
-from clippertv.data.models import User
+from clippertv.data.models import ClipperCard, User
 from clippertv.data.user_store import UserStore
 from clippertv.web.cf_access import COOKIE_NAME as ACCESS_COOKIE
 from clippertv.web.cf_access import HEADER_NAME as ACCESS_HEADER
@@ -97,6 +97,23 @@ def require_auth(request: Request, user: User | None = Depends(current_user)) ->
     if request.headers.get("HX-Request"):
         raise _htmx_login_redirect()
     raise _html_login_redirect()
+
+
+def all_cards(
+    user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
+) -> list[ClipperCard]:
+    """The signed-in user's cards, hidden ones included, oldest first.
+
+    Read once per request: FastAPI shares a dependency's result between
+    everything in the request that asks for it.
+    """
+    return store.get_user_clipper_cards(user.id, include_hidden=True)
+
+
+def visible_cards(cards: list[ClipperCard] = Depends(all_cards)) -> list[ClipperCard]:
+    """The cards the dashboard shows (not hidden)."""
+    return [c for c in cards if not c.hidden]
 
 
 class _htmx_login_redirect(Exception):

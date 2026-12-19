@@ -110,20 +110,18 @@ def test_import_status_and_stalled_state(store):
     user = store.create_user("a@example.com")
     store.set_clipper_credentials(user.id, "c@example.com", "pw")
     client = _client(user)
-    assert client.get("/api/import-status").json() == {
-        "state": "running",
-        "back_to": None,
-    }
-    assert "watchImport(null)" in client.get("/").text
+    status = client.get("/api/freshness").json()
+    assert (status["state"], status["back_to"]) == ("running", None)
+    assert 'data-import="running" data-back-to=""' in client.get("/").text
 
     store.record_fetch_failure(user.id, flag_reauth_at=None)
-    assert client.get("/api/import-status").json()["state"] == "stalled"
+    assert client.get("/api/freshness").json()["state"] == "stalled"
     page = client.get("/").text
     assert "We weren't able to import your rides" in page
-    assert "watchImport" not in page
+    assert 'data-import="stalled"' in page
 
     store.record_fetch_success(user.id, datetime.now(UTC))
-    assert client.get("/api/import-status").json()["state"] is None
+    assert client.get("/api/freshness").json()["state"] is None
 
 
 def test_no_rides_found_mentions_bank_cards(store):
@@ -153,8 +151,6 @@ def test_banner_while_older_rides_arrive(store):
     page = client.get("/").text
     assert "Still importing older rides" in page
     assert "back to November 2026 so far" in page
-    assert 'watchImport("2026-11")' in page
-    assert client.get("/api/import-status").json() == {
-        "state": "running",
-        "back_to": "2026-11",
-    }
+    assert 'data-import="running" data-back-to="2026-11"' in page
+    status = client.get("/api/freshness").json()
+    assert (status["state"], status["back_to"]) == ("running", "2026-11")

@@ -1,3 +1,4 @@
+<div id="freshness" hidden data-version="{{ version }}" data-pending="{{ 1 if pending else '' }}" data-import="{{ import_state or '' }}" data-back-to="{{ back_to or '' }}"></div>
 {% set bank_card_note %}Rides paid by tapping a bank card or phone wallet aren't in your Clipper account. You can <a href="/settings#bank-cards">upload them in Settings</a>.{% endset %}
 {% if stats is none %}
 <div class="page-heading panorama">
@@ -88,11 +89,10 @@
         <div class="chart-skeleton" role="status" aria-label="Loading activity"></div>
         <canvas id="activity" hidden></canvas>
     </div>
+    <script type="application/json" id="chart-data">{{ charts|tojson }}</script>
 </section>
 
-<div id="rides" hx-get="/partials/rides" hx-trigger="load" hx-swap="outerHTML">
-    <p class="text-muted">Loading rides…</p>
-</div>
+{% include "partials/rides.html" %}
 
 <section class="tab-group" id="dataTabs">
     <div class="tabs" role="tablist">
@@ -101,8 +101,8 @@
         <button class="tab-btn" data-tab="comparison" role="tab" aria-selected="false">Friends</button>
     </div>
 
-    <div id="table-tabs" hx-get="/partials/tables" hx-trigger="load" hx-swap="innerHTML">
-        <p class="htmx-indicator text-muted">Loading tables...</p>
+    <div id="table-tabs">
+        {% include "partials/tables.html" %}
     </div>
 
     <div class="tab-content" id="comparison">

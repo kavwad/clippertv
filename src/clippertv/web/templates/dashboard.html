@@ -1,5 +1,12 @@
 {% extends "base.html" %}
 
+{% block head_scripts %}
+{% if stats is not none %}
+<script defer src="{{ static('vendor/chart-4.4.1.umd.min.js') }}"></script>
+{% endif %}
+<script defer src="{{ static('dashboard.js') }}"></script>
+{% endblock %}
+
 {% block content %}
 {% if bank_nudge %}
 <div class="banner banner-warn">
@@ -12,12 +19,3 @@
 </div>
 {% endblock %}
 
-{% block scripts %}
-<script src="{{ static('dashboard.js') }}"></script>
-{% if stats is not none %}
-<script>loadCharts();</script>
-{% endif %}
-{% if import_state == "running" %}
-<script>watchImport({{ back_to|tojson }});</script>
-{% endif %}
-{% endblock %}
