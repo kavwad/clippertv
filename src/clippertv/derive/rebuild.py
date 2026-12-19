@@ -2,7 +2,8 @@
 
 Runs after every ingest, never from a web request, so the
 dashboard reads either the old totals or the new ones, never a half-written
-mix.
+mix. The station tables are copied from the reference files shipped with the
+code, and each boarding is tagged with the stations it started and ended at.
 
     uv run clippertv-rebuild
 """
@@ -22,6 +23,9 @@ from clippertv.derive.build import (
     StatementRow,
     build,
 )
+from clippertv.stations.aliases import Resolver
+from clippertv.stations.gtfs import Distance, Station
+from clippertv.stations.reference import read_distances, read_stations
 
 log = logging.getLogger(__name__)
 
@@ -80,13 +84,46 @@ def load(db: Database) -> Built:
     )
 
 
+def _write_stations(
+    db: Database, stations: list[Station], pairs: list[Distance]
+) -> None:
+    insert_rows(
+        db,
+        "stations",
+        ("station_id", "system", "name", "lat", "lon", "source_id"),
+        [(s.station_id, s.system, s.name, s.lat, s.lon, s.source_id) for s in stations],
+    )
+    insert_rows(
+        db,
+        "station_distances",
+        ("from_id", "to_id", "straight_km", "route_km"),
+        [
+            row
+            for d in pairs
+            for row in (
+                (d.from_id, d.to_id, d.straight_km, d.route_km),
+                (d.to_id, d.from_id, d.straight_km, d.route_km),
+            )[: 1 if d.from_id == d.to_id else 2]
+        ],
+    )
+
+
 def rebuild(db: Database) -> Built:
     """Replace boardings, purchases and monthly_totals from the raw tables."""
+    stations, pairs = read_stations(), read_distances()
+    resolver = Resolver(stations)
     with db.transaction():
         # Read inside the transaction, so what is written matches what was read.
         built = load(db)
-        for table in ("boardings", "purchases", "monthly_totals"):
+        for table in (
+            "boardings",
+            "purchases",
+            "monthly_totals",
+            "stations",
+            "station_distances",
+        ):
             db.execute(f"DELETE FROM {table}")
+        _write_stations(db, stations, pairs)
         insert_rows(
             db,
             "boardings",
@@ -102,6 +139,8 @@ def rebuild(db: Database) -> Built:
                 "source",
                 "source_ref",
                 "journey",
+                "station_id",
+                "end_station_id",
             ),
             [
                 (
@@ -116,6 +155,7 @@ def rebuild(db: Database) -> Built:
                     b.source,
                     b.source_ref,
                     b.journey,
+                    *resolver.pair(b.operator, b.location, b.end_location, b.route),
                 )
                 for b in built.boardings
             ],

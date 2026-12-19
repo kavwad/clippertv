@@ -23,6 +23,7 @@ clipper-download = "clippertv.ingest.clipper:main"
 clippertv-ingest = "clippertv.scheduler.service:main"
 clippertv-migrate = "clippertv.data.migrate:main"
 clippertv-rebuild = "clippertv.derive.rebuild:main"
+clippertv-stations = "clippertv.stations.refresh:main"
 
 [build-system]
 requires = ["setuptools>=84.2.1"]
@@ -37,6 +38,7 @@ where = ["src"]
 [tool.setuptools.package-data]
 "clippertv.web" = ["templates/**/*.html", "static/*"]
 "clippertv.data" = ["migrations/*.sql"]
+"clippertv.stations" = ["data/*.csv"]
 
 [dependency-groups]
 dev = [

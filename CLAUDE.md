@@ -19,6 +19,10 @@ uv run pytest -k test_name           # Specific test
 
 # DB migrations
 uv run clippertv-migrate             # apply pending migrations (--dry-run to list)
+
+# Stations (reference data from public GTFS/GBFS feeds)
+uv run clippertv-stations refresh    # re-download feeds, rewrite stations/data/*.csv
+uv run clippertv-stations check      # share of BART/Caltrain/ferry boardings with a distance
 ```
 
 ## Dependencies
@@ -60,6 +64,13 @@ that filled them is in git history (`src/clippertv/ingest/backfill.py`, removed 
 - `modes.py` - Operator names and Muni mode (bus / Metro / streetcar / cable car) as tested code
 - `build.py` - Pure functions: raw rows → `boardings` (one per tap-on, exits folded in, journeys within 120 min), `purchases` (passes, reloads, adjustments) and `monthly_totals` per card, month and category. Source precedence and dedup rules are in its docstring
 - `rebuild.py` - `rebuild(db)`: replaces the derived tables in one transaction (`clippertv-rebuild`). Runs after every ingest, never from a web request
+
+### Stations (`src/clippertv/stations/`)
+- `gtfs.py` - Pure functions: GTFS → stations (parent stations) and hop lengths along shapes; GBFS → Bay Wheels docks; all-pairs `straight_km` / `route_km` (Dijkstra, transfers free)
+- `aliases.py` - `Resolver`: Clipper location string → station id, by operator (hand `ALIASES`, then a unique normalized-name match); Golden Gate ferry ends from the route code (`L-SF`)
+- `refresh.py` - `clippertv-stations refresh` (feeds → checked-in CSVs; falls back to the Mobility Database mirror) and `check`
+- `data/stations.csv`, `data/distances.csv` - Checked in; review the diff after a refresh. The rebuild copies them into `stations` / `station_distances` (both directions) and sets `boardings.station_id` / `end_station_id`
+Muni and buses get no station: Clipper records only the tap-on stop, often just the line.
 
 Counts are boardings (every tap-on, $0 transfers included); journeys are a separate count. Spend = fares + passes + adjustments; reloads fund fares and are not spend.
 
