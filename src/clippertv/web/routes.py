@@ -17,7 +17,7 @@ from clippertv.analytics.transfers import TransferSavings, transfer_savings
 from clippertv.config import LOCAL_TZ, config
 from clippertv.data.domain import AggregateBucket
 from clippertv.data.models import ClipperCard, User
-from clippertv.data.queries import QueryLayer, RideFilter, to_yearly
+from clippertv.data.queries import Freshness, QueryLayer, RideFilter, to_yearly
 from clippertv.data.user_store import UserStore
 from clippertv.ingest.bankcard import due_for_upload
 from clippertv.web.auth import all_cards, require_auth, visible_cards
@@ -36,18 +36,20 @@ def user_accounts(cards: list[ClipperCard] = Depends(visible_cards)) -> list[str
     return [c.account_number for c in cards]
 
 
-def _dashboard_context(user: User, cards: list[ClipperCard], ql: QueryLayer) -> dict:
+def _dashboard_context(
+    user: User, cards: list[ClipperCard], ql: QueryLayer, fresh: Freshness
+) -> dict:
     """Build template context for the authenticated user.
 
     Everything the page shows is rendered into it, charts' data, the rides
     panel and the tables included, so it loads in one request. Each query
-    is a round trip to the database, so the few here are batched.
+    is a round trip to the database, so the few here are batched, and ``ql``
+    is a snapshot that remembers them until the next rebuild.
     """
     keep = user.display_categories
     rider = user.public_label
     accounts = [c.account_number for c in cards]
 
-    fresh = ql.freshness(accounts)
     base = {"rider": rider, "stats": None, "has_cards": bool(accounts)}
     base["version"] = fresh.version
     base["pending"] = fresh.pending
@@ -154,14 +156,17 @@ def dashboard(
         # uploaded a bank card's trips. (Someone who disconnected Clipper
         # keeps their cards and their dashboard.)
         return RedirectResponse("/settings", status_code=303)
-    ctx = _dashboard_context(user, shown, ql)
+    accounts = [c.account_number for c in shown]
+    fresh = ql.freshness(accounts)
+    ql = ql.snapshot(fresh.rebuilt)
+    ctx = _dashboard_context(user, shown, ql, fresh)
     ctx["user"] = user
     if ctx["stats"] is None:
         # Hidden cards count: "no rides found" is only for an account without.
         ctx["has_cards"] = bool(cards)
     ctx["import_state"] = import_state(user)
     if ctx["import_state"]:
-        back_to = ql.first_period([c.account_number for c in shown])
+        back_to = ql.first_period(accounts)
         ctx["back_to"] = back_to
         ctx["back_to_label"] = (
             datetime.strptime(back_to, "%Y-%m").strftime("%B %Y") if back_to else None

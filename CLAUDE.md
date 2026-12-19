@@ -55,7 +55,7 @@ nothing writes to them now, but every rebuild reads them, so never drop them. Th
 that filled them is in git history (`src/clippertv/ingest/backfill.py`, removed after use).
 
 ### Scheduler (`src/clippertv/scheduler/`)
-- `service.py` - Platform-agnostic ingestion runner (`run_ingestion()`, `clippertv-ingest` CLI); reads Clipper credentials from DB. In production it runs as a daily Modal cron in `modal_app.py` (see Deployment). Each user's window reaches back to their last successful fetch (`users.last_fetched_at`, capped at 65 days), so a missed run backfills itself. A user never fetched gets all of Clipper's CSV history, from `HISTORY_START` (2023-01-01, a fixed start), in ~48 thirty-day chunks spaced ~2 s apart, newest month first, each stored as it arrives with rebuilds along the way so the dashboard fills in (it polls `/api/import-status` and shows the import's progress); connecting Clipper in Settings starts that first import at once (`scheduler/first_import.py` spawns Modal's `first_import`; off Modal the next scheduled run does it). `--only`/`user_id` run one user. Clipper failures count in `users.fetch_failures`; `needs_reauth` is set only after 3 turned-away logins in a row (Settings' card refresh follows the same rule). Only a refused login is the password's fault: a failed CSV download (404, empty, 5xx) is `ClipperUnavailable`. Each run is logged in `ingest_runs` (trigger, status, per-user rows seen/new and newest ride per card; no emails). `--only <email prefix>` runs one user. An operator or PASS name never stored before is reported as a first sighting (in `ingest_runs`, the log, and a one-time `/fail` health ping) so a new agency or fare product gets checked. Accounts that fail on Clipper's side get one more try 2 minutes later in the same run (counted once). `ingest_files()` / `--file` stores saved CSVs.
+- `service.py` - Platform-agnostic ingestion runner (`run_ingestion()`, `clippertv-ingest` CLI); reads Clipper credentials from DB. In production it runs as a daily Modal cron in `modal_app.py` (see Deployment). Each user's window reaches back to their last successful fetch (`users.last_fetched_at`, capped at 65 days), so a missed run backfills itself. A user never fetched gets all of Clipper's CSV history, from `HISTORY_START` (2023-01-01, a fixed start), in ~48 thirty-day chunks spaced ~2 s apart, newest month first, each stored as it arrives with rebuilds along the way so the dashboard fills in (it polls `/api/freshness` and shows the import's progress); connecting Clipper in Settings starts that first import at once (`scheduler/first_import.py` spawns Modal's `first_import`; off Modal the next scheduled run does it). `--only`/`user_id` run one user. Clipper failures count in `users.fetch_failures`; `needs_reauth` is set only after 3 turned-away logins in a row (Settings' card refresh follows the same rule). Only a refused login is the password's fault: a failed CSV download (404, empty, 5xx) is `ClipperUnavailable`. Each run is logged in `ingest_runs` (trigger, status, per-user rows seen/new and newest ride per card; no emails). `--only <email prefix>` runs one user. An operator or PASS name never stored before is reported as a first sighting (in `ingest_runs`, the log, and a one-time `/fail` health ping) so a new agency or fare product gets checked. Accounts that fail on Clipper's side get one more try 2 minutes later in the same run (counted once). `ingest_files()` / `--file` stores saved CSVs.
 - `__main__.py` - `python -m clippertv.scheduler` support
 
 ### Data Layer (`src/clippertv/data/`)
@@ -134,10 +134,12 @@ Required in `.env`:
 Hosted on **Modal** (serverless; warm by day, scale-to-zero overnight). Entry point: `modal_app.py` (repo root):
 - `dashboard` — the FastAPI dashboard as an ASGI app with one warm container (`min_containers=1`),
   in `us-west` next to the Turso database (AWS us-west-2): each query is ~160 ms from us-east.
-  Requests enter Modal in us-west too (`routing_region`, fixed at first deploy). The Worker
-  fetches `kavwad--clippertv-dashboard.modal.run`. `web` is the old origin, kept until the
-  Worker moves; then remove it. `rebuild` runs in us-west too.
-- `keep_warm` — cron at 00:00 and 06:00 `America/Los_Angeles` that sets `web`'s warm pool to 0
+  Requests enter Modal in us-west too (`routing_region`, fixed at first deploy, which is why
+  it replaced the old `web` function). The Worker fetches
+  `kavwad--clippertv-dashboard.us-west.modal.run`. `rebuild` runs in us-west too. Placement
+  within us-west varies (4-75 ms per query), so dashboard reads are remembered per rebuild
+  (`QueryLayer.snapshot`).
+- `keep_warm` — cron at 00:00 and 06:00 `America/Los_Angeles` that sets `dashboard`'s warm pool to 0
   overnight and back to 1 in the morning (a deploy resets it to 1). Hours are
   `WARM_START_HOUR` / `WARM_END_HOUR` in `modal_app.py`.
 - `ingest` — daily cron (`modal.Cron`, 05:00 `America/Los_Angeles`) calling `run_ingestion(days=7)`,
