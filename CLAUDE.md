@@ -47,7 +47,7 @@ Dev/deploy tooling is in the `dev` dependency-group: `pytest`, `ruff`, `ty`, `mo
 - `schema.py` - V2 table DDL (trips, manual_trips, category_rules) and seed data
 - `queries.py` - SQL query layer with category_rules JOIN, returns typed objects
 - `turso_store.py` - CSV transaction storage with trip_id dedup
-- `db.py` - `Database`: one connection per thread, stale-stream retry, `transaction()`; `get_database()`
+- `db.py` - `Database` (web stores/queries): one connection per thread, stale-stream retry, rollback on failure, `transaction()`; `get_database()`
 - `turso_client.py` - Opens the Turso connection
 - `models.py` - Pydantic models (User, ClipperCard)
 - `user_store.py` - User/ClipperCard CRUD operations

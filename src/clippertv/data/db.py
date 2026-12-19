@@ -1,14 +1,20 @@
 """One way to talk to the database.
 
-``Database`` wraps libsql connections for every caller (web routes, stores,
-the ingest job). Each thread gets its own connection, so FastAPI's thread pool
-can run requests side by side without sharing one connection between them.
+``Database`` wraps libsql connections for the web app's stores and queries
+(the ingest job still uses ``TursoStore`` until the data overhaul moves it).
+Each thread gets its own connection, so FastAPI's thread pool can run requests
+side by side without sharing one connection between them.
 
 Turso drops a connection's stream after it sits idle, and the next statement
 fails with "stream not found". ``execute`` reconnects and retries once, but
 only when no uncommitted writes are pending on that connection: those went
 down with the stream, and retrying the last statement alone would quietly
 commit half of them.
+
+A failed statement or commit never leaves its thread's connection holding
+uncommitted writes, so a later request on that thread can't commit them by
+accident: the pending writes are rolled back (or the connection is dropped,
+when the stream is gone) before the error is raised.
 """
 
 from __future__ import annotations
@@ -18,7 +24,8 @@ import threading
 from collections.abc import Callable, Generator, Sequence
 from typing import Any
 
-_READ_PREFIXES = ("SELECT", "PRAGMA", "WITH")
+# Statements that can't write. A CTE (WITH ...) may write, so it counts as one.
+_READ_PREFIXES = ("SELECT", "PRAGMA")
 
 
 def _is_stream_lost(exc: Exception) -> bool:
@@ -41,42 +48,72 @@ class Database:
             self._local.dirty = False
         return conn
 
-    def _reconnect(self) -> None:
+    def _drop_connection(self) -> None:
+        """Forget this thread's connection; the next use opens a new one."""
         conn = getattr(self._local, "conn", None)
         self._local.conn = None
+        self._local.dirty = False
         if conn is not None:
             with contextlib.suppress(Exception):
                 conn.close()
 
+    def _discard_pending(self, exc: Exception) -> None:
+        """After a failure, leave no uncommitted writes on this connection."""
+        if _is_stream_lost(exc):
+            self._drop_connection()
+            return
+        try:
+            self.conn.rollback()
+        except Exception:
+            self._drop_connection()
+        self._local.dirty = False
+
     def execute(self, sql: str, params: Sequence[Any] = ()) -> Any:
         """Run one statement and return its cursor."""
-        conn = self.conn
+        writes = not sql.lstrip().upper().startswith(_READ_PREFIXES)
         try:
-            cursor = conn.execute(sql, params)
+            try:
+                cursor = self.conn.execute(sql, params)
+            except Exception as exc:
+                if not _is_stream_lost(exc) or self._local.dirty:
+                    raise
+                self._drop_connection()
+                cursor = self.conn.execute(sql, params)
         except Exception as exc:
-            if not _is_stream_lost(exc) or self._local.dirty:
-                raise
-            self._reconnect()
-            cursor = self.conn.execute(sql, params)
-        if not sql.lstrip().upper().startswith(_READ_PREFIXES):
+            if writes or self._local.dirty:
+                self._discard_pending(exc)
+            elif _is_stream_lost(exc):
+                self._drop_connection()
+            raise
+        if writes:
             self._local.dirty = True
         return cursor
 
     def executemany(self, sql: str, rows: Sequence[Sequence[Any]]) -> Any:
-        cursor = self.conn.executemany(sql, rows)
+        try:
+            cursor = self.conn.executemany(sql, rows)
+        except Exception as exc:
+            self._discard_pending(exc)
+            raise
         self._local.dirty = True
         return cursor
 
     def commit(self) -> None:
         """Commit this thread's pending writes. Never retried: see module doc."""
-        self.conn.commit()
+        try:
+            self.conn.commit()
+        except Exception as exc:
+            self._discard_pending(exc)
+            raise
         self._local.dirty = False
 
     def rollback(self) -> None:
         try:
             self.conn.rollback()
-        finally:
-            self._local.dirty = False
+        except Exception:
+            self._drop_connection()
+            raise
+        self._local.dirty = False
 
     @contextlib.contextmanager
     def transaction(self) -> Generator[Database]:

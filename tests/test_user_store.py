@@ -317,3 +317,21 @@ class TestComparisonSharing:
         cleared = user_store.get_user_by_id(alice.id)
         assert cleared is not None
         assert cleared.name is None
+
+
+def test_get_or_create_survives_a_concurrent_create(user_store, monkeypatch):
+    """If another request creates the user between our lookup and insert,
+    we return that user instead of failing."""
+    real_get = user_store.get_user_by_email
+    calls = {"n": 0}
+
+    def get_after_race(email):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            user_store.create_user(email)  # the other request wins the race
+            return None
+        return real_get(email)
+
+    monkeypatch.setattr(user_store, "get_user_by_email", get_after_race)
+    user = user_store.get_or_create_user_by_email("race@example.com")
+    assert user.email == "race@example.com"

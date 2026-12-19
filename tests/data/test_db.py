@@ -114,3 +114,54 @@ def test_transaction_commits_or_rolls_back():
         raise RuntimeError("boom")
 
     assert db.execute("SELECT x FROM t").fetchall() == [(1,)]
+
+
+def test_failed_commit_leaves_a_working_connection():
+    """A commit lost with the stream must not wedge the thread's connection."""
+    conns: list[_FlakyConn] = []
+
+    def connect():
+        conns.append(_FlakyConn())
+        return conns[-1]
+
+    db = Database(connect)
+    db.execute("CREATE TABLE t (x INTEGER)")
+
+    def lost_commit():
+        raise ValueError("stream not found")
+
+    conns[0].commit = lost_commit
+    with pytest.raises(ValueError):
+        db.commit()
+    assert db.execute("SELECT 1").fetchone()[0] == 1
+    assert len(conns) == 2
+
+
+def test_failed_write_rolls_back_earlier_uncommitted_writes():
+    """A write that fails midway (e.g. a UNIQUE clash) must not leave earlier
+    writes pending for the next request on this thread to commit."""
+    db = Database(lambda: libsql.connect(":memory:"))
+    db.execute("CREATE TABLE t (x INTEGER UNIQUE)")
+    db.commit()
+    db.execute("INSERT INTO t VALUES (1)")
+    with pytest.raises(ValueError):
+        db.execute("INSERT INTO t VALUES (1)")
+    db.execute("INSERT INTO t VALUES (2)")
+    db.commit()
+    assert db.execute("SELECT x FROM t").fetchall() == [(2,)]
+
+
+def test_lost_stream_while_dirty_reconnects_for_next_statement():
+    conns: list[_FlakyConn] = []
+
+    def connect():
+        conns.append(_FlakyConn())
+        return conns[-1]
+
+    db = Database(connect)
+    db.execute("CREATE TABLE t (x INTEGER)")
+    conns[0].drop_next = True
+    with pytest.raises(ValueError):
+        db.execute("INSERT INTO t VALUES (1)")
+    assert db.execute("SELECT 1").fetchone()[0] == 1
+    assert len(conns) == 2
