@@ -13,6 +13,14 @@
 }
 
 :root {
+    color-scheme: light;
+    --heading: #103e43;
+    --date: #12474a;
+    --brand-accent: #cb4023;
+    --accent: #d94626;
+    --rule: #a0aa9e;
+    --error-bg: #fdeeee;
+    --on-button: white;
     --bg: #faf6e9;
     --surface: #fffdf7;
     --ink: #102f37;
@@ -37,6 +45,37 @@
     --font: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
         "Helvetica Neue", sans-serif;
     --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0b202b;
+    --surface: #142f3c;
+    --ink: #fff1d2;
+    --heading: #fff1d2;
+    --date: #a6ded7;
+    --accent: #ff784e;
+    --brand-accent: var(--accent);
+    --muted: #b4c8cb;
+    --faint: #94afb5;
+    --border: #506976;
+    --hairline: #2b4551;
+    --rule: #44616a;
+    --clipper: #79dacf;
+    --clipper-dark: #a2eee2;
+    --clipper-sky: #348981;
+    --clipper-wash: #173f44;
+    --on-button: var(--bg);
+    --danger: #ff9a88;
+    --error-bg: #4d292c;
+    --warn-bg: #46361e;
+    --warn-ink: #ffdb87;
+    --ok: #89dfad;
+}
+
+[data-theme="dark"] body::after {
+    mix-blend-mode: screen;
+    opacity: .045;
 }
 
 *,
@@ -138,7 +177,34 @@ body::after {
     height: 74px;
 }
 
+.appearance {
+    display: grid;
+    place-items: center;
+    position: relative;
+    width: 40px;
+    height: 40px;
+    color: var(--ink);
+}
+
+.appearance:focus-within {
+    outline: 2px solid var(--clipper);
+}
+
+.appearance:hover { color: var(--clipper); }
+.appearance .icon { width: 21px; height: 21px; }
+[data-theme="dark"] .moon, :root:not([data-theme="dark"]) .sun { display: none; }
+
+#theme {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    width: 100%;
+    cursor: pointer;
+    opacity: 0;
+}
+
 .brand {
+    margin-right: auto;
     display: inline-flex;
     align-items: center;
     gap: 7px;
@@ -170,7 +236,7 @@ body::after {
 }
 
 .brand-tv {
-    color: #cb4023;
+    color: var(--brand-accent);
 }
 
 .site-nav, .site-nav a, .nav-logout {
@@ -218,7 +284,7 @@ body::after {
 .settings-title {
     font: 800 clamp(44px, 6vw, 76px)/1 "Barlow Condensed", sans-serif;
     text-transform: uppercase;
-    color: #103e43;
+    color: var(--heading);
     margin-bottom: 0.5em;
 }
 
@@ -259,7 +325,7 @@ h2 {
 
 .panel {
     padding-block: 2.5rem;
-    border-top: 1px solid #acb4a8;
+    border-top: 1px solid var(--rule);
 }
 
 .settings-section {
@@ -300,7 +366,7 @@ h2 {
     content: "";
     position: absolute;
     inset: 0 -2% 0 35%;
-    background: url(bay.svg) center / contain no-repeat;
+    background: var(--bay) center / contain no-repeat;
     z-index: -1;
 }
 
@@ -313,7 +379,7 @@ h2 {
     display: flex;
     align-items: center;
     gap: 14px;
-    color: #12474a;
+    color: var(--date);
     font: 700 15px var(--mono);
     letter-spacing: .14em;
     margin-bottom: 16px;
@@ -332,7 +398,7 @@ h2 {
     font: 800 clamp(67px, 8.6vw, 112px)/.84 "Barlow Condensed", sans-serif;
     text-transform: uppercase;
     letter-spacing: -.025em;
-    color: #103e43;
+    color: var(--heading);
     margin-left: -.02em;
     margin-bottom: 24px;
 }
@@ -343,7 +409,7 @@ h2 {
 
 .panorama h1 em {
     display: block;
-    color: #d94626;
+    color: var(--accent);
     font-style: normal;
 }
 
@@ -375,7 +441,7 @@ h2 {
     flex-wrap: wrap;
     gap: 8px 30px;
     padding-block: 22px;
-    border-bottom: 1px solid #a0aa9e;
+    border-bottom: 1px solid var(--rule);
     color: var(--muted);
 }
 
@@ -459,7 +525,7 @@ h2 {
 
 .tab-group {
     padding-top: 24px;
-    border-top: 1px solid #a0aa9e;
+    border-top: 1px solid var(--rule);
 }
 
 .tab-content {
@@ -534,7 +600,7 @@ tbody tr:last-child td {
 }
 
 tbody tr:hover td {
-    background: #fafbfd;
+    background: var(--surface);
 }
 
 /* ---------- Buttons ---------- */
@@ -552,7 +618,7 @@ tbody tr:hover td {
     border-radius: var(--radius-sm);
     border: 1px solid var(--clipper);
     background: var(--clipper);
-    color: #fff;
+    color: var(--on-button);
     cursor: pointer;
     transition: background 0.15s, border-color 0.15s, transform 0.1s;
 }
@@ -608,7 +674,7 @@ tbody tr:hover td {
 
 .button-text.danger:hover {
     color: var(--danger);
-    background: #fdeeee;
+    background: var(--error-bg);
 }
 
 /* ---------- Forms ---------- */
@@ -855,7 +921,7 @@ tbody tr:hover td {
 }
 
 .banner-error {
-    background: #fdeeee;
+    background: var(--error-bg);
     color: var(--danger);
 }
 
@@ -975,8 +1041,8 @@ tbody tr:hover td {
 
     .brand { font-size: 20px; gap: 6px; }
     .brand img { width: 36px; height: 30px; }
-    .site-header { height: 62px; }
-    .site-nav { gap: 16px; }
+    .site-header { height: 62px; gap: 4px; }
+    .site-nav { gap: clamp(2px, 3vw, 16px); }
     .site-nav a, .nav-logout { padding: 6px; border: none; }
     .site-nav .icon { width: 21px; height: 21px; }
     .site-nav span {

@@ -1,6 +1,33 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" xmlns:xlink="http://www.w3.org/1999/xlink">
  <title>San Francisco from the water near Treasure Island</title>
  <desc>Looking southwest past a commuter ferry. The Bay Bridge reaches Rincon Hill on the left. The waterfront sweeps north to Telegraph Hill on the right.</desc>
+ <style>
+  .night { display: none }
+  @media (prefers-color-scheme: dark) {
+   .night { display: inline }
+   [fill="#faf6e9"] { fill: #0b202b }
+   [fill="#fbb43d"] { fill: #fff0c2 }
+   [fill="#fa9131"] { fill: #ffda90 }
+   [fill="#f77232"] { fill: #f6ab5d }
+   [fill="#e6492b"] { fill: #e66c41 }
+   [fill="#f5cd82"] { fill: #678798 }
+   [fill="#9bb9a0"] { fill: #416775 }
+   [fill="#508f88"] { fill: #325f71 }
+   [fill="#296765"] { fill: #245568 }
+   [fill="#35747a"] { fill: #427f89 }
+   [fill="#103944"] { fill: #0c2936 }
+   [fill="#469c9d"] { fill: #32768a }
+   [fill="#1a747d"] { fill: #1c5269 }
+   [fill="#f9b43b"] { fill: #ffc670 }
+   #tower { stroke: #77b3b3 }
+   [stroke="#194451"], [stroke="#24545a"] { stroke: #6a999e }
+   [fill="#17434c"], [fill="#133c47"] { fill: #427780 }
+   #bird { fill: #9abdc5 }
+   #glass rect { fill: #ffcf74 }
+   #glass path { fill: #fff3c2 }
+   [fill="url(#windows)"] { opacity: 1 }
+  }
+ </style>
  <defs>
   <clipPath id="sun"><circle cx="499" cy="173" r="152"/></clipPath>
   <pattern id="cables" width="7" height="300" patternUnits="userSpaceOnUse">
@@ -19,7 +46,19 @@
    <path fill="#17434c" stroke="none" d="M-7 142h31v9H-7z"/>
   </g>
   <g id="bird" fill="#103844"><path d="M0 0q11-2 18 6 6-12 23-12Q25-2 19 12 13 4 0 0"/></g>
+  <path id="star" d="M0-8 1.5-1.5 7 0 1.5 1.5 0 8-1.5 1.5-7 0-1.5-1.5Z"/>
  </defs>
+ <g class="night" fill="#ffe5a6">
+  <use xlink:href="#star" x="143" y="70"/>
+  <use xlink:href="#star" x="675" y="51"/>
+  <use xlink:href="#star" x="361" y="55"/>
+  <use xlink:href="#star" x="716" y="146"/>
+  <circle cx="187" cy="110" r="2"/><circle cx="190" cy="36" r="1.7"/>
+  <circle cx="98" cy="44" r="1.6"/><circle cx="40" cy="127" r="2"/>
+  <circle cx="630" cy="34" r="2"/><circle cx="696" cy="113" r="1.7"/>
+  <circle cx="657" cy="139" r="2.5"/><circle cx="325" cy="128" r="2"/>
+  <circle cx="743" cy="195" r="1.7"/><circle cx="392" cy="25" r="2"/>
+ </g>
  <!-- Flat, overlapping inks with the paper showing through the sky. -->
  <g clip-path="url(#sun)">
   <path fill="#fbb43d" d="M340 20h340v310H358z"/>
@@ -62,6 +101,11 @@
  <use xlink:href="#tower" transform="translate(320 206) scale(.54)"/>
  <path fill="#133c47" d="M0 228l368 24v6L0 240l26-4zm220 57 4-98h14l4 98z"/>
  <path fill="#42757a" d="M231 190h5l3 96h-8z"/>
+ <g class="night">
+  <path stroke="#ffda85" stroke-width="3" stroke-dasharray="2 8" d="M21 229l340 22"/>
+  <path fill="url(#windows)" d="M407 94h11v27h-11zm8 57h9v42h-9zm-31-21h3v43h-3zm81 94h9v17h-9zm78 7h22v11h-22zm-176 18h-19v-9h19zm229-15h15v13h-15z"/>
+  <path fill="#ff8653" d="M74 104h4v4h-4zm131 46h4v4h-4zm323-63h3v4h-3z"/>
+ </g>
  <!-- Water and sunlight -->
  <path fill="#469c9d" d="M20 286l753-2-101 9 122 5-54 5 30 5-100 8 83 6-238 32-423 2 73-13-144-8 105-11-80-6 44-8-76-2 63-11z"/>
  <path fill="#f9b43b" d="M396 291h220l-42 6 76 4-133 7 80 2-30 11-108-3 43-8-77-7 114-9z"/>

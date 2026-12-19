@@ -99,7 +99,7 @@
             <label class="chip">
                 <input type="checkbox" name="categories" value="{{ cat }}"
                        {{ "checked" if cat in selected_categories else "" }}>
-                <span class="chip-swatch" style="background: {{ color_map.get(cat, '#888888') }}"></span>
+                <span class="chip-swatch" data-swatch="{{ color_map.get(cat, '#888888') }}"></span>
                 {{ cat }}
             </label>
             {% endfor %}
