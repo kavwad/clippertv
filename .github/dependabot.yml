@@ -10,6 +10,10 @@ updates:
       prefix-development: "chore(deps-dev)"
     labels:
       - "dependencies"
+    # Assigned so "Assigned to me" lists what waits on a human: auto-merged
+    # PRs close on their own, so what stays open is a major or a red bump.
+    assignees:
+      - "kavwad"
     open-pull-requests-limit: 10
     # Transitive deps too, so a needed transitive major opens its own PR rather
     # than silently blocking the direct dep that needs it. Transitive minors and
@@ -38,6 +42,10 @@ updates:
       prefix: "chore(deps)"
     labels:
       - "dependencies"
+    # Assigned so "Assigned to me" lists what waits on a human: auto-merged
+    # PRs close on their own, so what stays open is a major or a red bump.
+    assignees:
+      - "kavwad"
     open-pull-requests-limit: 10
     groups:
       actions:
