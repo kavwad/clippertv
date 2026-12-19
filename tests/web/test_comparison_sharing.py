@@ -245,7 +245,7 @@ def test_summary_shows_journeys(store):
     store.discover_and_sync_cards(user.id, ["999"])
     _add_trips(store, "999", ["2026-03"])
     html = _client(store, user).get("/").text
-    assert "1</strong> journey this month" in html
+    assert "1</strong> journey in March" in html
 
 
 def test_a_month_with_only_a_pass_is_not_this_month(store):

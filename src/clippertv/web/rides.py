@@ -256,7 +256,7 @@ def _panel(page: Page, ql: QueryLayer, filters: Filters, user: User) -> dict:
     ]
     ctx: dict = {
         "filtered": filters.any,
-        "title": " · ".join(title) if title else "Rides",
+        "title": ", ".join(title) if title else "Rides",
         "period_label": _period_label(filters.period) if filters.period else None,
         "total": None,
         "passes": [],
@@ -342,7 +342,7 @@ def _items(page: Page, *, last_day: str | None, today: date | None = None) -> li
         day = r.ts.date().isoformat()
         fare, note = _fare(r)
         if r.source == "manual":
-            note = "Added by hand" if note is None else f"{note} · added by hand"
+            note = "Added by hand" if note is None else f"{note}, added by hand"
         items.append(
             {
                 "day": day,

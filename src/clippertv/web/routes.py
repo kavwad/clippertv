@@ -97,9 +97,12 @@ def _dashboard_context(user: User, accounts: list[str], ql: QueryLayer) -> dict:
     stats_dict["year"] = year_str
     stats_dict["previous"] = _format_period(prev_period) if prev_period else None
     stats_dict["so_far"] = mtd is not None
+    this_month = datetime.now(LOCAL_TZ).strftime("%Y-%m")
+    stats_dict["month_phrase"] = (
+        "this month" if current_period == this_month else f"in {recent_dt:%B}"
+    )
     if mtd:
         stats_dict["previous"] = mtd.prev_start.strftime("%B")
-        stats_dict["through"] = _short_date(mtd.through)
     stats_dict["updated"] = _short_date(as_of) if as_of else None
     stats_dict["most_recent_month"] = recent_dt.strftime("%B")
     stats_dict["most_recent_month_is_january"] = recent_dt.month == 1

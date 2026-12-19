@@ -26,7 +26,7 @@
 {% endmacro %}
 
 <header class="panorama">
-    <p class="eyebrow">{{ stats.most_recent_month }} {{ stats.year }}{% if stats.so_far %} · through {{ stats.through }}{% endif %}</p>
+    <p class="eyebrow">{{ stats.most_recent_month }} {{ stats.year }}</p>
     <h1{% if rider|length > 6 %} class="long-name"{% endif %}>{{ rider }}’s <em>transit</em></h1>
     <dl class="totals">
         <div>
@@ -43,10 +43,10 @@
     {% if stats.updated %}
     <p class="updated" title="When your rides were last fetched from Clipper">Updated <strong>{{ stats.updated }}</strong></p>
     {% endif %}
-    <p>Most ridden <strong>{{ stats.most_used_mode }}</strong> · {{ most_used_count }} {{ "trip" if most_used_count == 1 else "trips" }}</p>
-    <p title="Taps within two hours of the first one count as one journey"><strong>{{ journeys_this_month }}</strong> {{ "journey" if journeys_this_month == 1 else "journeys" }} this month</p>
+    <p>Most ridden {{ stats.month_phrase }} <strong>{{ stats.most_used_mode }}</strong>, {{ most_used_count }} {{ "trip" if most_used_count == 1 else "trips" }}</p>
+    <p title="Taps within two hours of the first one count as one journey"><strong>{{ journeys_this_month }}</strong> {{ "journey" if journeys_this_month == 1 else "journeys" }} {{ stats.month_phrase }}</p>
     {% if not stats.most_recent_month_is_january %}
-    <p>Year to date <strong>{{ "{:,}".format(yearly_trip_total) }} trips</strong> · {{ "{:,}".format(yearly_journey_total) }} journeys · ${{ "{:,}".format(yearly_cost_total) }} spent</p>
+    <p>Year to date <strong>{{ "{:,}".format(yearly_trip_total) }} trips</strong>, {{ "{:,}".format(yearly_journey_total) }} journeys, ${{ "{:,}".format(yearly_cost_total) }} spent</p>
     {% endif %}
 </div>
 
