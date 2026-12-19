@@ -340,6 +340,8 @@ class UserStore:
         counts as existing, so the import never brings it back.
         Returns all cards for the user after sync.
         """
+        if self.get_user_by_id(user_id) is None:
+            return []  # deleted while an import was running
         existing = self.get_user_clipper_cards(user_id, include_hidden=True)
         existing_accounts = {c.account_number for c in existing}
         next_num = len(existing) + 1

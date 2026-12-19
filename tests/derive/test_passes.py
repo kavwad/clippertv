@@ -4,7 +4,7 @@ from datetime import date
 
 from clippertv.derive.build import build
 from clippertv.derive.passes import pass_price
-from tests.derive.test_build import B1, K1, OWNERS, csv_row, stmt
+from tests.derive.test_build import B1, K1, K2, OWNERS, csv_row, stmt
 
 MUNI_M = "Muni-Only Pass (Adult)"
 CALTRAIN_3 = "Caltrain Adult 3 Zone Monthly"
@@ -62,3 +62,53 @@ def test_unknown_products_and_paid_rides_get_nothing():
         csv_row(B1, "2026-02-02T10:00:00", "Muni", 0.0, pass_type="Cash Value"),
     ]
     assert _build(rides).purchases == []
+
+
+def _muni(account, when, product=MUNI_M, op="Muni"):
+    return csv_row(account, when, op, 0.0, pass_type=product)
+
+
+def _inferred(built):
+    return sorted(
+        (p.account_number, f"{p.ts:%Y-%m}", p.category, p.amount)
+        for p in built.purchases
+        if p.source == "csv"
+    )
+
+
+def test_a_late_first_ride_does_not_cancel_next_months_pass():
+    built = _build([_muni(B1, "2025-09-25T08:00:00"), _muni(B1, "2025-10-02T08:00:00")])
+    assert _inferred(built) == [
+        (B1, "2025-09", "Muni Bus", 86.0),
+        (B1, "2025-10", "Muni Bus", 86.0),
+    ]
+
+
+def test_a_fast_pass_is_muni_spend_even_when_first_used_on_bart():
+    fast = "Muni Fast Pass (Adult)"
+    rides = [
+        _muni(B1, "2025-09-02T08:00:00", fast, op="BART"),
+        _muni(B1, "2025-09-03T08:00:00", fast),
+    ]
+    assert _inferred(_build(rides)) == [(B1, "2025-09", "Muni Bus", 104.0)]
+
+
+def test_each_card_with_its_own_pass_is_priced():
+    rides = [_muni(K1, "2025-09-02T08:00:00"), _muni(K2, "2025-09-02T09:00:00")]
+    assert [a for a, *_ in _inferred(_build(rides))] == [K1, K2]
+
+
+def test_a_pass_bought_mid_month_covers_the_next_month_only():
+    bought = stmt(
+        K1,
+        "2025-09-15T12:00:00",
+        "Sales Transaction",
+        "SF Muni",
+        "86.00",
+        product="Muni Adult Monthly Pass",
+    )
+    rides = [_muni(K1, "2025-09-03T08:00:00"), _muni(K1, "2025-10-03T08:00:00")]
+    built = _build(rides, [bought])
+    # One purchase can't pay for both months: September gets its own.
+    assert len(_inferred(built)) == 1
+    assert sum(p.amount for p in built.purchases) == 172.0
