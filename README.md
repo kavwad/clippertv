@@ -48,14 +48,14 @@ See [CLAUDE.md](CLAUDE.md#deployment) for image/secret/CI details.
 clippertv/
 ├── src/clippertv/
 │   ├── ingest/            # CSV download, parsing, storage
-│   ├── data/              # Models, Turso storage, DB client, user store
+│   ├── data/              # Models, Turso storage, DB client, user store, migrations
 │   ├── auth/              # Clipper credential encryption
 │   ├── analytics/         # Pass costs, categories, comparison, summary
 │   ├── scheduler/         # Platform-agnostic ingestion runner
 │   ├── web/               # FastAPI app, auth middleware, routes, templates
 │   └── config.py          # App and environment config
 ├── modal_app.py           # Modal deployment entrypoint (web + ingest cron)
-├── migrations/            # SQL and Python database migrations
+├── modal_migrate.py       # Applies pending DB migrations on Modal (run before deploy)
 ├── tests/                 # Test suite
 └── .env                   # Environment configuration
 ```

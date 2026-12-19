@@ -5,16 +5,15 @@ import sqlite3
 import pytest
 
 from clippertv.data.domain import AggregateBucket, Trip
+from clippertv.data.migrate import migrate
 from clippertv.data.queries import QueryLayer
-from clippertv.data.schema import create_tables, seed_category_rules
 
 
 @pytest.fixture
 def ql():
     """QueryLayer backed by an in-memory SQLite database with seed data."""
     conn = sqlite3.connect(":memory:")
-    create_tables(conn)
-    seed_category_rules(conn)
+    migrate(conn)
     _insert_test_data(conn)
     return QueryLayer(conn)
 

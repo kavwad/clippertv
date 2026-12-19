@@ -5,8 +5,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from clippertv.auth.crypto import CredentialEncryption
+from clippertv.data.migrate import migrate
 from clippertv.data.queries import QueryLayer
-from clippertv.data.schema import create_tables, seed_category_rules
 from clippertv.data.user_store import UserStore
 from clippertv.web import auth as web_auth
 from clippertv.web.cf_access import HEADER_NAME, AccessVerifier
@@ -17,8 +17,7 @@ from clippertv.web.main import app
 @pytest.fixture
 def store(monkeypatch):
     conn = libsql.connect(":memory:")
-    create_tables(conn)
-    seed_category_rules(conn)
+    migrate(conn)
     store = UserStore(
         client=conn,
         crypto=CredentialEncryption(CredentialEncryption.generate_key()),

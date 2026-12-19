@@ -120,13 +120,12 @@ class UserStore:
 
         user_id = str(uuid.uuid4())
         now = datetime.now().isoformat()
-        # password_hash is NOT NULL in older databases; it's unused now.
         self.client.execute(
             """
             INSERT INTO users
-                (id, email, password_hash, name, credentials_encrypted,
+                (id, email, name, credentials_encrypted,
                  needs_reauth, created_at, updated_at)
-            VALUES (?, ?, '', NULL, NULL, 0, ?, ?)
+            VALUES (?, ?, NULL, NULL, 0, ?, ?)
             """,
             [user_id, email, now, now],
         )

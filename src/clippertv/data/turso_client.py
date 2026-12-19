@@ -12,7 +12,6 @@ except ImportError:
 
 _conn_lock = Lock()
 _cached_conn: Any | None = None
-_db_initialized = False
 
 
 def _create_turso_client():
@@ -71,22 +70,3 @@ def reset_turso_client() -> None:
             with contextlib.suppress(Exception):
                 _cached_conn.close()
             _cached_conn = None
-
-
-def initialize_database(force: bool = False) -> None:
-    """Initialize database with v2 schema tables."""
-    global _db_initialized
-
-    if _db_initialized and not force:
-        return
-
-    conn = get_turso_client()
-
-    with _conn_lock:
-        if _db_initialized and not force:
-            return
-        from clippertv.data.schema import create_tables, seed_category_rules
-
-        create_tables(conn)
-        seed_category_rules(conn)
-        _db_initialized = True
