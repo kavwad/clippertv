@@ -32,3 +32,6 @@ htmlcov/
 
 # OS cruft
 .DS_Store
+
+# Local database file (see .env.example)
+clippertv.db*
