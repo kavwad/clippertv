@@ -773,9 +773,15 @@ h2 {
     }
 
     .ride-where {
-        grid-column: 2 / -1;
+        grid-column: 2;
         grid-row: 2;
         font-size: 0.9rem;
+    }
+
+    /* The fare's note ("Transfer") hangs beside the stops, not above them. */
+    .ride-fare {
+        grid-column: 3;
+        grid-row: 1 / span 2;
     }
 }
 
