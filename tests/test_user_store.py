@@ -112,6 +112,35 @@ class TestUserStore:
         creds = user_store.decrypt_user_credentials(updated)
         assert creds == {"username": "rider@clipper.test", "password": "pw"}
 
+    def test_fetch_failures_flag_reauth_only_in_a_row(self, user_store):
+        """One bad morning doesn't ask the user to reconnect; three do."""
+        from datetime import datetime
+
+        user = user_store.create_user(_unique_email("fetch"))
+        for expected in (1, 2):
+            assert user_store.record_fetch_failure(user.id, flag_reauth_at=3) == (
+                expected
+            )
+            assert user_store.get_user_by_id(user.id).needs_reauth is False
+        # Not Clipper's login (e.g. its site was down): never flags.
+        assert user_store.record_fetch_failure(user.id, flag_reauth_at=None) == 3
+        assert user_store.get_user_by_id(user.id).needs_reauth is False
+        assert user_store.record_fetch_failure(user.id, flag_reauth_at=3) == 4
+        assert user_store.get_user_by_id(user.id).needs_reauth is True
+
+        user_store.record_fetch_success(user.id, datetime(2026, 12, 19, 13, 5))
+        fresh = user_store.get_user_by_id(user.id)
+        assert fresh.needs_reauth is False
+        assert fresh.fetch_failures == 0
+        assert fresh.last_fetched_at == datetime(2026, 12, 19, 13, 5)
+
+    def test_reconnecting_clears_fetch_failures(self, user_store):
+        user = user_store.create_user(_unique_email("reconnect"))
+        user_store.record_fetch_failure(user.id, flag_reauth_at=1)
+        user_store.set_clipper_credentials(user.id, "a@example.com", "pw")
+        updated = user_store.get_user_by_id(user.id)
+        assert (updated.needs_reauth, updated.fetch_failures) == (False, 0)
+
     def test_set_needs_reauth(self, user_store):
         """Test toggling needs_reauth flag."""
         user = user_store.create_user(_unique_email("reauth"))

@@ -1,6 +1,6 @@
 """Tests for the scheduler service."""
 
-from datetime import datetime
+from datetime import date, datetime
 from unittest.mock import MagicMock, patch
 
 import libsql
@@ -9,7 +9,14 @@ from clippertv.data.db import Database
 from clippertv.data.migrate import migrate
 from clippertv.data.models import User
 from clippertv.ingest.clipper import ClipperAuthError, ClipperUnavailable
-from clippertv.scheduler.service import IngestionResult, main, run_ingestion
+from clippertv.scheduler.service import (
+    MAX_CATCHUP_DAYS,
+    REAUTH_AFTER_FAILURES,
+    IngestionResult,
+    lookback_start,
+    main,
+    run_ingestion,
+)
 
 _SAMPLE_USER = User(
     id="user-1",
@@ -44,6 +51,7 @@ def _mock_user_store():
         "password": "secret",
     }
     store.get_user_clipper_cards.return_value = []
+    store.record_fetch_failure.return_value = 1
     return store
 
 
@@ -80,7 +88,8 @@ def test_run_ingestion_success(mock_build, mock_login, mock_download, mock_turso
 @patch("clippertv.scheduler.service.login")
 @patch("clippertv.scheduler.service._build_user_store")
 def test_run_ingestion_login_failure(mock_build, mock_login, mock_turso):
-    """Login failure sets needs_reauth and captures error."""
+    """A turned-away login counts toward asking the user to reconnect; the
+    first one in a row is transient."""
     store = _mock_user_store()
     mock_build.return_value = store
     mock_login.side_effect = ClipperAuthError("bad credentials")
@@ -90,7 +99,13 @@ def test_run_ingestion_login_failure(mock_build, mock_login, mock_turso):
     assert len(results) == 1
     assert results[0].error == "bad credentials"
     assert results[0].new_rows == 0
-    store.set_needs_reauth.assert_called_once_with("user-1", True)
+    assert results[0].transient is True
+    store.record_fetch_failure.assert_called_once_with(
+        "user-1", flag_reauth_at=REAUTH_AFTER_FAILURES
+    )
+
+    store.record_fetch_failure.return_value = 2
+    assert run_ingestion(days=30)[0].transient is False
 
 
 @patch("clippertv.data.db.get_database")
@@ -108,6 +123,7 @@ def test_run_ingestion_clipper_unavailable_keeps_credentials(
     results = run_ingestion(days=30)
 
     assert results[0].error == "Could not get login page: 403"
+    store.record_fetch_failure.assert_called_once_with("user-1", flag_reauth_at=None)
     store.set_needs_reauth.assert_not_called()
 
 
@@ -126,7 +142,9 @@ def test_run_ingestion_unexpected_error_keeps_credentials(
     results = run_ingestion(days=30)
 
     assert results[0].error == "KeyError: 'csrf'"
+    assert results[0].transient is False
     store.set_needs_reauth.assert_not_called()
+    store.record_fetch_failure.assert_not_called()
 
 
 @patch("clippertv.data.db.get_database")
@@ -283,3 +301,63 @@ def test_a_failed_rebuild_fails_the_run(mock_build, mock_login, mock_download, m
         ("alice@example.com", None),
         ("(rebuild)", "RuntimeError: boom"),
     ]
+
+
+@patch("clippertv.data.db.get_database")
+@patch("clippertv.scheduler.service.download_transactions")
+@patch("clippertv.scheduler.service.login")
+@patch("clippertv.scheduler.service._build_user_store")
+def test_a_successful_fetch_is_recorded(mock_build, mock_login, mock_download, mock_db):
+    store = _mock_user_store()
+    mock_build.return_value = store
+    mock_download.return_value = [{"path": "test.csv", "content": _SAMPLE_CSV}]
+    mock_db.return_value = _memory_db()
+
+    run_ingestion(days=7)
+
+    store.record_fetch_success.assert_called_once()
+    assert store.record_fetch_success.call_args.args[0] == "user-1"
+
+
+@patch("clippertv.scheduler.service.login")
+@patch("clippertv.scheduler.service._build_user_store")
+def test_flagged_users_wait_for_the_weekly_run(mock_build, mock_login):
+    """A user asked to reconnect isn't logged in every day (lockouts)."""
+    store = _mock_user_store()
+    flagged = _SAMPLE_USER.model_copy(update={"needs_reauth": True})
+    store.get_all_users_with_credentials.return_value = [flagged]
+    mock_build.return_value = store
+
+    assert run_ingestion(days=7, retry_flagged=False) == []
+    mock_login.assert_not_called()
+
+    run_ingestion(days=7, dry_run=True, retry_flagged=True)
+    mock_login.assert_called_once()
+
+
+@patch("clippertv.scheduler.service.download_transactions")
+@patch("clippertv.scheduler.service.login")
+@patch("clippertv.scheduler.service._build_user_store")
+def test_download_reaches_back_to_the_last_fetch(mock_build, mock_login, mock_download):
+    store = _mock_user_store()
+    stale = _SAMPLE_USER.model_copy(update={"last_fetched_at": datetime(2000, 1, 1)})
+    store.get_all_users_with_credentials.return_value = [stale]
+    mock_build.return_value = store
+    mock_download.return_value = []
+
+    run_ingestion(days=7, dry_run=True)
+
+    start = date.fromisoformat(mock_download.call_args.args[2])
+    assert (date.today() - start).days == MAX_CATCHUP_DAYS
+
+
+def test_lookback_start():
+    today = date(2026, 12, 19)
+    # Fetched yesterday: the usual window.
+    assert lookback_start(today, 7, datetime(2026, 12, 18, 13)) == date(2026, 12, 12)
+    # Last fetched ten days ago: back to the day before it.
+    assert lookback_start(today, 7, datetime(2026, 12, 9, 13)) == date(2026, 12, 8)
+    # Never fetched: the window alone.
+    assert lookback_start(today, 7, None) == date(2026, 12, 12)
+    # A long gap is capped.
+    assert lookback_start(today, 7, datetime(2020, 1, 1)) == date(2026, 10, 15)

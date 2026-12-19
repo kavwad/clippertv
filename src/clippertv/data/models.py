@@ -26,6 +26,12 @@ class User(BaseModel):
     updated_at: datetime = Field(
         default_factory=datetime.now, description="Last update timestamp"
     )
+    last_fetched_at: datetime | None = Field(
+        None, description="Last successful fetch from Clipper (naive UTC)"
+    )
+    fetch_failures: int = Field(
+        default=0, description="Clipper fetches that have failed in a row"
+    )
 
     model_config = ConfigDict(from_attributes=True)
 
