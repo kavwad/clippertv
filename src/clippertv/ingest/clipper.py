@@ -18,6 +18,8 @@ from datetime import date, datetime, timedelta
 
 import requests
 from bs4 import BeautifulSoup
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 log = logging.getLogger(__name__)
 
@@ -59,6 +61,18 @@ class ClipperSession(requests.Session):
         super().__init__()
         self.headers.update({"User-Agent": USER_AGENT})
         self.csrf_token: str | None = None
+        # Ride out short blips: connection errors, timeouts, 429 and 5xx get
+        # up to three more tries, 2/4/8 s apart (or Retry-After). POSTs too:
+        # a login and a CSV request are safe to repeat. The last answer is
+        # returned, not raised, so callers still classify it.
+        retry = Retry(
+            total=3,
+            backoff_factor=2,
+            status_forcelist=(429, 500, 502, 503, 504),
+            allowed_methods=None,
+            raise_on_status=False,
+        )
+        self.mount("https://", HTTPAdapter(max_retries=retry))
 
 
 _NA_VALUES = {"N/A", "NONE", ""}
@@ -145,7 +159,7 @@ def parse_csv(csv_content: str) -> list[CsvRide]:
 
 
 # ---------------------------------------------------------------------------
-# Download functions (migrated from pdf/downloader.py)
+# Login and download
 # ---------------------------------------------------------------------------
 
 
@@ -276,31 +290,21 @@ def format_clip_date(date_str: str) -> str:
     return f"{dt.strftime('%B')} {dt.day}, {dt.year}"
 
 
-def download_csv(
-    session: ClipperSession,
-    start_date: str,
-    end_date: str,
-    dry_run: bool = False,
-) -> str | None:
+def download_csv(session: ClipperSession, start_date: str, end_date: str) -> str:
     """Download transaction history as CSV from the Clipper API.
 
     Args:
         session: Authenticated requests Session.
         start_date: Start date in YYYY-MM-DD format, or empty string.
         end_date: End date in YYYY-MM-DD format, or empty string.
-        dry_run: If True, print intent but do not make request.
 
     Returns:
-        CSV content as string, or None on dry run.
+        CSV content as string.
     """
     if start_date and end_date:
         filter_period = f"{format_clip_date(start_date)} - {format_clip_date(end_date)}"
     else:
         filter_period = "Past 30 Days"
-
-    if dry_run:
-        print(f"[DRY RUN] Would download CSV with filter: {filter_period}")
-        return None
 
     csrf_token = session.csrf_token
     if not csrf_token:
@@ -320,43 +324,23 @@ def download_csv(
         "filterTA": "All Clipper Cards",
     }
 
-    max_retries = 3
-    for attempt in range(max_retries):
-        try:
-            resp = session.post(
-                f"{HOST}/download-trip-history/CSV",
-                json=payload,
-                headers=headers,
-                timeout=60,
-            )
-        except (requests.ConnectionError, requests.Timeout) as e:
-            if attempt < max_retries - 1:
-                wait = 2**attempt * 2
-                log.warning(
-                    "Connection error on attempt %d/%d: %s. Retrying in %ds...",
-                    attempt + 1,
-                    max_retries,
-                    e,
-                    wait,
-                )
-                time.sleep(wait)
-                continue
-            raise
-
-        is_server_error = resp.status_code >= 500
+    # Connection errors, 429 and 5xx are retried by the session's adapter.
+    # Clipper also serves its "50x" page as a 404, which only the body tells
+    # apart from a real 404, so that one is retried here.
+    attempts = 3
+    for attempt in range(attempts):
+        resp = session.post(
+            f"{HOST}/download-trip-history/CSV",
+            json=payload,
+            headers=headers,
+            timeout=(10, 90),
+        )
         is_transient_404 = resp.status_code == 404 and "50x.html" in resp.text
-        if (is_server_error or is_transient_404) and attempt < max_retries - 1:
+        if is_transient_404 and attempt < attempts - 1:
             wait = 2**attempt * 2
-            log.warning(
-                "Server error (%d) on attempt %d/%d. Retrying in %ds...",
-                resp.status_code,
-                attempt + 1,
-                max_retries,
-                wait,
-            )
+            log.warning("Clipper's 50x page as a 404; retrying in %ds", wait)
             time.sleep(wait)
             continue
-
         break
 
     if is_transient_404:
@@ -408,243 +392,80 @@ def _monthly_chunks(start_date: str, end_date: str) -> list[tuple[str, str]]:
 
 
 def download_transactions(
-    session: ClipperSession,
-    output_dir: str,
-    start_date: str,
-    end_date: str,
-    dry_run: bool,
-) -> list[dict]:
-    """Download transactions as CSV and save to file.
+    session: ClipperSession, start_date: str, end_date: str
+) -> list[str]:
+    """Download ride history between two dates, as one CSV text per chunk.
 
-    Ranges longer than 30 days are split into monthly chunks to avoid
-    server timeouts.
-
-    Returns:
-        List of dicts with 'path' and 'content' keys, or empty list on dry run.
+    Ranges longer than 30 days are asked for in monthly chunks, since Clipper
+    times out on long ones. Each chunk keeps its own header, so callers parse
+    them one by one; nothing is written to disk.
     """
-    if start_date and end_date:
-        chunks = _monthly_chunks(start_date, end_date)
-    else:
-        chunks = [(start_date, end_date)]
-
-    all_lines: list[str] = []
-    header: str | None = None
-
+    chunks = _monthly_chunks(start_date, end_date)
+    texts = []
     for i, (chunk_start, chunk_end) in enumerate(chunks):
         if len(chunks) > 1:
-            print(
-                f"Downloading chunk {i + 1}/{len(chunks)}: {chunk_start} to {chunk_end}"
+            log.info(
+                "Chunk %d/%d: %s to %s", i + 1, len(chunks), chunk_start, chunk_end
             )
-        csv_content = download_csv(session, chunk_start, chunk_end, dry_run)
-
-        if dry_run or not csv_content:
-            continue
-
-        lines = csv_content.strip().splitlines()
-        if header is None:
-            header = lines[0]
-            all_lines.append(header)
-        all_lines.extend(lines[1:])
-
-    if dry_run or not all_lines:
-        return []
-
-    combined = "\n".join(all_lines) + "\n"
-
-    os.makedirs(output_dir, exist_ok=True)
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    filename = os.path.join(output_dir, f"clipper-transactions-{timestamp}.csv")
-
-    with open(filename, "w") as f:
-        f.write(combined)
-
-    print(f"Saved CSV: {filename}")
-    return [{"path": filename, "content": combined}]
+        text = download_csv(session, chunk_start, chunk_end)
+        if text:
+            texts.append(text)
+    return texts
 
 
 # ---------------------------------------------------------------------------
-# CLI
+# CLI: download only (ingesting goes through clippertv-ingest)
 # ---------------------------------------------------------------------------
 
 
-def _parse_args() -> argparse.Namespace:
+def main(argv: list[str] | None = None) -> int:
+    """Save one Clipper account's ride-history CSVs to files, for inspection.
+
+    Storing rides is the ingest's job (``clippertv-ingest``, or
+    ``clippertv-ingest --file`` for a saved CSV), so this never touches the DB.
+    """
     parser = argparse.ArgumentParser(
-        description="Download CSV transaction reports from clippercard.com."
+        description="Download Clipper ride-history CSVs to files (no database)."
     )
-    parser.add_argument("--email", help="Login email (for manual one-off use)")
-    parser.add_argument("--password", help="Password (for manual one-off use)")
+    parser.add_argument("--email", required=True, help="clippercard.com email")
     parser.add_argument(
-        "--output",
-        default="downloads",
-        help="Output directory for CSV files",
+        "--password",
+        help="clippercard.com password (default: $CLIPPER_PASSWORD, else prompt)",
     )
-    parser.add_argument(
-        "--start",
-        dest="start_date",
-        default="",
-        help="Start date for transaction range (YYYY-MM-DD format, optional)",
+    parser.add_argument("--days", type=int, default=30, help="Days back (default 30)")
+    parser.add_argument("--start", help="Start date, YYYY-MM-DD (overrides --days)")
+    parser.add_argument("--end", help="End date, YYYY-MM-DD (default today)")
+    parser.add_argument("--output", default="downloads", help="Directory for CSVs")
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+
+    password = args.password or os.environ.get("CLIPPER_PASSWORD")
+    if not password:
+        import getpass
+
+        password = getpass.getpass("Clipper password: ")
+    end = args.end or date.today().isoformat()
+    start = (
+        args.start or (date.fromisoformat(end) - timedelta(days=args.days)).isoformat()
     )
-    parser.add_argument(
-        "--end",
-        dest="end_date",
-        default="",
-        help="End date for transaction range (YYYY-MM-DD format, optional)",
-    )
-    parser.add_argument(
-        "--last-month",
-        action="store_true",
-        dest="last_month",
-        help="Download last month's transactions (overrides start/end dates)",
-    )
-    parser.add_argument(
-        "--days",
-        type=int,
-        default=0,
-        help="Download the last N days of transactions (overrides start/end dates)",
-    )
-    parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        dest="dry_run",
-        help="Test run without downloading (validates login only)",
-    )
-    parser.add_argument(
-        "--ingest",
-        action="store_true",
-        dest="ingest",
-        help="After downloading, process and load transactions into the data store",
-    )
-    parser.add_argument(
-        "--ingest-file",
-        dest="ingest_file",
-        nargs="+",
-        help="Ingest one or more existing CSV files into the data store"
-        " (skips download)",
-    )
-    return parser.parse_args()
 
+    session = ClipperSession()
+    try:
+        login(session, args.email, password)
+        texts = download_transactions(session, start, end)
+    except ClipperError as e:
+        sys.stderr.write(f"{type(e).__name__}: {e}\n")
+        return 1
 
-def _load_accounts_from_db() -> list[dict]:
-    """Load accounts from the users table via UserStore."""
-    from clippertv.data.user_store import UserStore
-
-    store = UserStore.from_env()
-    users = store.get_all_users_with_credentials()
-    accounts = []
-    for user in users:
-        creds = store.decrypt_user_credentials(user)
-        if not creds:
-            sys.stderr.write(
-                f"Warning: could not decrypt credentials for {user.email}\n"
-            )
-            continue
-        accounts.append(
-            {
-                "name": user.name or user.email,
-                "email": creds["username"],
-                "password": creds["password"],
-            }
-        )
-    return accounts
-
-
-def _store_and_report(csv_content: str) -> None:
-    """Store one CSV's rides raw, the same way the scheduled ingest does."""
-    from clippertv.data.db import get_database
-    from clippertv.ingest.pipeline import store_rides
-
-    result = store_rides(get_database(), parse_csv(csv_content))
-    print(f"  {result.new} new and {result.updated} corrected ride(s)")
-
-
-def _rebuild() -> None:
-    from clippertv.data.db import get_database
-    from clippertv.derive.rebuild import rebuild
-
-    built = rebuild(get_database())
-    print(f"Rebuilt totals from {len(built.boardings)} boardings")
-
-
-def main() -> int:
-    """CLI entry point for Clipper CSV downloader."""
-    args = _parse_args()
-
-    if args.ingest_file:
-        for filepath in args.ingest_file:
-            print(f"Ingesting {filepath}...")
-            with open(filepath) as f:
-                _store_and_report(f.read())
-        _rebuild()
-        return 0
-
-    if args.email or args.password:
-        if not args.email or not args.password:
-            sys.stderr.write("Both --email and --password are required\n")
-            return 2
-        accounts = [
-            {
-                "name": "manual",
-                "email": args.email,
-                "password": args.password,
-            }
-        ]
-    else:
-        accounts = _load_accounts_from_db()
-        if not accounts:
-            sys.stderr.write(
-                "No accounts with credentials in database.\n"
-                "Use --email/--password for manual login.\n"
-            )
-            return 2
-
-    start_date = args.start_date
-    end_date = args.end_date
-    if args.last_month:
-        today = date.today()
-        first = today.replace(day=1)
-        last = first - timedelta(days=1)
-        start_date = last.replace(day=1).strftime("%Y-%m-%d")
-        end_date = last.strftime("%Y-%m-%d")
-        print(f"Using last month date range: {start_date} to {end_date}")
-    elif args.days > 0:
-        today = date.today()
-        start_date = (today - timedelta(days=args.days)).strftime("%Y-%m-%d")
-        end_date = today.strftime("%Y-%m-%d")
-        print(f"Using last {args.days} days: {start_date} to {end_date}")
-
-    if args.dry_run:
-        print("[DRY RUN] Testing login and CSV download parameters...")
-    else:
-        print("Downloading CSV transaction reports...")
-
-    all_downloaded = []
-    for account in accounts:
-        name, email, pw = account["name"], account["email"], account["password"]
-        if len(accounts) > 1:
-            print(f"\n=== Processing account: {name} ({email}) ===")
-        session = ClipperSession()
-        try:
-            login(session, email, pw)
-            results = download_transactions(
-                session, args.output, start_date, end_date, args.dry_run
-            )
-            all_downloaded.extend(results)
-        except Exception as e:
-            sys.stderr.write(f"Error for {name}: {e}\n")
-            return 1
-
-    if args.ingest and not args.dry_run:
-        for download in all_downloaded:
-            _store_and_report(download["content"])
-        _rebuild()
-
-    if args.dry_run:
-        print("\n[DRY RUN] Test completed successfully.")
-    else:
-        print(
-            f"\nCSV downloads completed for {len(accounts)} user(s). "
-            f"Files saved to: {args.output}"
-        )
+    os.makedirs(args.output, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    for i, text in enumerate(texts, 1):
+        path = os.path.join(args.output, f"clipper-{start}-{end}-{stamp}-{i}.csv")
+        with open(path, "w") as f:
+            f.write(text)
+        print(f"{path}: {len(parse_csv(text))} ride(s)")
+    if not texts:
+        print(f"No rides between {start} and {end}")
     return 0
 
 

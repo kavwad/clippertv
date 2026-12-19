@@ -132,7 +132,6 @@ def ingest(weekly: bool = False, only: str = "") -> dict[str, int]:
     try:
         results = run_ingestion(
             days=WEEKLY_LOOKBACK_DAYS if weekly else DAILY_LOOKBACK_DAYS,
-            output_dir="/tmp/downloads",
             retry_flagged=weekly,
             pause=LOGIN_SPACING_SECONDS,
             only=only or None,

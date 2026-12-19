@@ -175,3 +175,31 @@ def test_dashboard_means_signed_in() -> None:
 
     login(session, "user@example.com", "right")
     assert session.csrf_token == "t"
+
+
+def test_session_retries_blips() -> None:
+    """Connection errors, 429 and 5xx get retried by the session itself."""
+    retry = ClipperSession().get_adapter("https://www.clippercard.com").max_retries
+    assert retry.total == 3
+    assert {429, 503} <= set(retry.status_forcelist or ())
+    assert retry.allowed_methods is None  # POSTs too
+
+
+def test_long_ranges_come_back_one_csv_per_chunk(monkeypatch) -> None:
+    from clippertv.ingest import clipper
+
+    asked = []
+
+    def fake_download(session, start, end):
+        asked.append((start, end))
+        return "ACCOUNT NUMBER,TRIP ID\n1,t\n" if len(asked) == 1 else ""
+
+    monkeypatch.setattr(clipper, "download_csv", fake_download)
+    texts = clipper.download_transactions(ClipperSession(), "2026-10-01", "2026-12-15")
+
+    assert asked == [
+        ("2026-10-01", "2026-10-31"),
+        ("2026-11-01", "2026-12-01"),
+        ("2026-12-02", "2026-12-15"),
+    ]
+    assert texts == ["ACCOUNT NUMBER,TRIP ID\n1,t\n"]  # empty chunks dropped
