@@ -12,6 +12,10 @@ def _parse_dt(val) -> datetime:
     return datetime.fromisoformat(val) if val else datetime.now()
 
 
+def _parse_optional_dt(val) -> datetime | None:
+    return datetime.fromisoformat(val) if val else None
+
+
 def _parse_display_categories(val) -> list[str] | None:
     if not val:
         return None
@@ -28,7 +32,8 @@ def _row_to_user(row) -> User:
     """Map a row from the full user SELECT to a User model.
 
     Expected columns: id, email, name, credentials_encrypted,
-    needs_reauth, display_categories, created_at, updated_at
+    needs_reauth, display_categories, created_at, updated_at,
+    last_fetched_at, fetch_failures
     """
     return User(
         id=row[0],
@@ -39,12 +44,14 @@ def _row_to_user(row) -> User:
         display_categories=_parse_display_categories(row[5]),
         created_at=_parse_dt(row[6]),
         updated_at=_parse_dt(row[7]),
+        last_fetched_at=_parse_optional_dt(row[8]),
+        fetch_failures=row[9] or 0,
     )
 
 
 _USER_COLUMNS = (
     "id, email, name, credentials_encrypted, needs_reauth,"
-    " display_categories, created_at, updated_at"
+    " display_categories, created_at, updated_at, last_fetched_at, fetch_failures"
 )
 
 
@@ -178,7 +185,7 @@ class UserStore:
         now = datetime.now().isoformat()
         self.client.execute(
             "UPDATE users SET credentials_encrypted = ?,"
-            " needs_reauth = 0, updated_at = ? WHERE id = ?",
+            " needs_reauth = 0, fetch_failures = 0, updated_at = ? WHERE id = ?",
             [credentials_encrypted, now, user_id],
         )
         self.client.commit()
@@ -214,6 +221,36 @@ class UserStore:
             [int(value), user_id],
         )
         self.client.commit()
+
+    def record_fetch_success(self, user_id: str, at: datetime) -> None:
+        """Note a successful Clipper fetch (``at`` in UTC); clear failure state."""
+        self.client.execute(
+            "UPDATE users SET last_fetched_at = ?, fetch_failures = 0,"
+            " needs_reauth = 0 WHERE id = ?",
+            [at.strftime("%Y-%m-%d %H:%M:%S"), user_id],
+        )
+        self.client.commit()
+
+    def record_fetch_failure(self, user_id: str, *, flag_reauth_at: int | None) -> int:
+        """Count a failed Clipper fetch; return how many have failed in a row.
+
+        With ``flag_reauth_at``, the user is asked to reconnect Clipper once
+        that many fetches have failed in a row.
+        """
+        self.client.execute(
+            "UPDATE users SET fetch_failures = fetch_failures + 1 WHERE id = ?",
+            [user_id],
+        )
+        row = self.client.execute(
+            "SELECT fetch_failures FROM users WHERE id = ?", [user_id]
+        ).fetchone()
+        failures = int(row[0]) if row else 0
+        if flag_reauth_at is not None and failures >= flag_reauth_at:
+            self.client.execute(
+                "UPDATE users SET needs_reauth = 1 WHERE id = ?", [user_id]
+            )
+        self.client.commit()
+        return failures
 
     def get_all_users_with_credentials(self) -> list[User]:
         """Get all users that have stored Clipper credentials."""

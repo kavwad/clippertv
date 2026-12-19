@@ -152,3 +152,20 @@ def test_purchases_skip_reloads(rides_ql):
 def test_data_as_of(rides_ql):
     assert rides_ql.data_as_of(["A", "B"]) == datetime(2026, 3, 21, 15, 0)
     assert rides_ql.data_as_of(["C"]) is None
+
+
+def test_data_as_of_reads_the_last_fetch(rides_ql):
+    """Once the import stamps a fetch, it counts even if no rides came back."""
+    conn = rides_ql.conn
+    conn.execute(
+        "INSERT INTO users (id, email, last_fetched_at) VALUES"
+        " ('u1', 'a@example.com', '2026-04-02 13:00:00'),"
+        " ('u2', 'b@example.com', '2026-04-01 13:00:00')"
+    )
+    conn.execute(
+        "INSERT INTO clipper_cards (id, user_id, account_number, card_name)"
+        " VALUES ('c1', 'u1', 'A', 'A'), ('c2', 'u2', 'B', 'B')"
+    )
+    assert rides_ql.data_as_of(["A"]) == datetime(2026, 4, 2, 13, 0)
+    # Two owners: the staler fetch.
+    assert rides_ql.data_as_of(["A", "B"]) == datetime(2026, 4, 1, 13, 0)

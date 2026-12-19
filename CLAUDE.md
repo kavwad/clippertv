@@ -10,8 +10,8 @@ uv run uvicorn clippertv.web.main:app --reload --host 0.0.0.0
 clipper-download --last-month --ingest
 clipper-download --days 14 --ingest    # Rolling window
 
-# Scheduled ingestion (all accounts, last 65 days; Modal runs it monthly on the 1st)
-uv run clippertv-ingest --days 65 -v
+# Scheduled ingestion (all accounts; Modal runs it daily, see Deployment)
+uv run clippertv-ingest --days 7 -v
 
 # Tests
 uv run pytest                        # All tests
@@ -47,14 +47,14 @@ nothing writes to them now, but every rebuild reads them, so never drop them. Th
 that filled them is in git history (`src/clippertv/ingest/backfill.py`, removed after use).
 
 ### Scheduler (`src/clippertv/scheduler/`)
-- `service.py` - Platform-agnostic ingestion runner (`run_ingestion()`, `clippertv-ingest` CLI); reads Clipper credentials from DB. In production it runs as a monthly Modal cron in `modal_app.py` (see Deployment).
+- `service.py` - Platform-agnostic ingestion runner (`run_ingestion()`, `clippertv-ingest` CLI); reads Clipper credentials from DB. In production it runs as a daily Modal cron in `modal_app.py` (see Deployment). Each user's window reaches back to their last successful fetch (`users.last_fetched_at`, capped at 65 days), so a missed run backfills itself. Clipper failures count in `users.fetch_failures`; `needs_reauth` is set only after 3 turned-away logins in a row.
 - `__main__.py` - `python -m clippertv.scheduler` support
 
 ### Data Layer (`src/clippertv/data/`)
 - `domain.py` - Typed dataclasses (Trip, AggregateBucket, RiderSummary, ComparisonPoint)
 - `migrate.py` - Migration runner (`clippertv-migrate`); applied versions live in `schema_migrations`
 - `migrations/` - Numbered `NNNN_name.sql` / `.py` (`up(conn)`) files; never edit one that has shipped, add a new one
-- `queries.py` - Dashboard queries: charts and tables read `monthly_totals`; the rides feed (`rides()`, `RideFilter`) and month-to-date totals read `boardings` and `purchases`; `data_as_of()` is the last fetch time (`raw_csv.last_seen`)
+- `queries.py` - Dashboard queries: charts and tables read `monthly_totals`; the rides feed (`rides()`, `RideFilter`) and month-to-date totals read `boardings` and `purchases`; `data_as_of()` is the last successful fetch (`users.last_fetched_at`, falling back to `raw_csv.last_seen`)
 - `db.py` - `Database` (web, ingest, rebuild): one connection per thread, stale-stream retry, rollback on failure, `transaction()`; `get_database()`; `insert_rows()` for multi-row inserts
 - `turso_client.py` - Opens the Turso connection
 - `models.py` - Pydantic models (User, ClipperCard)
@@ -101,7 +101,7 @@ Counts are boardings (every tap-on, $0 transfers included); journeys are a separ
 - `EnvConfig` - Environment variables (DB, JWT, encryption keys)
 
 ### Identity Model
-Sign-in is handled by **Cloudflare Access** in front of `transit.kavehwaddell.com`; the app has no passwords of its own. Each request carries a signed Access JWT (`Cf-Access-Jwt-Assertion` header / `CF_Authorization` cookie), which the app verifies and maps to a user by email, creating the user on first visit. Users then connect their Clipper account in Settings: the clippercard.com credentials are validated against Clipper, stored encrypted, and used by the monthly ingest. Each user can have multiple cards; the dashboard is scoped to the authenticated user's cards. Local dev without Access: set `DEV_AUTH_EMAIL` to act as that user.
+Sign-in is handled by **Cloudflare Access** in front of `transit.kavehwaddell.com`; the app has no passwords of its own. Each request carries a signed Access JWT (`Cf-Access-Jwt-Assertion` header / `CF_Authorization` cookie), which the app verifies and maps to a user by email, creating the user on first visit. Users then connect their Clipper account in Settings: the clippercard.com credentials are validated against Clipper, stored encrypted, and used by the daily ingest. Each user can have multiple cards; the dashboard is scoped to the authenticated user's cards. Local dev without Access: set `DEV_AUTH_EMAIL` to act as that user.
 
 ### Identifier Conventions
 - **account_number** (long, e.g. `100000000002`): canonical Clipper account ID, stored in `trips.account_number` and `clipper_cards.account_number`. This is the join key.
@@ -125,7 +125,11 @@ Hosted on **Modal** (serverless; warm by day, scale-to-zero overnight). Entry po
 - `keep_warm` — cron at 00:00 and 06:00 `America/Los_Angeles` that sets `web`'s warm pool to 0
   overnight and back to 1 in the morning (a deploy resets it to 1). Hours are
   `WARM_START_HOUR` / `WARM_END_HOUR` in `modal_app.py`.
-- `ingest` — monthly cron (`modal.Cron`, 08:00 `America/Los_Angeles` on the 1st) calling `run_ingestion(days=65)`.
+- `ingest` — daily cron (`modal.Cron`, 05:00 `America/Los_Angeles`) calling `run_ingestion(days=7)`,
+  with logins spaced ~20 s apart. On Mondays (or `modal run modal_app.py::ingest --weekly`) it
+  reads 65 days instead and retries users flagged `needs_reauth`, who are skipped on other days
+  so a wrong password isn't tried every morning. A first-time Clipper failure pings the health
+  check as success; a repeat, or any other error, pings `/fail`.
 - `rebuild` — not scheduled; rebuilds the derived tables by hand.
 
 The app lives in the `kavwad` Modal workspace, not the CLI's global default profile:

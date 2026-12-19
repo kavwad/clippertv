@@ -5,10 +5,11 @@ portable ``clippertv`` package; this file just wires these workloads onto Modal:
 
 - ``web``   — the FastAPI dashboard as an ASGI app, kept warm by day.
 - ``keep_warm`` — cron that drops the dashboard's warm container overnight.
-- ``ingest`` — the monthly Clipper ingestion as a native scheduled function.
+- ``ingest`` — the daily Clipper ingestion as a native scheduled function.
 
 Deploy:   uv run modal deploy modal_app.py    # CI does this on push to main
 Spike:    uv run modal run modal_app.py::ingest    # one-off ingest, no schedule
+          uv run modal run modal_app.py::ingest --weekly   # the long run
 Secrets:  a Modal secret named "clippertv" supplies TURSO_DATABASE_URL,
           TURSO_AUTH_TOKEN, ENCRYPTION_KEY, CF_ACCESS_TEAM_DOMAIN, CF_ACCESS_AUD
           (+ optional APP_URL,
@@ -83,15 +84,26 @@ def keep_warm() -> int:
     return warm
 
 
+# Daily ingest, early morning Pacific (before the dashboard warms up at 06:00).
+INGEST_HOUR = 5
+# Each run reaches back at least this far, and further when an account's last
+# successful fetch is older, so a missed day backfills on the next run.
+DAILY_LOOKBACK_DAYS = 7
+# Once a week (Monday, 0 = Monday) a long run re-reads two months, in case
+# Clipper corrected an older fare, and retries accounts waiting on a re-login.
+WEEKLY_RUN_DAY = 0
+WEEKLY_LOOKBACK_DAYS = 65
+# Seconds between accounts' logins (jittered), so several accounts don't sign
+# in to Clipper back to back.
+LOGIN_SPACING_SECONDS = 20
+
+
 @app.function(
     image=image,
     secrets=[clippertv_secret],
-    # Monthly: 08:00 Pacific on the 1st. The 65-day lookback (below) covers the
-    # previous two months, so if one run fails (or one account errors) the next
-    # run still backfills the missed month; trip_id dedup absorbs the overlap.
     # NOTE: when a staging environment is added later, gate this schedule so a
     # staging deploy does not double-ingest into the shared Turso DB.
-    schedule=modal.Cron("0 8 1 * *", timezone="America/Los_Angeles"),
+    schedule=modal.Cron(f"0 {INGEST_HOUR} * * *", timezone="America/Los_Angeles"),
     # Keep the ingest in US regions. Unpinned, Modal placed a run in Amsterdam
     # (Azure), whose address got a 403 from Clipper's login page; 30 probes from
     # US regions and default placement all got 200. Narrows where it runs, so it
@@ -101,12 +113,23 @@ def keep_warm() -> int:
     # requests with up to 3x60s retries, and Modal bills only actual runtime.
     timeout=3600,
 )
-def ingest() -> dict[str, int]:
+def ingest(weekly: bool = False) -> dict[str, int]:
+    """Fetch recent rides for every account; ``weekly`` forces the long run."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
     from clippertv.scheduler.service import run_ingestion
 
+    today = datetime.now(ZoneInfo("America/Los_Angeles"))
+    weekly = weekly or today.weekday() == WEEKLY_RUN_DAY
     healthcheck = os.environ.get("HEALTHCHECK_URL")
     try:
-        results = run_ingestion(days=65, output_dir="/tmp/downloads")
+        results = run_ingestion(
+            days=WEEKLY_LOOKBACK_DAYS if weekly else DAILY_LOOKBACK_DAYS,
+            output_dir="/tmp/downloads",
+            retry_flagged=weekly,
+            pause=LOGIN_SPACING_SECONDS,
+        )
     except Exception as e:
         # Exception type only: its message can carry DB URLs or row data, and
         # the ping goes to a third-party service. Modal's log has the traceback.
@@ -115,20 +138,24 @@ def ingest() -> dict[str, int]:
 
     total_new = sum(r.new_rows for r in results)
     failures = [r for r in results if r.error]
+    # A first-time Clipper hiccup retries tomorrow, so it doesn't fail the
+    # health check; a second day in a row, or anything else, does.
+    alarming = [r for r in failures if not r.transient]
     head = (
-        f"ingest complete: {len(results)} account(s), "
-        f"{total_new} new row(s), {len(failures)} failure(s)"
+        f"{'weekly' if weekly else 'daily'} ingest complete: "
+        f"{len(results)} account(s), {total_new} new row(s), "
+        f"{len(failures)} failure(s), {len(alarming)} not transient"
     )
     print(head)
     for r in failures:
         print(f"  FAILED {r.account}: {r.error}")
 
-    # Ping success, or /fail if any account errored. The summary goes in the
-    # ping body so healthchecks.io keeps each run's outcome after Modal's logs
-    # expire. It carries account errors (our own messages about Clipper) but not
-    # account emails, since healthchecks.io is a third-party service.
+    # Ping success, or /fail if a failure needs attention. The summary goes in
+    # the ping body so healthchecks.io keeps each run's outcome after Modal's
+    # logs expire. It carries account errors (our own messages about Clipper)
+    # but not account emails, since healthchecks.io is a third-party service.
     summary = "\n".join([head] + [f"  FAILED: {r.error}" for r in failures])
-    _ping(healthcheck, "" if not failures else "/fail", summary)
+    _ping(healthcheck, "/fail" if alarming else "", summary)
 
     return {
         "accounts": len(results),
