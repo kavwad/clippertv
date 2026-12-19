@@ -1,0 +1,41 @@
+"""Shared Jinja2 setup for the web UI.
+
+Static files are linked with a ``?v=`` fingerprint of the static folder, so
+a deploy that changes CSS or JS gets fresh copies instead of browsers
+pairing new HTML with a cached old stylesheet.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+
+from fastapi.templating import Jinja2Templates
+
+WEB_DIR = Path(__file__).parent
+STATIC_DIR = WEB_DIR / "static"
+
+
+def static_fingerprint(static_dir: Path = STATIC_DIR) -> str:
+    """Short hash of every file under the static folder, names and contents."""
+    digest = hashlib.sha256()
+    for path in sorted(p for p in static_dir.rglob("*") if p.is_file()):
+        digest.update(path.relative_to(static_dir).as_posix().encode())
+        digest.update(path.read_bytes())
+    return digest.hexdigest()[:10]
+
+
+_ASSET_VERSION = static_fingerprint()
+
+
+def static_url(name: str) -> str:
+    """URL for a file in the static folder, fingerprinted for this deploy."""
+    return f"/static/{name}?v={_ASSET_VERSION}"
+
+
+def make_templates() -> Jinja2Templates:
+    """Templates with ``static()`` available for cache-busted asset URLs."""
+    templates = Jinja2Templates(directory=WEB_DIR / "templates")
+    # Jinja's globals are typed narrowly; any callable works at runtime.
+    templates.env.globals["static"] = static_url  # ty: ignore[invalid-assignment]
+    return templates

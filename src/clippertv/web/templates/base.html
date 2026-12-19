@@ -6,8 +6,8 @@
     <meta name="htmx-config" content='{"globalViewTransitions": true}'>
     <meta name="theme-color" content="#006963">
     <title>{% block title %}ClipperTV{% endblock %}</title>
-    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="/static/style.css">
+    <link rel="icon" href="{{ static('favicon.svg') }}" type="image/svg+xml">
+    <link rel="stylesheet" href="{{ static('style.css') }}">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <script src="https://unpkg.com/htmx.org@2.0.4"></script>
     <script src="https://unpkg.com/htmx-ext-preload@2.1.0"></script>
@@ -16,7 +16,7 @@
     <div class="masthead">
     <header class="site-header">
         <a class="brand" href="/">
-            <img src="/static/favicon.svg" width="42" height="36" alt="">
+            <img src="{{ static('favicon.svg') }}" width="42" height="36" alt="">
             <span class="brand-name">Clipper<span class="brand-tv">TV</span></span>
         </a>
         {% if request.user.is_authenticated %}

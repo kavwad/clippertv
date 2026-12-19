@@ -6,11 +6,9 @@ import dataclasses
 from collections import defaultdict
 from collections.abc import Iterable
 from datetime import datetime
-from pathlib import Path
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from fastapi.templating import Jinja2Templates
 
 from clippertv.analytics.categories import collapse_categories
 from clippertv.analytics.comparison import align_riders
@@ -22,9 +20,10 @@ from clippertv.data.models import User
 from clippertv.data.queries import QueryLayer
 from clippertv.data.turso_client import get_turso_client, initialize_database
 from clippertv.web.auth import get_user_store, require_auth
+from clippertv.web.templating import make_templates
 
 router = APIRouter()
-templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
+templates = make_templates()
 
 RIDER_COLORS = ["#0099CC", "#00A55E", "#FDB813", "#BA0C2F", "#6C6C6C", "#4DD0E1"]
 

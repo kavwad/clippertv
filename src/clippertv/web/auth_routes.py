@@ -7,16 +7,14 @@ sign-out, which ends the Cloudflare Access session.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from fastapi.templating import Jinja2Templates
 
 from clippertv.config import EnvConfig
+from clippertv.web.templating import make_templates
 
 router = APIRouter()
-templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
+templates = make_templates()
 
 # Cloudflare Access serves this path on every protected hostname.
 ACCESS_LOGOUT_PATH = "/cdn-cgi/access/logout"

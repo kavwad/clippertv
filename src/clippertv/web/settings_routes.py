@@ -3,18 +3,17 @@
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
 from typing import Annotated
 
 from email_validator import EmailNotValidError, validate_email
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, Response
-from fastapi.templating import Jinja2Templates
 
 from clippertv.config import config
 from clippertv.data.models import User
 from clippertv.ingest.clipper import ClipperUnavailable, validate_and_discover
 from clippertv.web.auth import get_user_store, require_auth
+from clippertv.web.templating import make_templates
 
 _ALL_CATEGORIES = [
     cat
@@ -23,7 +22,7 @@ _ALL_CATEGORIES = [
 ]
 
 router = APIRouter(prefix="/settings")
-templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
+templates = make_templates()
 
 
 @router.get("", response_class=HTMLResponse)
