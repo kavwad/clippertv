@@ -146,6 +146,30 @@ def test_feed_rows(rider):
     assert "8:00a" in html
 
 
+def test_muni_rows_name_the_line(store):
+    user = store.create_user("muni@example.com")
+    store.set_clipper_credentials(user.id, "muni-clipper@example.com", "pw")
+    store.discover_and_sync_cards(user.id, ["300"])
+    _ingest(
+        store,
+        "300",
+        [
+            ("1", "2026-11-03T08:00:00", "Muni", "Haight/Noriega", None, 2.85),
+            ("2", "2026-11-03T09:00:00", "Muni", "Castro", None, 2.85),
+        ],
+    )
+    client = _client(user)
+    html = _list(client.get("/partials/rides", params={"period": "2026-11"}).text)
+    assert "7 Haight/Noriega" in html
+    assert "Rides at Haight/Noriega" not in html  # a line, not a stop
+    assert "Rides at Castro" in html
+    rides = client.get("/api/rides").json()["rides"]
+    assert [(r["route"], r["line"]) for r in rides] == [
+        (None, None),
+        ("7", "Haight/Noriega"),
+    ]
+
+
 def test_old_cross_operator_ride_is_not_called_a_transfer(store):
     user = store.create_user("old@example.com")
     store.set_clipper_credentials(user.id, "old-clipper@example.com", "pw")

@@ -31,7 +31,7 @@ from clippertv.config import LOCAL_TZ, config
 from clippertv.data.domain import AggregateBucket, Purchase, Ride
 from clippertv.data.models import ClipperCard, User
 from clippertv.data.queries import QueryLayer, RideFilter
-from clippertv.derive.modes import MUNI_BUS
+from clippertv.derive.modes import MUNI_BUS, csv_muni_route, muni_line_name
 from clippertv.web.auth import require_auth, visible_cards
 from clippertv.web.deps import get_queries
 from clippertv.web.templating import make_templates
@@ -45,7 +45,7 @@ RECENT_CAP = 8
 MAX_PAGE_SIZE = 100
 OTHER = "Other"
 # Route values that name no line.
-_NO_ROUTE = {"", "MTANONE", "NONE", "NBUS", "FERRY"}
+_NO_ROUTE = {"", "MTANONE", "NONE", "NBUS", "FERRY", "9999"}
 _MUNI_MODES = ("Muni", "Streetcar", "Cable Car")
 
 
@@ -223,6 +223,7 @@ def rides_json(
                 "operator": r.operator,
                 "mode": r.mode,
                 "route": _route(r),
+                "line": _line(r),
                 "from": r.location,
                 "to": r.end_location,
                 "fare": round(r.fare, 2),
@@ -389,8 +390,22 @@ def _purchase_in(p: Purchase, category: str | None, others: Sequence[str]) -> bo
 
 
 def _route(r: Ride) -> str | None:
+    """The line's number or letter, when the ride has one worth showing.
+
+    Muni statement rows also carry codes that aren't lines (subway stations
+    like "POW", cable car fare codes like "CC60"); those are left out.
+    """
     route = (r.route or "").strip()
-    return None if route.upper() in _NO_ROUTE else route
+    if route.upper() in _NO_ROUTE:
+        return None
+    if r.operator == "Muni" and muni_line_name(route) is None:
+        return None
+    return route
+
+
+def _line(r: Ride) -> str | None:
+    """A Muni line's name ("Haight/Noriega"), shown after its number."""
+    return muni_line_name(_route(r)) if r.operator == "Muni" else None
 
 
 def _stop(name: str | None) -> str | None:
@@ -439,6 +454,9 @@ def _items(page: Page, *, last_day: str | None, today: date | None = None) -> li
     for r in page.rides:
         day = r.ts.date().isoformat()
         fare, note = _fare(r)
+        line = _line(r)
+        # The CSV puts a Muni line's name where the stop would be.
+        names_line = line is not None and csv_muni_route(r.location) == r.route
         if r.source == "manual":
             note = "Added by hand" if note is None else f"{note}, added by hand"
         items.append(
@@ -448,8 +466,9 @@ def _items(page: Page, *, last_day: str | None, today: date | None = None) -> li
                 "time": _clock(r.ts) if r.source != "manual" else None,
                 "mode": r.mode,
                 "route": _route(r),
+                "line": line,
                 "color": config.transit_categories.get_color(r.mode),
-                "start": _stop(r.location),
+                "start": None if names_line else _stop(r.location),
                 "end": _stop(r.end_location),
                 "fare": fare,
                 "note": note,

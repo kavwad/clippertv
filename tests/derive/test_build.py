@@ -10,9 +10,15 @@ from clippertv.derive.build import (
     MonthlyRow,
     StatementRow,
     build,
+    from_csv,
     money,
 )
-from clippertv.derive.modes import manual_mode, muni_mode
+from clippertv.derive.modes import (
+    csv_muni_route,
+    manual_mode,
+    muni_line_name,
+    muni_mode,
+)
 
 K1, K2, B1 = "100000000001", "100000000002", "100000000003"
 OWNERS = {K1: "kaveh", K2: "kaveh", B1: "bree"}
@@ -110,6 +116,41 @@ def test_money():
 )
 def test_muni_mode(route, location, fare, expected):
     assert muni_mode(route, location, fare) == expected
+
+
+@pytest.mark.parametrize(
+    ("location", "route"),
+    [
+        ("Haight/Noriega", "7"),
+        ("Van Ness/Mission", "49"),
+        ("Ashbury/18th Street", "33"),
+        ("Geary Rapid", "38R"),
+        ("Bayshore B Express", "8BX"),
+        ("Judah", "N"),
+        ("Third", "T"),
+        ("Market & Wharves", "F"),
+        ("California", "1"),  # the bus, not the cable car
+        ("Embarcadero", None),  # the subway station, not the E line
+        ("Castro", None),
+        ("Ortega St & 48th Ave (15828)", None),
+        (None, None),
+    ],
+)
+def test_csv_muni_route(location, route):
+    assert csv_muni_route(location) == route
+
+
+def test_muni_line_name():
+    assert muni_line_name("7") == "Haight/Noriega"
+    assert muni_line_name("n") == "Judah"
+    assert muni_line_name("POW") is None
+    assert muni_line_name(None) is None
+
+
+def test_csv_muni_bus_gets_its_line():
+    row = csv_row(K1, "2026-12-01 08:00", "Muni", 2.85, loc="Haight/Noriega")
+    [b] = from_csv([row], OWNERS)
+    assert (b.route, b.mode) == ("7", "Muni Bus")
 
 
 def test_manual_mode():

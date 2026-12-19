@@ -5,7 +5,7 @@
 {% endif %}
 <li class="ride{% if r.transfer %} is-transfer{% endif %}" style="--mode: {{ r.color }}">
     <span class="ride-time">{{ r.time or "" }}</span>
-    <span class="ride-mode">{{ r.mode }}{% if r.route %} <span class="ride-route">{{ r.route }}</span>{% endif %}{% if r.card %} <small class="ride-card">{{ r.card }}</small>{% endif %}</span>
+    <span class="ride-mode">{{ r.mode }}{% if r.route %} <span class="ride-route">{{ r.route }}{% if r.line %} {{ r.line }}{% endif %}</span>{% endif %}{% if r.card %} <small class="ride-card">{{ r.card }}</small>{% endif %}</span>
     <span class="ride-where">
         {%- if r.start %}<button type="button" class="ride-stop" data-rides="{{ {'location': r.start}|urlencode }}" title="Rides at {{ r.start }}">{{ r.start }}</button>{% endif %}
         {%- if r.end %}<span aria-label="to"> → </span><button type="button" class="ride-stop" data-rides="{{ {'location': r.end}|urlencode }}" title="Rides at {{ r.end }}">{{ r.end }}</button>{% endif -%}

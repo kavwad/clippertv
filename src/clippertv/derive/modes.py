@@ -7,6 +7,8 @@ vehicle: statements carry a route code, the CSV a line name or nothing useful.
 
 from __future__ import annotations
 
+import re
+
 OPERATORS = {
     "SF Muni": "Muni",
     "Muni": "Muni",
@@ -85,19 +87,99 @@ SUBWAY_STATIONS = {
     "Yerba Buena/Moscone",
     "4th & Brannan",
 }
-# The CSV's START LOCATION for Muni is usually the line's name.
-CSV_LINE_NAMES = {
-    "Judah": "N",
-    "Taraval": "L",
-    "Ingleside": "K",
-    "Ocean View": "M",
-    "Third": "T",
-    "Third Street": "T",
-    "Church": "J",
-    "Market & Wharves": "F",
-    "Powell/Hyde": "PH",
-    "Powell/Mason": "PM",
+# Muni's lines: code -> name, from SFMTA's GTFS routes (Dec 2026), spelled the
+# way the ride CSV spells them ("Haight/Noriega", not "HAIGHT-NORIEGA").
+MUNI_LINES = {
+    "1": "California",
+    "1X": "California Express",
+    "2": "Sutter",
+    "5": "Fulton",
+    "5R": "Fulton Rapid",
+    "6": "Haight/Parnassus",
+    "7": "Haight/Noriega",
+    "8": "Bayshore",
+    "8AX": "Bayshore A Express",
+    "8BX": "Bayshore B Express",
+    "9": "San Bruno",
+    "9R": "San Bruno Rapid",
+    "12": "Folsom/Pacific",
+    "14": "Mission",
+    "14R": "Mission Rapid",
+    "15": "Bayview Hunters Point Express",
+    "18": "46th Avenue",
+    "19": "Polk",
+    "21": "Hayes",
+    "22": "Fillmore",
+    "23": "Monterey",
+    "24": "Divisadero",
+    "25": "Treasure Island",
+    "27": "Bryant",
+    "28": "19th Avenue",
+    "28R": "19th Avenue Rapid",
+    "29": "Sunset",
+    "30": "Stockton",
+    "31": "Balboa",
+    "33": "Ashbury/18th Street",
+    "35": "Eureka",
+    "36": "Teresita",
+    "37": "Corbett",
+    "38": "Geary",
+    "38R": "Geary Rapid",
+    "39": "Coit",
+    "43": "Masonic",
+    "44": "O'Shaughnessy",
+    "45": "Union/Stockton",
+    "48": "Quintara/24th Street",
+    "49": "Van Ness/Mission",
+    "52": "Excelsior",
+    "54": "Felton",
+    "55": "Dogpatch",
+    "56": "Rutland",
+    "57": "Parkmerced",
+    "58": "Lake Merced",
+    "66": "Quintara",
+    "67": "Bernal Heights",
+    "90": "San Bruno Owl",
+    "91": "3rd/19th Avenue Owl",
+    "714": "BART Early Bird",
+    "E": "Embarcadero",
+    "F": "Market & Wharves",
+    "J": "Church",
+    "K": "Ingleside",
+    "L": "Taraval",
+    "M": "Ocean View",
+    "N": "Judah",
+    "T": "Third Street",
+    "S": "Shuttle",
+    "PH": "Powell/Hyde",
+    "PM": "Powell/Mason",
+    "C": "California Street",
+    "KBUS": "Ingleside Bus",
+    "LBUS": "Taraval Bus",
+    "MBUS": "Ocean View Bus",
+    "NBUS": "Judah Bus",
+    "TBUS": "Third Street Bus",
+    "LOWL": "Taraval Owl",
+    "NOWL": "Judah Owl",
 }
+# Other spellings of a line's name, for matching only.
+_LINE_ALIASES = {"Third": "T"}
+
+
+def _line_key(name: str) -> str:
+    """'Ashbury/18th Street' and 'ASHBURY-18TH ST' both -> 'ashbury 18th st'."""
+    words = re.sub(r"[^a-z0-9']+", " ", name.lower()).split()
+    short = {"street": "st", "avenue": "ave", "and": "&"}
+    return " ".join(short.get(w, w) for w in words)
+
+
+_LINES_BY_NAME = {
+    _line_key(name): code
+    for code, name in MUNI_LINES.items()
+    # Names the CSV uses for something else: "California" is the 1 bus, not
+    # the cable car, and "Embarcadero" the subway station, not the E line.
+    if code not in ("C", "E")
+} | {_line_key(name): code for name, code in _LINE_ALIASES.items()}
 # Bus fares are under $4; a Muni tap of $5 or more is a cable car.
 CABLE_CAR_MIN_FARE = 5.0
 
@@ -161,8 +243,17 @@ def mode(op: str, route: str | None, location: str | None, fare: float | None) -
 
 
 def csv_muni_route(start_location: str | None) -> str | None:
-    """The line code behind a CSV Muni START LOCATION, when it names a line."""
-    return CSV_LINE_NAMES.get((start_location or "").strip())
+    """The line code behind a CSV Muni START LOCATION, when it names a line.
+
+    Since Dec 2025 the CSV names the line ("Haight/Noriega"); before that it
+    named the stop ("Ortega St & 48th Ave (15828)"), which matches nothing.
+    """
+    return _LINES_BY_NAME.get(_line_key(start_location or ""))
+
+
+def muni_line_name(route: str | None) -> str | None:
+    """'Haight/Noriega' for route '7'; None for a code that is not a line."""
+    return MUNI_LINES.get((route or "").strip().upper())
 
 
 def manual_mode(category: str | None) -> tuple[str, str]:
