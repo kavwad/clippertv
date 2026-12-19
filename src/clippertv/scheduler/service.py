@@ -59,6 +59,16 @@ class IngestionResult:
     # Rows Clipper sent, new or not, and each card's newest ride among them.
     seen_rows: int = 0
     newest: dict[str, str] = field(default_factory=dict)
+    # Operator and PASS names never stored before this run (see StoreResult).
+    new_operators: list[str] = field(default_factory=list)
+    new_passes: list[str] = field(default_factory=list)
+
+    @property
+    def first_sightings(self) -> list[str]:
+        """'operator X' / 'pass Y' for each name seen for the first time."""
+        return [f"operator {o!r}" for o in self.new_operators] + [
+            f"pass {p!r}" for p in self.new_passes
+        ]
 
 
 def lookback_start(today: date, days: int, last_fetched: datetime | None) -> date:
@@ -98,6 +108,8 @@ def _store_downloads(store, user_id: str | None, texts: list[str]) -> StoreResul
             if when > total.newest.get(account, ""):
                 total.newest[account] = when
         accounts.update(result.accounts)
+        total.new_operators = sorted({*total.new_operators, *result.new_operators})
+        total.new_passes = sorted({*total.new_passes, *result.new_passes})
     if accounts and user_id:
         store.discover_and_sync_cards(user_id, sorted(accounts))
     total.accounts = sorted(accounts)
@@ -290,6 +302,10 @@ def _fetch_user(
     result.new_rows = stored.new
     result.seen_rows = stored.seen
     result.newest = stored.newest
+    result.new_operators = stored.new_operators
+    result.new_passes = stored.new_passes
+    if result.first_sightings:
+        log.warning("First time seen: %s", ", ".join(result.first_sightings))
     return result
 
 
@@ -313,6 +329,8 @@ def ingest_files(paths: list[str]) -> list[IngestionResult]:
                     new_rows=stored.new,
                     seen_rows=stored.seen,
                     newest=stored.newest,
+                    new_operators=stored.new_operators,
+                    new_passes=stored.new_passes,
                 )
             )
         failed = _rebuild()
@@ -456,6 +474,9 @@ def main(argv: list[str] | None = None) -> int:
                 r.newest or "none",
             )
 
+    firsts = sorted({f for r in results for f in r.first_sightings})
+    if firsts:
+        log.warning("First time seen (check how it displays): %s", ", ".join(firsts))
     log.info(
         "Done: %d account(s), %d new rows, %d failure(s)",
         len(results),

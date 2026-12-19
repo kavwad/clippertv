@@ -512,3 +512,39 @@ def test_ingest_files_stores_and_logs(mock_db, tmp_path):
     assert db.execute("SELECT trigger, status FROM ingest_runs").fetchall() == [
         ("file", "ok")
     ]
+
+
+_NEW_AGENCY_CSV = _SAMPLE_CSV + (
+    "1234,03/01/2026 08:00:00,N/A,Pleasant Hill,N/A,$2.50,County Connection,"
+    "Youth Value,11047706\n"
+    "1234,03/01/2026 18:00:00,N/A,Walnut Creek,N/A,$2.50,County Connection,"
+    "Youth Value,11047707\n"
+)
+
+
+@patch("clippertv.data.db.get_database")
+@patch("clippertv.scheduler.service.download_transactions")
+@patch("clippertv.scheduler.service.login")
+@patch("clippertv.scheduler.service._build_user_store")
+def test_an_operator_or_pass_is_reported_the_first_time_only(
+    mock_build, mock_login, mock_download, mock_db
+):
+    import json
+
+    mock_build.return_value = _mock_user_store()
+    db = mock_db.return_value = _memory_db()
+
+    mock_download.return_value = [_SAMPLE_CSV]
+    first = run_ingestion(days=7)[0]
+    assert first.first_sightings == ["operator 'BART'", "pass 'Cash Value'"]
+
+    mock_download.return_value = [_NEW_AGENCY_CSV]
+    second = run_ingestion(days=7)[0]
+    assert second.new_operators == ["County Connection"]
+    assert second.new_passes == ["Youth Value"]
+    detail = json.loads(
+        db.execute("SELECT detail FROM ingest_runs ORDER BY id DESC").fetchone()[0]
+    )
+    assert detail[0]["new_operators"] == ["County Connection"]
+
+    assert run_ingestion(days=7)[0].first_sightings == []

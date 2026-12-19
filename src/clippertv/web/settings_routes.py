@@ -10,21 +10,48 @@ from fastapi.responses import HTMLResponse, Response
 
 from clippertv.config import config
 from clippertv.data.models import User
+from clippertv.data.queries import QueryLayer
 from clippertv.data.user_store import UserStore
 from clippertv.ingest.clipper import ClipperUnavailable, validate_and_discover
 from clippertv.scheduler.service import REAUTH_AFTER_FAILURES
 from clippertv.web.auth import require_auth
 from clippertv.web.clipper_limit import LoginLimiter, get_login_limiter
-from clippertv.web.deps import get_user_store
+from clippertv.web.deps import get_queries, get_user_store
 from clippertv.web.templating import make_templates
 
 _TOO_MANY = "That's a lot of tries in a short time. Please wait an hour and try again."
 
+# Offered to a rider with no rides yet: the Bay's big systems.
 _ALL_CATEGORIES = [
-    cat
-    for cat in config.transit_categories.color_map
-    if cat not in ("Unknown", "Other")
+    "Muni Bus",
+    "Muni Metro",
+    "Streetcar",
+    "BART",
+    "Cable Car",
+    "Caltrain",
+    "Ferry",
+    "AC Transit",
+    "SamTrans",
+    "VTA",
+    "Golden Gate Transit",
 ]
+
+
+def category_choices(ridden: set[str], selected: list[str] | None) -> list[str]:
+    """Categories to offer in Settings: what this rider has ridden or chose.
+
+    Known categories keep their usual order and others (an operator the app
+    has no color for, say) follow alphabetically, so a rider whose bus isn't
+    one of the defaults can still give it its own color. Someone with no rides
+    yet sees the defaults.
+    """
+    wanted = (ridden | set(selected or [])) - {"Unknown", "Other"}
+    if not wanted:
+        return list(_ALL_CATEGORIES)
+    order = list(config.transit_categories.color_map)
+    known = [c for c in order if c in wanted]
+    return known + sorted(wanted - set(known))
+
 
 router = APIRouter(prefix="/settings")
 templates = make_templates()
@@ -35,10 +62,14 @@ def settings_page(
     request: Request,
     user: User = Depends(require_auth),
     store: UserStore = Depends(get_user_store),
+    ql: QueryLayer = Depends(get_queries),
 ):
     """Render settings page with user's clipper cards."""
     cards = store.get_user_clipper_cards(user.id, include_hidden=True)
-    selected = user.display_categories or _ALL_CATEGORIES
+    shown = [c.account_number for c in cards if not c.hidden]
+    ridden = {b.category for b in ql.monthly_by_category(shown)}
+    choices = category_choices(ridden, user.display_categories)
+    selected = user.display_categories or choices
     creds = store.decrypt_user_credentials(user)
     return templates.TemplateResponse(
         request,
@@ -47,7 +78,7 @@ def settings_page(
             "user": user,
             "clipper_email": creds["username"] if creds else None,
             "cards": cards,
-            "all_categories": _ALL_CATEGORIES,
+            "all_categories": choices,
             "selected_categories": selected,
             "color_map": config.transit_categories.color_map,
             **_sharing_context(store, user),

@@ -167,8 +167,23 @@ def ingest(weekly: bool = False, only: str = "") -> dict[str, int]:
     # the ping body so healthchecks.io keeps each run's outcome after Modal's
     # logs expire. It carries account errors (our own messages about Clipper)
     # but not account emails, since healthchecks.io is a third-party service.
-    summary = "\n".join([head] + [f"  FAILED: {r.error}" for r in failures])
-    _ping(healthcheck, "/fail" if alarming else "", summary)
+    # An operator or pass name never stored before: a new agency or fare
+    # product to check (does it get a sensible name, mode and color?). Agency
+    # and product names only, so it can go in the ping; it pings /fail once so
+    # the alert email says so, and the next day's run clears it.
+    firsts = sorted({f for r in results for f in r.first_sightings})
+    if firsts:
+        print("  FIRST SEEN: " + ", ".join(firsts))
+    summary = "\n".join(
+        [head]
+        + [f"  FAILED: {r.error}" for r in failures]
+        + (
+            [f"  FIRST SEEN (check how it displays): {', '.join(firsts)}"]
+            if firsts
+            else []
+        )
+    )
+    _ping(healthcheck, "/fail" if alarming or firsts else "", summary)
 
     return {
         "accounts": len(results),

@@ -60,6 +60,24 @@ class TransitCategories(BaseModel):
         "SamTrans": "#B48AA8",
         "VTA": "#29588C",
         "Golden Gate Transit": "#E58041",
+        # Agencies no rider here has used yet, so the charts don't fall back
+        # to a hashed color the day someone does. Settings only offers the
+        # ones a rider has actually ridden.
+        "Marin Transit": "#3E7CB1",
+        "County Connection": "#2F6DB5",
+        "Tri Delta Transit": "#C8102E",
+        "WestCAT": "#00838F",
+        "SolTrans": "#6A9E3F",
+        "FAST": "#7B5EA7",
+        "VINE": "#8E3B5B",
+        "SMART": "#6CA044",
+        "Santa Rosa CityBus": "#D4A017",
+        "Sonoma County Transit": "#4F8A8B",
+        "Petaluma Transit": "#B5651D",
+        "Union City Transit": "#5A6FA8",
+        "Vacaville City Coach": "#A0522D",
+        "Wheels": "#2E8B57",
+        "Dumbarton Express": "#4B6584",
         "Unknown": "#888888",
         "Other": "#888888",
     }
