@@ -113,11 +113,13 @@ def store_rides(db: Database, rides: Sequence[CsvRide]) -> StoreResult:
                 [now, *part],
             )
 
+        # Changed rows too: one stored without a start time is missing there,
+        # and OR IGNORE leaves rows the old table already has alone.
         insert_rows(
             db,
             "trips",
             _LEGACY_COLUMNS,
-            [v[1:] + (v[0],) for v in new_rows if v[2] is not None],
+            [v[1:] + (v[0],) for v in new_rows + changed if v[2] is not None],
             verb="INSERT OR IGNORE",
         )
 
