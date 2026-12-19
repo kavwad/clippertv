@@ -3,7 +3,7 @@
 The only Modal-specific module in the repo. Everything it needs lives in the
 portable ``clippertv`` package; this file just wires these workloads onto Modal:
 
-- ``web``   — the FastAPI dashboard as an ASGI app, kept warm by day.
+- ``dashboard`` — the FastAPI dashboard as an ASGI app, kept warm by day.
 - ``keep_warm`` — cron that drops the dashboard's warm container overnight.
 - ``ingest`` — the daily Clipper ingestion as a native scheduled function.
 - ``first_import`` — a new user's whole history, started when they connect Clipper.
@@ -41,10 +41,9 @@ clippertv_secret = modal.Secret.from_name("clippertv")
 DB_REGION = "us-west"
 
 
-# The web functions share one setup. `dashboard` is the one the Cloudflare
-# Worker fetches (kavwad--clippertv-dashboard.modal.run). `web` is the old
-# origin, served until the Worker points at `dashboard`, then removed.
-WEB_FUNCTIONS = ("dashboard", "web")
+# The dashboard is served by `dashboard`, which the Cloudflare Worker fetches
+# (kavwad--clippertv-dashboard.us-west.modal.run). It replaced `web`, routed
+# through us-east, in Dec 2026.
 _web_options = dict(
     image=image,
     secrets=[clippertv_secret],
@@ -82,13 +81,6 @@ def dashboard():
     return _fastapi_app()
 
 
-@app.function(**_web_options)
-@modal.concurrent(max_inputs=100)
-@modal.asgi_app()
-def web():
-    return _fastapi_app()
-
-
 # Pacific hours (24h clock) when the dashboard stays warm. Outside them it
 # scales to zero, so a midnight-to-6am visit pays the usual cold start.
 WARM_START_HOUR = 6
@@ -109,9 +101,8 @@ def keep_warm() -> int:
 
     hour = datetime.now(ZoneInfo("America/Los_Angeles")).hour
     warm = 0 if WARM_END_HOUR <= hour < WARM_START_HOUR else 1
-    for name in WEB_FUNCTIONS:
-        fn = modal.Function.from_name("clippertv", name)
-        fn.update_autoscaler(min_containers=warm)
+    fn = modal.Function.from_name("clippertv", "dashboard")
+    fn.update_autoscaler(min_containers=warm)
     print(f"{hour:02d}:00 Pacific: dashboard min_containers={warm}")
     return warm
 

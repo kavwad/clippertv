@@ -8,10 +8,13 @@ All three are rebuilt from the raw tables after each import (see
 
 from __future__ import annotations
 
-from collections import defaultdict
-from collections.abc import Sequence
+import functools
+import threading
+from collections import OrderedDict, defaultdict
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from typing import Any
 
 from clippertv.data.domain import AggregateBucket, Purchase, Ride
 
@@ -48,13 +51,15 @@ class Freshness:
     card upload, when older). ``version`` changes whenever the rider's totals
     or fetch stamps do, so an open dashboard can tell it has new data.
     ``pending`` is a bank-card upload newer than the last rebuild: its rides
-    aren't in the totals yet.
+    aren't in the totals yet. ``rebuilt`` numbers the last rebuild of the
+    derived tables (any rider's), which is all that changes what they hold.
     """
 
     most_recent_date: str | None
     as_of: datetime | None
     version: str
     pending: bool
+    rebuilt: int = 0
 
 
 @dataclass(frozen=True)
@@ -100,6 +105,22 @@ class QueryLayer:
 
     def __init__(self, conn):
         self.conn = conn
+        self._memo = _Memo()
+
+    def snapshot(self, rebuilt: int) -> QueryLayer:
+        """These queries, remembered for as long as the derived tables last.
+
+        The derived tables change only in a rebuild, so reads made after the
+        same one (``Freshness.rebuilt``) give the same rows, and repeat page
+        loads skip the round trips to the database. ``freshness`` is never
+        remembered: it reads fetch stamps outside the derived tables.
+        """
+        return _Snapshot(self, rebuilt)
+
+    def rebuilt(self) -> int:
+        """Which rebuild the derived tables are at (see ``snapshot``)."""
+        row = self.conn.execute("SELECT MAX(id) FROM rebuild_log").fetchone()
+        return int(row[0] or 0) if row else 0
 
     def first_period(self, account_numbers: list[str]) -> str | None:
         """The earliest month (YYYY-MM) with totals for these cards, if any."""
@@ -181,7 +202,7 @@ class QueryLayer:
         still on the rider's phone.
         """
         if not account_numbers:
-            return Freshness(None, None, "", pending=False)
+            return Freshness(None, None, "", pending=False, rebuilt=self.rebuilt())
         ph = _placeholders(len(account_numbers))
         row = self.conn.execute(
             f"""
@@ -206,11 +227,12 @@ class QueryLayer:
                   AND uploaded_at IS NOT NULL
                   AND datetime(uploaded_at) > COALESCE(
                     (SELECT datetime(MAX(finished_at)) FROM rebuild_log), '')
-              )
+              ),
+              (SELECT COALESCE(MAX(id), 0) FROM rebuild_log)
             """,
             account_numbers * 6,
         ).fetchone()
-        recent, fetched, last_seen, uploaded, totals, pending = row
+        recent, fetched, last_seen, uploaded, totals, pending, rebuilt = row
         clipper_raw = fetched or last_seen
         clipper = datetime.fromisoformat(clipper_raw) if clipper_raw else None
         bank = datetime.fromisoformat(uploaded) if uploaded else None
@@ -221,7 +243,13 @@ class QueryLayer:
                 bank = bank.replace(tzinfo=UTC)
             as_of = min(clipper, bank)
         version = f"{totals}|{clipper_raw or ''}|{uploaded or ''}"
-        return Freshness(recent or None, as_of, version, pending=bool(pending))
+        return Freshness(
+            recent or None,
+            as_of,
+            version,
+            pending=bool(pending),
+            rebuilt=int(rebuilt or 0),
+        )
 
     def totals_between(
         self, account_numbers: list[str], start: date, end: date
@@ -390,3 +418,63 @@ class QueryLayer:
             )
             for r in rows
         ]
+
+
+class _Memo:
+    """A small thread-safe store of query results, oldest dropped first."""
+
+    def __init__(self, size: int = 512) -> None:
+        self._size = size
+        self._items: OrderedDict[tuple, Any] = OrderedDict()
+        self._lock = threading.Lock()
+
+    def get(self, key: tuple, compute: Callable[[], Any]) -> Any:
+        with self._lock:
+            if key in self._items:
+                self._items.move_to_end(key)
+                return self._items[key]
+        value = compute()
+        with self._lock:
+            self._items[key] = value
+            while len(self._items) > self._size:
+                self._items.popitem(last=False)
+        return value
+
+
+# Reads of the derived tables only; ``freshness`` and ``rebuilt`` stay live.
+_REMEMBERED = (
+    "first_period",
+    "monthly_by_category",
+    "monthly_trip_counts",
+    "totals_for_spans",
+    "rides",
+    "ride_totals",
+    "ride_stops",
+    "purchases",
+)
+
+
+def _remembered(name: str) -> Callable:
+    method = getattr(QueryLayer, name)
+
+    @functools.wraps(method)
+    def wrapper(self: _Snapshot, *args: Any, **kwargs: Any) -> Any:
+        key = (self._rebuilt, name, repr(args), repr(sorted(kwargs.items())))
+        value = self._memo.get(key, lambda: method(self, *args, **kwargs))
+        # Callers get their own list; the rows in it are immutable.
+        return list(value) if isinstance(value, list) else value
+
+    return wrapper
+
+
+class _Snapshot(QueryLayer):
+    """A QueryLayer whose derived-table reads are remembered per rebuild."""
+
+    def __init__(self, parent: QueryLayer, rebuilt: int) -> None:
+        self.conn = parent.conn
+        self._memo = parent._memo
+        self._rebuilt = rebuilt
+
+
+for _name in _REMEMBERED:
+    setattr(_Snapshot, _name, _remembered(_name))

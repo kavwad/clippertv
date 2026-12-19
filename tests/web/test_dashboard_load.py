@@ -135,3 +135,25 @@ def test_scripts_are_served_from_the_app(env, rider):
     page = _client(rider).get("/").text
     assert "unpkg.com" not in page and "jsdelivr" not in page
     assert static_url("vendor/chart-4.4.1.umd.min.js") in page
+
+
+def test_repeat_loads_reuse_reads_until_a_rebuild(env, rider):
+    _store, conn, db = env
+    ql = QueryLayer(db)
+    app.dependency_overrides[get_queries] = lambda: ql
+    client = _client(rider)
+
+    db.count = 0
+    first = client.get("/").text
+    reads = db.count
+    assert reads > 1
+
+    db.count = 0
+    assert client.get("/").text == first
+    assert db.count == 1  # only freshness: everything else is remembered
+
+    _ride(conn, "t3", "2026-12-03T08:00:00")
+    db.count = 0
+    again = client.get("/").text
+    assert db.count == reads
+    assert again != first

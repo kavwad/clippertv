@@ -251,6 +251,7 @@ def rides_partial(
     ``day`` is the last day the page before showed, so a day split across
     pages gets one heading.
     """
+    ql = ql.snapshot(ql.rebuilt())
     if cursor:
         page = _page(user, cards, ql, filters, cursor, PAGE_SIZE)
         ctx = _list(page, filters, last_day=day)
