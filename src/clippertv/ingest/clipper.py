@@ -3,18 +3,19 @@
 Clipper CSV downloader and parser.
 
 Download CSV transaction reports from clippercard.com and parse them into
-normalized DataFrames.
+CsvRide rows.
 """
 
 import argparse
+import csv
+import io
 import logging
 import os
 import sys
 import time
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from io import StringIO
 
-import pandas as pd
 import requests
 from bs4 import BeautifulSoup
 
@@ -68,71 +69,79 @@ _DATE_FMT = "%m/%d/%Y %H:%M:%S"
 # ---------------------------------------------------------------------------
 
 
-def _to_none_if_na(value: str | None) -> str | None:
-    """Return None if value is a sentinel NA string, otherwise return value."""
+@dataclass(frozen=True)
+class CsvRide:
+    """One row of Clipper's ride-history CSV, with "N/A"-style blanks as None."""
+
+    trip_id: str
+    account_number: str
+    start_datetime: datetime | None
+    end_datetime: datetime | None
+    start_location: str | None
+    end_location: str | None
+    fare: float | None
+    operator: str
+    pass_type: str | None
+
+
+def _text(value: str | None) -> str | None:
+    """Strip a cell; Clipper's blanks ("N/A", "NONE", "") become None."""
     if value is None:
         return None
-    return None if value.strip() in _NA_VALUES else value
+    value = value.strip()
+    return None if value.upper() in _NA_VALUES else value
 
 
-def parse_csv(csv_content: str) -> pd.DataFrame:
-    """Parse Clipper CSV content into a normalized DataFrame.
+def _when(value: str | None) -> datetime | None:
+    value = _text(value)
+    if value is None:
+        return None
+    try:
+        return datetime.strptime(value, _DATE_FMT)
+    except ValueError:
+        return None
 
-    Args:
-        csv_content: Raw CSV string downloaded from clippercard.com.
 
-    Returns:
-        DataFrame with columns: account_number, transaction_date, end_datetime,
-        start_location, end_location, fare, operator, pass_type, trip_id.
-        Returns an empty DataFrame if csv_content is empty.
+def _fare(value: str | None) -> float | None:
+    value = _text(value)
+    if value is None:
+        return None
+    return float(value.replace("$", "").replace(",", ""))
+
+
+def parse_csv(csv_content: str) -> list[CsvRide]:
+    """Parse Clipper's ride-history CSV into one CsvRide per row.
+
+    Values are kept as Clipper sent them: only blanks become None, dates
+    become datetimes and "$2.85" becomes 2.85. Rows without a TRIP ID are
+    skipped, since nothing could tell a re-sent row from a new one.
     """
     if not csv_content or not csv_content.strip():
-        return pd.DataFrame(
-            columns=[
-                "account_number",
-                "transaction_date",
-                "end_datetime",
-                "start_location",
-                "end_location",
-                "fare",
-                "operator",
-                "pass_type",
-                "trip_id",
-            ]
-        )
+        return []
 
-    raw = pd.read_csv(StringIO(csv_content), dtype=str, keep_default_na=False)
-
-    def _parse_dt(series: pd.Series) -> pd.Series:
-        return pd.to_datetime(
-            series.apply(lambda v: None if v.strip() in _NA_VALUES else v),
-            format=_DATE_FMT,
-            errors="coerce",
-        )
-
-    def _parse_location(series: pd.Series) -> pd.Series:
-        result = series.apply(
-            lambda v: (
-                None if (v is None or str(v).strip() in _NA_VALUES) else str(v).strip()
+    rides = []
+    # A UTF-8 byte-order mark would otherwise stick to the first header.
+    text = csv_content.removeprefix("\ufeff")
+    for row in csv.DictReader(io.StringIO(text)):
+        trip_id = _text(row.get("TRIP ID"))
+        account = _text(row.get("ACCOUNT NUMBER"))
+        if not trip_id or not account:
+            log.warning("Skipping a CSV row without a trip ID or account")
+            continue
+        rides.append(
+            CsvRide(
+                trip_id=trip_id,
+                account_number=account,
+                start_datetime=_when(row.get("START DATE/TIME")),
+                end_datetime=_when(row.get("END DATE/TIME")),
+                start_location=_text(row.get("START LOCATION")),
+                end_location=_text(row.get("END LOCATION")),
+                fare=_fare(row.get("FARE")),
+                operator=(row.get("OPERATOR") or "").strip(),
+                pass_type=_text(row.get("PASS")),
             )
         )
-        assert isinstance(result, pd.Series)
-        return result
-
-    df = pd.DataFrame()
-    df["account_number"] = raw["ACCOUNT NUMBER"].str.strip()
-    df["transaction_date"] = _parse_dt(raw["START DATE/TIME"])
-    df["end_datetime"] = _parse_dt(raw["END DATE/TIME"])
-    df["start_location"] = _parse_location(raw["START LOCATION"])
-    df["end_location"] = _parse_location(raw["END LOCATION"])
-    df["fare"] = raw["FARE"].str.replace("$", "", regex=False).str.strip().astype(float)
-    df["operator"] = raw["OPERATOR"].str.strip()
-    df["pass_type"] = raw["PASS"].apply(
-        lambda v: None if v.strip() in _NA_VALUES else v.strip()
-    )
-    df["trip_id"] = raw["TRIP ID"].str.strip()
-
-    return df
+    return rides
 
 
 # ---------------------------------------------------------------------------
@@ -227,11 +236,11 @@ def validate_and_discover(email: str, password: str) -> list[str] | None:
         if not csv_content:
             continue
 
-        df = parse_csv(csv_content)
-        if df.empty:
+        rides = parse_csv(csv_content)
+        if not rides:
             continue
 
-        return sorted(df["account_number"].unique().tolist())
+        return sorted({r.account_number for r in rides})
 
     return []
 
@@ -512,32 +521,24 @@ def _load_accounts_from_db() -> list[dict]:
     return accounts
 
 
+def _store_and_report(csv_content: str) -> None:
+    """Store one CSV's rides raw, the same way the scheduled ingest does."""
+    from clippertv.data.db import get_database
+    from clippertv.ingest.pipeline import store_rides
+
+    result = store_rides(get_database(), parse_csv(csv_content))
+    print(f"  {result.new} new and {result.updated} corrected ride(s)")
+
+
 def main() -> int:
     """CLI entry point for Clipper CSV downloader."""
     args = _parse_args()
 
     if args.ingest_file:
-        from clippertv.data.turso_store import TursoStore
-        from clippertv.ingest.pipeline import ingest as run_ingest
-
-        store = TursoStore()
-
         for filepath in args.ingest_file:
             print(f"Ingesting {filepath}...")
             with open(filepath) as f:
-                csv_content = f.read()
-            df = parse_csv(csv_content)
-            if df.empty:
-                print(f"  No transactions in {filepath}")
-                continue
-            for acct_num, card_df in df.groupby("account_number"):
-                count = run_ingest(
-                    card_df,
-                    account_number=str(acct_num),
-                    user_id=None,
-                    store=store,
-                )
-                print(f"  {count} new transactions for {acct_num}")
+                _store_and_report(f.read())
         return 0
 
     if args.email or args.password:
@@ -597,24 +598,8 @@ def main() -> int:
             return 1
 
     if args.ingest and not args.dry_run:
-        from clippertv.data.turso_store import TursoStore
-        from clippertv.ingest.pipeline import ingest as run_ingest
-
-        store = TursoStore()
         for download in all_downloaded:
-            csv_content = download["content"]
-            df = parse_csv(csv_content)
-            if df.empty:
-                print(f"  No transactions in {download['path']}")
-                continue
-            for acct_num, card_df in df.groupby("account_number"):
-                count = run_ingest(
-                    card_df,
-                    account_number=str(acct_num),
-                    user_id=None,
-                    store=store,
-                )
-                print(f"  {count} new transactions for {acct_num}")
+            _store_and_report(download["content"])
 
     if args.dry_run:
         print("\n[DRY RUN] Test completed successfully.")

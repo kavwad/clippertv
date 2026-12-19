@@ -1,7 +1,7 @@
 """One way to talk to the database.
 
 ``Database`` wraps libsql connections for the web app's stores and queries
-(the ingest job still uses ``TursoStore`` until the data overhaul moves it).
+(the ingest job included).
 Each thread gets its own connection, so FastAPI's thread pool can run requests
 side by side without sharing one connection between them.
 
@@ -140,3 +140,28 @@ def get_database() -> Database:
 
                 _database = Database(_create_turso_client)
     return _database
+
+
+def insert_rows(
+    db: Database,
+    table: str,
+    columns: Sequence[str],
+    rows: Sequence[Sequence[Any]],
+    *,
+    verb: str = "INSERT",
+    chunk: int = 100,
+) -> None:
+    """Insert many rows with multi-row VALUES, ``chunk`` rows per statement.
+
+    One statement per row would be one round trip per row to Turso. ``table``
+    and ``columns`` are our own identifiers, never user input.
+    """
+    cols = ", ".join(columns)
+    one = "(" + ", ".join("?" * len(columns)) + ")"
+    for i in range(0, len(rows), chunk):
+        part = rows[i : i + chunk]
+        params = [value for row in part for value in row]
+        db.execute(
+            f"{verb} INTO {table} ({cols}) VALUES {', '.join([one] * len(part))}",
+            params,
+        )

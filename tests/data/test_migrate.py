@@ -94,3 +94,29 @@ def test_gap_in_versions_is_rejected(tmp_path: Path):
     (tmp_path / "0003_c.sql").write_text("SELECT 1;")
     with pytest.raises(ValueError, match="no gaps"):
         discover(tmp_path)
+
+
+def test_raw_csv_is_seeded_from_trips_with_a_trip_id(tmp_path):
+    import shutil
+
+    from clippertv.data.migrate import MIGRATIONS_DIR
+
+    early = tmp_path / "early"
+    early.mkdir()
+    for path in sorted(MIGRATIONS_DIR.iterdir()):
+        if path.name[:4] in {"0001", "0002", "0003"}:
+            shutil.copy(path, early / path.name)
+
+    conn = sqlite3.connect(":memory:", isolation_level=None)
+    migrate(conn, early)
+    conn.execute(
+        "INSERT INTO trips (account_number, trip_id, start_datetime, fare, operator)"
+        " VALUES ('100000000002', '11047705', '2026-02-28T21:16:16', 5.35, 'BART'),"
+        " ('100000000002', NULL, '2021-02-13T14:45:00+00:00', 2.5, 'Muni')"
+    )
+    conn.commit()
+
+    migrate(conn)
+
+    rows = conn.execute("SELECT trip_id, fare, operator FROM raw_csv").fetchall()
+    assert [tuple(r) for r in rows] == [("11047705", 5.35, "BART")]

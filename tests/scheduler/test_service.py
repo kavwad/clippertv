@@ -3,6 +3,10 @@
 from datetime import datetime
 from unittest.mock import MagicMock, patch
 
+import libsql
+
+from clippertv.data.db import Database
+from clippertv.data.migrate import migrate
 from clippertv.data.models import User
 from clippertv.ingest.clipper import ClipperAuthError, ClipperUnavailable
 from clippertv.scheduler.service import IngestionResult, main, run_ingestion
@@ -25,6 +29,12 @@ _SAMPLE_CSV = (
 )
 
 
+def _memory_db() -> Database:
+    db = Database(lambda: libsql.connect(":memory:"))
+    migrate(db.conn)
+    return db
+
+
 def _mock_user_store():
     """Build a mock UserStore with one user."""
     store = MagicMock()
@@ -37,7 +47,7 @@ def _mock_user_store():
     return store
 
 
-@patch("clippertv.data.turso_store.TursoStore")
+@patch("clippertv.data.db.get_database")
 @patch("clippertv.scheduler.service.download_transactions")
 @patch("clippertv.scheduler.service.login")
 @patch("clippertv.scheduler.service._build_user_store")
@@ -45,7 +55,7 @@ def test_run_ingestion_success(mock_build, mock_login, mock_download, mock_turso
     """Successful ingestion returns row count."""
     mock_build.return_value = _mock_user_store()
     mock_download.return_value = [{"path": "test.csv", "content": _SAMPLE_CSV}]
-    mock_turso.return_value.save_csv_transactions.return_value = 1
+    db = mock_turso.return_value = _memory_db()
 
     results = run_ingestion(days=30)
 
@@ -53,9 +63,15 @@ def test_run_ingestion_success(mock_build, mock_login, mock_download, mock_turso
     assert results[0].account == "alice@example.com"
     assert results[0].new_rows == 1
     assert results[0].error is None
+    assert db.execute("SELECT trip_id, fare FROM raw_csv").fetchall() == [
+        ("11047705", 5.35)
+    ]
+
+    # The same download again stores nothing new.
+    assert run_ingestion(days=30)[0].new_rows == 0
 
 
-@patch("clippertv.data.turso_store.TursoStore")
+@patch("clippertv.data.db.get_database")
 @patch("clippertv.scheduler.service.login")
 @patch("clippertv.scheduler.service._build_user_store")
 def test_run_ingestion_login_failure(mock_build, mock_login, mock_turso):
@@ -72,7 +88,7 @@ def test_run_ingestion_login_failure(mock_build, mock_login, mock_turso):
     store.set_needs_reauth.assert_called_once_with("user-1", True)
 
 
-@patch("clippertv.data.turso_store.TursoStore")
+@patch("clippertv.data.db.get_database")
 @patch("clippertv.scheduler.service.login")
 @patch("clippertv.scheduler.service._build_user_store")
 def test_run_ingestion_clipper_unavailable_keeps_credentials(
@@ -90,7 +106,7 @@ def test_run_ingestion_clipper_unavailable_keeps_credentials(
     store.set_needs_reauth.assert_not_called()
 
 
-@patch("clippertv.data.turso_store.TursoStore")
+@patch("clippertv.data.db.get_database")
 @patch("clippertv.scheduler.service.login")
 @patch("clippertv.scheduler.service._build_user_store")
 def test_run_ingestion_unexpected_error_keeps_credentials(
@@ -108,7 +124,7 @@ def test_run_ingestion_unexpected_error_keeps_credentials(
     store.set_needs_reauth.assert_not_called()
 
 
-@patch("clippertv.data.turso_store.TursoStore")
+@patch("clippertv.data.db.get_database")
 @patch("clippertv.scheduler.service._build_user_store")
 def test_run_ingestion_undecryptable_credentials_count_as_failure(
     mock_build, mock_turso
@@ -149,7 +165,7 @@ def test_run_ingestion_no_users(mock_build):
     assert results == []
 
 
-@patch("clippertv.data.turso_store.TursoStore")
+@patch("clippertv.data.db.get_database")
 @patch("clippertv.scheduler.service.download_transactions")
 @patch("clippertv.scheduler.service.login")
 @patch("clippertv.scheduler.service._build_user_store")
@@ -160,6 +176,7 @@ def test_run_ingestion_discovers_cards(
     store = _mock_user_store()
     mock_build.return_value = store
     mock_download.return_value = [{"path": "test.csv", "content": _SAMPLE_CSV}]
+    mock_turso.return_value = _memory_db()
 
     run_ingestion(days=30)
 
@@ -180,3 +197,66 @@ def test_cli_exit_code_failure(mock_run):
         IngestionResult(account="alice@example.com", new_rows=0, error="timeout"),
     ]
     assert main(["--days", "7"]) == 1
+
+
+@patch("clippertv.data.db.get_database")
+@patch("clippertv.scheduler.service.download_transactions")
+@patch("clippertv.scheduler.service.login")
+@patch("clippertv.scheduler.service._build_user_store")
+def test_store_failure_fails_only_that_account(
+    mock_build, mock_login, mock_download, mock_db
+):
+    """A database error while storing fails one account, not the whole run."""
+    store = _mock_user_store()
+    other = User(
+        id="user-2",
+        email="bob@example.com",
+        name=None,
+        credentials_encrypted="encrypted-data",
+        needs_reauth=False,
+        created_at=datetime.now(),
+        updated_at=datetime.now(),
+    )
+    store.get_all_users_with_credentials.return_value = [_SAMPLE_USER, other]
+    mock_build.return_value = store
+    mock_download.side_effect = [
+        [{"path": "a.csv", "content": "not,a,clipper,csv\n1,2,3,4\n"}],
+        [{"path": "b.csv", "content": _SAMPLE_CSV}],
+    ]
+    broken = MagicMock()
+    broken.transaction.side_effect = RuntimeError("database is down")
+    mock_db.side_effect = [_memory_db(), _memory_db()]
+
+    results = run_ingestion(days=30)
+
+    assert [r.error for r in results] == [None, None]
+    assert [r.new_rows for r in results] == [0, 1]
+
+    mock_download.side_effect = [
+        [{"path": "a.csv", "content": _SAMPLE_CSV}],
+        [{"path": "b.csv", "content": _SAMPLE_CSV}],
+    ]
+    mock_db.side_effect = [broken, _memory_db()]
+
+    results = run_ingestion(days=30)
+
+    assert results[0].error == "RuntimeError: database is down"
+    assert results[1].error is None
+    assert results[1].new_rows == 1
+
+
+def test_a_ride_corrected_later_updates_raw_csv_and_reaches_trips():
+    from clippertv.ingest.clipper import parse_csv
+    from clippertv.ingest.pipeline import store_rides
+
+    db = _memory_db()
+    no_start = _SAMPLE_CSV.replace("02/28/2026 21:16:16", "N/A")
+    first = store_rides(db, parse_csv(no_start))
+    assert (first.new, first.updated) == (1, 0)
+    assert db.execute("SELECT COUNT(*) FROM trips").fetchone()[0] == 0
+
+    fixed = _SAMPLE_CSV.replace("$5.35", "$4.35")
+    second = store_rides(db, parse_csv(fixed))
+    assert (second.new, second.updated) == (0, 1)
+    assert db.execute("SELECT fare FROM raw_csv").fetchone()[0] == 4.35
+    assert db.execute("SELECT fare FROM trips").fetchone()[0] == 4.35
