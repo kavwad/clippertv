@@ -2,20 +2,16 @@
 
 from pathlib import Path
 
-from dotenv import load_dotenv
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.authentication import AuthenticationMiddleware
 
-load_dotenv()
-
-from fastapi import FastAPI  # noqa: E402
-from fastapi.staticfiles import StaticFiles  # noqa: E402
-from starlette.middleware.authentication import AuthenticationMiddleware  # noqa: E402
-
-from clippertv.config import EnvConfig  # noqa: E402
-from clippertv.web.auth import AccessAuthBackend, auth_exception_handlers  # noqa: E402
-from clippertv.web.auth_routes import router as auth_router  # noqa: E402
-from clippertv.web.routes import router  # noqa: E402
-from clippertv.web.same_origin import SameOriginMiddleware  # noqa: E402
-from clippertv.web.settings_routes import router as settings_router  # noqa: E402
+from clippertv.config import EnvConfig
+from clippertv.web.auth import AccessAuthBackend, auth_exception_handlers
+from clippertv.web.auth_routes import router as auth_router
+from clippertv.web.routes import router
+from clippertv.web.same_origin import SameOriginMiddleware
+from clippertv.web.settings_routes import router as settings_router
 
 app = FastAPI(title="ClipperTV", description="Transit trip dashboard")
 

@@ -47,6 +47,13 @@ def _client(store, user) -> TestClient:
     return TestClient(app, headers={HEADER_NAME: user.email})
 
 
+def _connected_user(store, email: str):
+    """A user who has connected Clipper, so / shows the dashboard."""
+    user = store.create_user(email)
+    store.set_clipper_credentials(user.id, "clipper@example.com", "pw")
+    return user
+
+
 @pytest.fixture
 def people(store):
     alice = store.create_user("alice@example.com")
@@ -130,24 +137,24 @@ def test_invalid_email_is_rejected(store, people):
 
 
 def test_dashboard_with_card_before_first_import(store):
-    user = store.create_user("new@example.com")
+    user = _connected_user(store, "new@example.com")
     store.discover_and_sync_cards(user.id, ["444"])
-    html = _client(store, user).get("/partials/dashboard").text
+    html = _client(store, user).get("/").text
     assert "No trips yet" in html
     assert "Manage cards" in html
     assert "Monthly activity" not in html
 
 
 def test_dashboard_compares_recorded_months(store):
-    user = store.create_user("rider@example.com")
+    user = _connected_user(store, "rider@example.com")
     store.discover_and_sync_cards(user.id, ["555"])
     client = _client(store, user)
     _add_trips(store, "555", ["2025-11"])
-    assert "First recorded month" in client.get("/partials/dashboard").text
+    assert "First recorded month" in client.get("/").text
 
     store.discover_and_sync_cards(user.id, ["555", "666"])
     _add_trips(store, "666", ["2026-01"])
-    html = client.get("/partials/dashboard").text
+    html = client.get("/").text
     assert "January 2026" in html
     assert "Same as Nov 2025" in html
     assert "Year to date" not in html

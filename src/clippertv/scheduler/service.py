@@ -15,6 +15,7 @@ from datetime import date, timedelta
 import requests
 
 from clippertv.ingest.clipper import (
+    ClipperAuthError,
     ClipperSession,
     ClipperUnavailable,
     download_transactions,
@@ -105,13 +106,23 @@ def run_ingestion(
             log.error("Transient Clipper/network error for %s: %s", email, e)
             results.append(IngestionResult(account=email, new_rows=0, error=str(e)))
             continue
-        except Exception as e:
-            log.error("Download failed for %s: %s", email, e)
+        except ClipperAuthError as e:
+            log.error("Clipper turned away the login for %s: %s", email, e)
             try:
                 store.set_needs_reauth(user.id, True)
             except Exception:
                 log.exception("Failed to set needs_reauth for user %s", user.id)
             results.append(IngestionResult(account=email, new_rows=0, error=str(e)))
+            continue
+        except Exception as e:
+            # Our own bug or a database error: fail this account loudly, but
+            # don't tell the user their Clipper password stopped working.
+            log.exception("Download failed for %s", email)
+            results.append(
+                IngestionResult(
+                    account=email, new_rows=0, error=f"{type(e).__name__}: {e}"
+                )
+            )
             continue
 
         # Login + download succeeded, so the stored credentials are valid.
@@ -154,10 +165,6 @@ def run_ingestion(
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point for scheduled ingestion."""
     import argparse
-
-    from dotenv import load_dotenv
-
-    load_dotenv()
 
     parser = argparse.ArgumentParser(
         description="Run scheduled Clipper CSV ingestion for all accounts."

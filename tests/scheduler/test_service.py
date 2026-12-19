@@ -4,7 +4,7 @@ from datetime import datetime
 from unittest.mock import MagicMock, patch
 
 from clippertv.data.models import User
-from clippertv.ingest.clipper import ClipperUnavailable
+from clippertv.ingest.clipper import ClipperAuthError, ClipperUnavailable
 from clippertv.scheduler.service import IngestionResult, main, run_ingestion
 
 _SAMPLE_USER = User(
@@ -62,7 +62,7 @@ def test_run_ingestion_login_failure(mock_build, mock_login, mock_turso):
     """Login failure sets needs_reauth and captures error."""
     store = _mock_user_store()
     mock_build.return_value = store
-    mock_login.side_effect = RuntimeError("bad credentials")
+    mock_login.side_effect = ClipperAuthError("bad credentials")
 
     results = run_ingestion(days=30)
 
@@ -87,6 +87,24 @@ def test_run_ingestion_clipper_unavailable_keeps_credentials(
     results = run_ingestion(days=30)
 
     assert results[0].error == "Could not get login page: 403"
+    store.set_needs_reauth.assert_not_called()
+
+
+@patch("clippertv.data.turso_store.TursoStore")
+@patch("clippertv.scheduler.service.login")
+@patch("clippertv.scheduler.service._build_user_store")
+def test_run_ingestion_unexpected_error_keeps_credentials(
+    mock_build, mock_login, mock_turso
+):
+    """A bug or database error fails the account but isn't blamed on the
+    user's Clipper password."""
+    store = _mock_user_store()
+    mock_build.return_value = store
+    mock_login.side_effect = KeyError("csrf")
+
+    results = run_ingestion(days=30)
+
+    assert results[0].error == "KeyError: 'csrf'"
     store.set_needs_reauth.assert_not_called()
 
 

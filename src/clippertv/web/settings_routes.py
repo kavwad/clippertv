@@ -128,6 +128,9 @@ async def rename_card(
     if not card or card.user_id != user.id:
         return Response("Card not found", status_code=404)
 
+    rider_name = rider_name.strip()[:50]
+    if not rider_name:
+        return Response("Card name can't be empty", status_code=400)
     store.update_card_rider_name(card_id, rider_name)
     card = store.get_clipper_card(card_id)
     return templates.TemplateResponse(

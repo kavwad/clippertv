@@ -1,7 +1,6 @@
 """Turso database client initialization and management."""
 
 import contextlib
-import os
 from threading import Lock
 from typing import Any
 
@@ -21,9 +20,10 @@ def _create_turso_client():
     if libsql is None:
         raise ImportError("libsql is not installed. Install it with: uv add libsql")
 
-    # Get configuration from environment variables
-    db_url = os.environ.get("TURSO_DATABASE_URL")
-    auth_token = os.environ.get("TURSO_AUTH_TOKEN")
+    from clippertv.config import EnvConfig
+
+    db_url = EnvConfig.TURSO_DATABASE_URL
+    auth_token = EnvConfig.TURSO_AUTH_TOKEN
 
     if not db_url:
         raise ValueError(

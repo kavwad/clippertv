@@ -3,7 +3,12 @@
 import hashlib
 import os
 
+from dotenv import load_dotenv
 from pydantic import BaseModel
+
+# EnvConfig reads the environment when this module is imported, so a local
+# .env has to be loaded first. Real environment variables win over the file.
+load_dotenv()
 
 
 def _hash_color(name: str) -> str:
@@ -62,7 +67,6 @@ class TransitCategories(BaseModel):
 class AppConfig(BaseModel):
     """Main application configuration."""
 
-    app_title: str = "ClipperTV"
     transit_categories: TransitCategories = TransitCategories()
 
 
@@ -88,52 +92,5 @@ class EnvConfig:
     # Encryption
     ENCRYPTION_KEY: str | None = os.getenv("ENCRYPTION_KEY")
 
-    # Email (for Phase 1.5)
-    EMAIL_PROVIDER: str = os.getenv("EMAIL_PROVIDER", "resend")
-    EMAIL_API_KEY: str | None = os.getenv("EMAIL_API_KEY")
-    EMAIL_FROM: str = os.getenv("EMAIL_FROM", "ClipperTV <reports@clippertv.app>")
-
     # App
-    APP_URL: str = os.getenv("APP_URL", "http://localhost:8501")
-
-    @classmethod
-    def validate(cls) -> None:
-        """
-        Validate required configuration.
-
-        Raises:
-            ValueError: If required environment variables are missing
-        """
-        required = [
-            ("TURSO_DATABASE_URL", cls.TURSO_DATABASE_URL),
-            ("TURSO_AUTH_TOKEN", cls.TURSO_AUTH_TOKEN),
-        ]
-
-        missing = [name for name, value in required if not value]
-        if missing:
-            raise ValueError(f"Missing required config: {', '.join(missing)}")
-
-    @classmethod
-    def validate_auth(cls) -> None:
-        """
-        Validate authentication configuration.
-
-        Raises:
-            ValueError: If authentication variables are missing
-        """
-        required = [
-            ("ENCRYPTION_KEY", cls.ENCRYPTION_KEY),
-        ]
-
-        missing = [name for name, value in required if not value]
-        if missing:
-            raise ValueError(
-                f"Missing required auth config: {', '.join(missing)}\n"
-                "Generate a key with:\n"
-                "  ENCRYPTION_KEY: python -c"
-                ' "from cryptography.fernet import Fernet;'
-                ' print(Fernet.generate_key().decode())"'
-            )
-
-
-env_config = EnvConfig()
+    APP_URL: str = os.getenv("APP_URL", "http://localhost:8000")

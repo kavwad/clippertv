@@ -4,7 +4,11 @@ from unittest.mock import patch
 
 import pytest
 
-from clippertv.ingest.clipper import ClipperUnavailable, validate_and_discover
+from clippertv.ingest.clipper import (
+    ClipperAuthError,
+    ClipperUnavailable,
+    validate_and_discover,
+)
 
 _SAMPLE_CSV = (
     "ACCOUNT NUMBER,START DATE/TIME,END DATE/TIME,"
@@ -31,7 +35,7 @@ def test_validate_success_with_cards(mock_login, mock_download):
 @patch("clippertv.ingest.clipper.login")
 def test_validate_login_failure(mock_login):
     """Failed Clipper login returns None."""
-    mock_login.side_effect = RuntimeError("bad creds")
+    mock_login.side_effect = ClipperAuthError("bad creds")
 
     result = validate_and_discover("user@example.com", "wrong")
     assert result is None
@@ -53,7 +57,7 @@ def test_validate_empty_csv(mock_login, mock_download):
 @patch("clippertv.ingest.clipper.login")
 def test_validate_csv_download_failure(mock_login, mock_download):
     """Login succeeds but CSV download fails returns empty list (not None)."""
-    mock_download.side_effect = RuntimeError("504 timeout")
+    mock_download.side_effect = ClipperAuthError("CSV download failed: 403")
 
     result = validate_and_discover("user@example.com", "password")
     assert result == []
@@ -98,5 +102,25 @@ def test_validate_network_failure_is_unavailable(mock_login):
     import requests
 
     mock_login.side_effect = requests.ConnectionError("proxy refused")
+    with pytest.raises(ClipperUnavailable):
+        validate_and_discover("user@example.com", "password")
+
+
+@patch("clippertv.ingest.clipper.login")
+def test_validate_bug_is_not_a_bad_password(mock_login):
+    """An unexpected error (a bug, a changed page) must not read as "Clipper
+    didn't accept that password": it propagates."""
+    mock_login.side_effect = KeyError("username")
+    with pytest.raises(KeyError):
+        validate_and_discover("user@example.com", "password")
+
+
+@patch("clippertv.ingest.clipper.download_csv")
+@patch("clippertv.ingest.clipper.login")
+def test_validate_download_network_failure_is_unavailable(mock_login, mock_download):
+    """Losing the connection mid-download says nothing about the account."""
+    import requests
+
+    mock_download.side_effect = requests.Timeout("read timed out")
     with pytest.raises(ClipperUnavailable):
         validate_and_discover("user@example.com", "password")
