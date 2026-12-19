@@ -37,11 +37,15 @@ image = (
 
 clippertv_secret = modal.Secret.from_name("clippertv")
 
-# The Modal region nearest the Turso database (see `web`).
+# The Modal region nearest the Turso database (see `dashboard`).
 DB_REGION = "us-west"
 
 
-@app.function(
+# The web functions share one setup. `dashboard` is the one the Cloudflare
+# Worker fetches (kavwad--clippertv-dashboard.modal.run). `web` is the old
+# origin, served until the Worker points at `dashboard`, then removed.
+WEB_FUNCTIONS = ("dashboard", "web")
+_web_options = dict(
     image=image,
     secrets=[clippertv_secret],
     # Next to the database. Turso lives in AWS us-west-2 (Oregon) and every
@@ -59,13 +63,30 @@ DB_REGION = "us-west"
     # container fields many concurrent requests.
     scaledown_window=300,
 )
-@modal.concurrent(max_inputs=100)
-@modal.asgi_app()
-def web():
+
+
+def _fastapi_app():
     # Imported inside the container, not at deploy time.
     from clippertv.web.main import app as fastapi_app
 
     return fastapi_app
+
+
+# Requests enter Modal in Oregon too, instead of the default Virginia, which
+# saves a cross-country trip each way on every request. A routing region can
+# only be set when a function is first deployed, hence the new name.
+@app.function(**_web_options, routing_region=DB_REGION)
+@modal.concurrent(max_inputs=100)
+@modal.asgi_app()
+def dashboard():
+    return _fastapi_app()
+
+
+@app.function(**_web_options)
+@modal.concurrent(max_inputs=100)
+@modal.asgi_app()
+def web():
+    return _fastapi_app()
 
 
 # Pacific hours (24h clock) when the dashboard stays warm. Outside them it
@@ -88,7 +109,9 @@ def keep_warm() -> int:
 
     hour = datetime.now(ZoneInfo("America/Los_Angeles")).hour
     warm = 0 if WARM_END_HOUR <= hour < WARM_START_HOUR else 1
-    modal.Function.from_name("clippertv", "web").update_autoscaler(min_containers=warm)
+    for name in WEB_FUNCTIONS:
+        fn = modal.Function.from_name("clippertv", name)
+        fn.update_autoscaler(min_containers=warm)
     print(f"{hour:02d}:00 Pacific: dashboard min_containers={warm}")
     return warm
 

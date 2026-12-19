@@ -132,9 +132,11 @@ Required in `.env`:
 ## Deployment
 
 Hosted on **Modal** (serverless; warm by day, scale-to-zero overnight). Entry point: `modal_app.py` (repo root):
-- `web` — the FastAPI dashboard as an ASGI app with one warm container (`min_containers=1`),
+- `dashboard` — the FastAPI dashboard as an ASGI app with one warm container (`min_containers=1`),
   in `us-west` next to the Turso database (AWS us-west-2): each query is ~160 ms from us-east.
-  `rebuild` runs there too.
+  Requests enter Modal in us-west too (`routing_region`, fixed at first deploy). The Worker
+  fetches `kavwad--clippertv-dashboard.modal.run`. `web` is the old origin, kept until the
+  Worker moves; then remove it. `rebuild` runs in us-west too.
 - `keep_warm` — cron at 00:00 and 06:00 `America/Los_Angeles` that sets `web`'s warm pool to 0
   overnight and back to 1 in the morning (a deploy resets it to 1). Hours are
   `WARM_START_HOUR` / `WARM_END_HOUR` in `modal_app.py`.
