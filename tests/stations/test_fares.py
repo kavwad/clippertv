@@ -134,17 +134,19 @@ def test_lookups_follow_the_snapshot_in_force_that_day():
 
 
 @pytest.mark.parametrize(
-    ("charged", "listed", "ok"),
+    ("charged", "listed", "operator", "ok"),
     [
-        (4.50, 4.50, True),
-        (4.2188, 4.50, True),  # BART high-value-discount purse: 60/64
-        (1.65, 4.50, True),  # $2.85 transfer credit
-        (2.1094, 5.10, True),  # both
-        (4.25, 4.50, False),
+        (4.50, 4.50, "BART", True),
+        (4.2188, 4.50, "BART", True),  # BART high-value-discount purse: 60/64
+        (1.65, 4.50, "BART", True),  # $2.85 transfer credit
+        (2.1094, 5.10, "BART", True),  # both
+        (4.25, 4.50, "BART", False),
+        (1.15, 4.00, "Caltrain", True),  # transfer credit applies anywhere
+        (3.75, 4.00, "Caltrain", False),  # the HVD purse is BART's alone
     ],
 )
-def test_charged_matches(charged, listed, ok):
-    assert charged_matches(charged, listed) is ok
+def test_charged_matches(charged, listed, operator, ok):
+    assert charged_matches(charged, listed, operator) is ok
 
 
 def test_checked_in_fares_are_sane():

@@ -101,13 +101,9 @@ class FareTable:
         return None
 
 
-def charged_matches(charged: float, listed: float) -> bool:
-    """Whether a Clipper charge is the list fare, allowing for the BART
-    high-value-discount purse and the transfer credit."""
-    candidates = (
-        listed,
-        listed * HVD_RATE,
-        max(listed - TRANSFER_CREDIT, 0.0),
-        max(listed - TRANSFER_CREDIT, 0.0) * HVD_RATE,
-    )
-    return any(abs(charged - c) < 0.011 for c in candidates)
+def charged_matches(charged: float, listed: float, operator: str) -> bool:
+    """Whether a Clipper charge is the list fare, allowing for the transfer
+    credit and, on BART only, the high-value-discount purse."""
+    bases = (listed, max(listed - TRANSFER_CREDIT, 0.0))
+    rates = (1.0, HVD_RATE) if operator == "BART" else (1.0,)
+    return any(abs(charged - b * r) < 0.011 for b in bases for r in rates)

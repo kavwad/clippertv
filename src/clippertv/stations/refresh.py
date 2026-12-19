@@ -261,7 +261,7 @@ def fares_check() -> int:
             continue
         c = counts.setdefault((op, month), [0, 0])
         c[0] += 1
-        c[1] += charged_matches(fare, listed)
+        c[1] += charged_matches(fare, listed, op)
     for (op, month), (n, ok) in sorted(counts.items()):
         print(f"{op} {month}: {ok}/{n} charged the list fare")
     return 0
