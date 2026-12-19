@@ -25,7 +25,7 @@ app.add_middleware(AuthenticationMiddleware, backend=AccessAuthBackend())  # typ
 # Added last so it runs first: refuse forged cross-site form posts before auth.
 # ty can't match Starlette's ParamSpec middleware factory, as with auth above.
 app.add_middleware(
-    SameOriginMiddleware,  # ty: ignore[invalid-argument-type]
+    SameOriginMiddleware,
     trusted_origins=[EnvConfig.APP_URL],
 )
 
