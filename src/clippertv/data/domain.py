@@ -54,7 +54,8 @@ class Ride:
     source: str  # csv | statement | monthly | manual
     journey: int
     transfer: bool  # not the first boarding of its journey
-    prev_operator: str | None = None  # the journey's boarding before this one
+    # an earlier boarding of the same journey was on this operator
+    operator_seen: bool = False
 
 
 @dataclass(frozen=True)

@@ -34,7 +34,7 @@ def discounted_transfer(r: Ride) -> bool:
     """Whether a boarding could have had a transfer discount at the time."""
     if not r.transfer:
         return False
-    if r.prev_operator is not None and r.prev_operator == r.operator:
+    if r.operator_seen:  # e.g. Muni, BART, then Muni again
         return True
     return r.ts.date() >= REGIONAL_TRANSFERS_FROM
 

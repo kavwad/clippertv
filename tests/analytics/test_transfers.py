@@ -11,7 +11,7 @@ _ids = iter(range(1, 10_000))
 
 
 def ride(
-    ts, operator, fare, *, transfer=False, start=None, end=None, src="csv", prev=None
+    ts, operator, fare, *, transfer=False, start=None, end=None, src="csv", seen=False
 ):
     return Ride(
         id=next(_ids),
@@ -26,7 +26,7 @@ def ride(
         source=src,
         journey=0,
         transfer=transfer,
-        prev_operator=prev,
+        operator_seen=seen,
     )
 
 
@@ -93,15 +93,7 @@ def test_cross_operator_transfers_before_regional_discounts_save_nothing():
     rides = [
         ride("2021-03-01T08:00", "BART", 4.0, start="A", end="B"),
         ride("2021-06-01T08:00", "Muni", 2.5),
-        ride(
-            "2021-06-01T08:20",
-            "BART",
-            3.7,
-            transfer=True,
-            start="A",
-            end="B",
-            prev="Muni",
-        ),
+        ride("2021-06-01T08:20", "BART", 3.7, transfer=True, start="A", end="B"),
     ]
     assert transfer_savings(rides, *YEAR_2021).count == 0
     assert not discounted_transfer(rides[2])
@@ -111,14 +103,28 @@ def test_same_operator_transfers_count_in_any_year():
     rides = [
         ride("2021-05-01T09:00", "Muni", 2.5),
         ride("2021-06-01T09:00", "Muni", 2.5),
-        ride("2021-06-01T09:30", "Muni", 0.0, transfer=True, prev="Muni"),
+        ride("2021-06-01T09:30", "Muni", 0.0, transfer=True, seen=True),
     ]
     got = transfer_savings(rides, *YEAR_2021)
     assert (got.free, got.saved) == (1, pytest.approx(2.5))
 
 
 def test_regional_transfers_count_from_launch_day():
-    before = ride("2025-12-09T08:20", "BART", 1.55, transfer=True, prev="Muni")
-    after = ride("2025-12-10T08:20", "BART", 1.55, transfer=True, prev="Muni")
+    before = ride("2025-12-09T08:20", "BART", 1.55, transfer=True)
+    after = ride("2025-12-10T08:20", "BART", 1.55, transfer=True)
     assert not discounted_transfer(before)
     assert discounted_transfer(after)
+
+
+def test_same_operator_transfer_survives_a_different_operator_between():
+    # Muni, BART, Muni in one journey before 2025-12-10: the second Muni ride
+    # still rides on the first one's transfer, and isn't read as a pass month.
+    rides = [
+        ride("2021-06-01T08:00", "Muni", 2.5),
+        ride("2021-06-01T08:20", "BART", 3.7, transfer=True, start="A", end="B"),
+        ride("2021-06-01T09:30", "Muni", 0.0, transfer=True, seen=True),
+        ride("2021-06-03T08:00", "Muni", 2.5),
+        ride("2021-06-03T08:30", "Muni", 0.0, transfer=True, seen=True),
+    ]
+    got = transfer_savings(rides, *YEAR_2021)
+    assert (got.free, got.saved) == (2, pytest.approx(5.0))
