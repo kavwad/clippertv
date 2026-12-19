@@ -1,19 +1,22 @@
-// Chart.js defaults to match style.css
-Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
-Chart.defaults.font.size = 12;
+// Chart.js defaults to match style.css. Chart.js is only loaded on a
+// dashboard that has rides to chart.
 function chartPalette() {
     const css = getComputedStyle(document.documentElement);
     Chart.defaults.color = css.getPropertyValue('--muted').trim();
     Chart.defaults.borderColor = css.getPropertyValue('--hairline').trim();
 }
-chartPalette();
-Chart.defaults.plugins.legend.labels.usePointStyle = true;
-Chart.defaults.plugins.legend.labels.pointStyle = 'rectRounded';
-Chart.defaults.plugins.tooltip.backgroundColor = '#0d2238';
-Chart.defaults.plugins.tooltip.padding = 10;
-Chart.defaults.plugins.tooltip.cornerRadius = 8;
-Chart.defaults.plugins.tooltip.boxPadding = 4;
-Chart.defaults.plugins.tooltip.usePointStyle = true;
+if (window.Chart) {
+    Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+    Chart.defaults.font.size = 12;
+    chartPalette();
+    Chart.defaults.plugins.legend.labels.usePointStyle = true;
+    Chart.defaults.plugins.legend.labels.pointStyle = 'rectRounded';
+    Chart.defaults.plugins.tooltip.backgroundColor = '#0d2238';
+    Chart.defaults.plugins.tooltip.padding = 10;
+    Chart.defaults.plugins.tooltip.cornerRadius = 8;
+    Chart.defaults.plugins.tooltip.boxPadding = 4;
+    Chart.defaults.plugins.tooltip.usePointStyle = true;
+}
 
 // Month labels like "Jan 2025": skip some rather than tilt them
 const monthTicks = { maxRotation: 0, autoSkip: true, autoSkipPadding: 12 };
@@ -34,6 +37,7 @@ function themedSeries(series) {
 }
 
 window.addEventListener('themechange', () => {
+    if (!window.Chart) return;
     chartPalette();
     for (const chart of Object.values(charts)) {
         if (!chart) continue;
@@ -67,7 +71,9 @@ function loadCharts() {
     const status = canvas.previousElementSibling;
     const range = document.getElementById('history');
     const buttons = document.querySelectorAll('[data-metric]');
-    const cache = {};
+    // Both metrics come with the page; /api/<metric> is the fallback.
+    const inline = document.getElementById('chart-data');
+    const cache = inline ? JSON.parse(inline.textContent) : {};
     let metric = 'trips';
 
     function render() {
@@ -256,23 +262,87 @@ document.body.addEventListener('click', function(event) {
     }
 });
 
-// While a new user's first import runs, check every few seconds and reload
-// when it reaches further back or finishes, so the page fills in by itself.
-function watchImport(backTo) {
-    const check = async () => {
+// Keep an open dashboard current. It checks /api/freshness when the tab
+// comes back into view and every so often while it's on screen, and reloads
+// when the rider's data has changed: after the morning import, a bank-card
+// upload's rebuild, or each month a first import adds. Checks come every few
+// seconds while an import or an upload's rebuild is under way. A tab left
+// open but untouched stops checking after a while, so it doesn't keep the
+// server awake overnight; looking at it again starts it up.
+const FAST_CHECK = 5000;
+const SLOW_CHECK = 60000;
+const IDLE_AFTER = 30 * 60000;
+
+function watchFreshness() {
+    const mark = document.getElementById('freshness');
+    if (!mark) return;
+    const version = mark.dataset.version;
+    const importing = mark.dataset.import === 'running';
+    const backTo = mark.dataset.backTo || null;
+    let busy = importing || Boolean(mark.dataset.pending);
+    let lastActive = Date.now();
+    let lastCheck = Date.now();
+    let timer = null;
+
+    // Don't pull the page out from under someone using a control.
+    const editing = () => {
+        const el = document.activeElement;
+        return el && el.matches('input, select, textarea');
+    };
+
+    function schedule() {
+        clearTimeout(timer);
+        timer = null;
+        if (document.hidden) return;
+        if (!busy && Date.now() - lastActive > IDLE_AFTER) return;
+        timer = setTimeout(check, busy ? FAST_CHECK : SLOW_CHECK);
+    }
+
+    async function check() {
+        lastCheck = Date.now();
         try {
-            const resp = await fetch("/api/import-status", { cache: "no-store" });
+            const resp = await fetch('/api/freshness', { cache: 'no-store' });
             if (resp.ok) {
-                const status = await resp.json();
-                if (status.state !== "running" || status.back_to !== backTo) {
+                const now = await resp.json();
+                const changed = now.version !== version
+                    || (importing && (now.state !== 'running' || now.back_to !== backTo));
+                if (changed && !editing()) {
                     location.reload();
                     return;
                 }
+                busy = now.state === 'running' || now.pending || changed;
             }
         } catch (e) {
             // A dropped request: try again next time.
         }
-        setTimeout(check, 5000);
-    };
-    setTimeout(check, 5000);
+        schedule();
+    }
+
+    function wake() {
+        const idle = !timer;
+        lastActive = Date.now();
+        if (document.hidden) return;
+        if (idle && Date.now() - lastCheck > 15000) check();
+        else if (idle) schedule();
+    }
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+            clearTimeout(timer);
+            timer = null;
+        } else {
+            wake();
+        }
+    });
+    for (const type of ['pointerdown', 'keydown', 'scroll', 'focus']) {
+        window.addEventListener(type, () => {
+            lastActive = Date.now();
+            if (!timer && !document.hidden) wake();
+        }, { passive: true });
+    }
+    schedule();
 }
+
+// Scripts are deferred: the page has been parsed by the time this runs.
+if (window.Chart) loadCharts();
+watchFreshness();

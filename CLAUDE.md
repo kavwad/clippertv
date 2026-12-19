@@ -102,9 +102,9 @@ Counts are boardings (every tap-on, $0 transfers included); journeys are a separ
 - `auth.py` - `current_user` / `require_auth` dependencies (verify the Access token, create the user on first sign-in). Routes are sync `def`s, so blocking DB calls run in FastAPI's thread pool
 - `auth_routes.py` - "Not signed in" page and logout (ends the Access session)
 - `settings_routes.py` - Connect or disconnect Clipper, card rename/hide, categories (chips are the categories the rider has ridden), delete account (removes the user, cards, shares and the rides of cards no other user has). Clipper logins from the web are capped per user and overall (`clipper_limit.py`)
-- `routes.py` - Dashboard and API endpoints (reads `monthly_totals` through queries). The headline compares month to date (same days last month) while the data's last fetch falls inside the latest month, whole months otherwise
+- `routes.py` - Dashboard and API endpoints (reads `monthly_totals` through queries). The headline compares month to date (same days last month) while the data's last fetch falls inside the latest month, whole months otherwise. The page renders everything (chart data, rides panel, tables) in one response from a handful of batched queries; each query is a round trip to Turso, so keep new reads batched (`freshness()`, `totals_for_spans()`). `/api/freshness` gives a per-rider `version` that the open dashboard polls (5 s during an import or a pending upload rebuild, 60 s otherwise, only while visible, idle after 30 min) and reloads on change
 - `rides.py` - Rides feed: `/api/rides` (JSON) and `/partials/rides` (HTMX panel), filtered by period, category (`Other` = modes the charts fold away), stop and card, paged by cursor (25 a page). Unfiltered, it opens on the last 2 days that had rides (at most 8). A filter form (mode, year, month, card, stop) sits on top. Chart bars, table cells and stops open it via `data-rides`
-- `static/` - `dashboard.js`, `style.css`
+- `static/` - `dashboard.js`, `style.css`, `vendor/` (Chart.js, htmx, served by the app, not a CDN). `static_files.py` caches `?v=` fingerprinted files for a year
 - `templates/` - Jinja2 templates with Chart.js and HTMX
 
 ### Configuration (`src/clippertv/config.py`)
@@ -132,7 +132,9 @@ Required in `.env`:
 ## Deployment
 
 Hosted on **Modal** (serverless; warm by day, scale-to-zero overnight). Entry point: `modal_app.py` (repo root):
-- `web` — the FastAPI dashboard as an ASGI app with one warm container (`min_containers=1`).
+- `web` — the FastAPI dashboard as an ASGI app with one warm container (`min_containers=1`),
+  in `us-west` next to the Turso database (AWS us-west-2): each query is ~160 ms from us-east.
+  `rebuild` runs there too.
 - `keep_warm` — cron at 00:00 and 06:00 `America/Los_Angeles` that sets `web`'s warm pool to 0
   overnight and back to 1 in the morning (a deploy resets it to 1). Hours are
   `WARM_START_HOUR` / `WARM_END_HOUR` in `modal_app.py`.

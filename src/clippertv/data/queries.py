@@ -41,6 +41,23 @@ def to_yearly(buckets: list[AggregateBucket]) -> list[AggregateBucket]:
 
 
 @dataclass(frozen=True)
+class Freshness:
+    """How current a rider's data is (``QueryLayer.freshness``).
+
+    ``as_of`` is the last successful fetch from Clipper (or the oldest bank
+    card upload, when older). ``version`` changes whenever the rider's totals
+    or fetch stamps do, so an open dashboard can tell it has new data.
+    ``pending`` is a bank-card upload newer than the last rebuild: its rides
+    aren't in the totals yet.
+    """
+
+    most_recent_date: str | None
+    as_of: datetime | None
+    version: str
+    pending: bool
+
+
+@dataclass(frozen=True)
 class RideFilter:
     """Which boardings to list. Dates are inclusive start, exclusive end.
 
@@ -142,59 +159,69 @@ class QueryLayer:
 
     def most_recent_date(self, account_numbers: list[str]) -> str | None:
         """ISO date of the latest boarding."""
-        if not account_numbers:
-            return None
-        ph = _placeholders(len(account_numbers))
-        row = self.conn.execute(
-            f"SELECT MAX(DATE(ts)) FROM boardings WHERE account_number IN ({ph})",
-            account_numbers,
-        ).fetchone()
-        return row[0] if row and row[0] else None
+        return self.freshness(account_numbers).most_recent_date
 
     def data_as_of(self, account_numbers: list[str]) -> datetime | None:
         """When Clipper's ride history for these cards was last fetched (UTC).
+
+        See ``Freshness.as_of``.
+        """
+        return self.freshness(account_numbers).as_of
+
+    def freshness(self, account_numbers: list[str]) -> Freshness:
+        """How current these cards' data is, in one round trip to the database.
 
         The daily import stamps ``users.last_fetched_at`` on each successful
         fetch, rides or not; with several owners, the oldest stamp counts.
         Cards whose owner has never been stamped fall back to the newest
         ``raw_csv.last_seen``, which every import touches on the rows it
-        downloads. A bank card's last upload counts too, when it is older.
+        downloads. A bank card's last upload counts too, when it is older:
+        bank cards are only as fresh as their last upload, which can be weeks
+        old, so a month isn't called complete while its bank-card taps are
+        still on the rider's phone.
         """
         if not account_numbers:
-            return None
+            return Freshness(None, None, "", pending=False)
         ph = _placeholders(len(account_numbers))
         row = self.conn.execute(
             f"""
-            SELECT MIN(u.last_fetched_at)
-            FROM clipper_cards c JOIN users u ON u.id = c.user_id
-            WHERE c.account_number IN ({ph}) AND u.last_fetched_at IS NOT NULL
+            SELECT
+              (SELECT MAX(DATE(ts)) FROM boardings
+               WHERE account_number IN ({ph})),
+              (SELECT MIN(u.last_fetched_at)
+               FROM clipper_cards c JOIN users u ON u.id = c.user_id
+               WHERE c.account_number IN ({ph})
+                 AND u.last_fetched_at IS NOT NULL),
+              (SELECT MAX(last_seen) FROM raw_csv
+               WHERE account_number IN ({ph})),
+              (SELECT MIN(uploaded_at) FROM clipper_cards
+               WHERE account_number IN ({ph}) AND kind = 'bank'
+                 AND uploaded_at IS NOT NULL),
+              (SELECT COUNT(*) || ':' || COALESCE(SUM(boardings), 0) || ':'
+                      || ROUND(COALESCE(SUM(fares + passes + adjustments), 0), 2)
+               FROM monthly_totals WHERE account_number IN ({ph})),
+              EXISTS (
+                SELECT 1 FROM clipper_cards
+                WHERE account_number IN ({ph}) AND kind = 'bank'
+                  AND uploaded_at IS NOT NULL
+                  AND datetime(uploaded_at) > COALESCE(
+                    (SELECT datetime(MAX(finished_at)) FROM rebuild_log), '')
+              )
             """,
-            account_numbers,
+            account_numbers * 6,
         ).fetchone()
-        if not row or not row[0]:
-            row = self.conn.execute(
-                f"SELECT MAX(last_seen) FROM raw_csv WHERE account_number IN ({ph})",
-                account_numbers,
-            ).fetchone()
-        clipper = datetime.fromisoformat(row[0]) if row and row[0] else None
-
-        # Bank cards are only as fresh as their last upload, which can be weeks
-        # old; the oldest one counts, so a month isn't called complete while
-        # its bank-card taps are still on the rider's phone.
-        bank_row = self.conn.execute(
-            f"""
-            SELECT MIN(uploaded_at) FROM clipper_cards
-            WHERE account_number IN ({ph}) AND kind = 'bank'
-              AND uploaded_at IS NOT NULL
-            """,
-            account_numbers,
-        ).fetchone()
-        bank = datetime.fromisoformat(bank_row[0]) if bank_row and bank_row[0] else None
+        recent, fetched, last_seen, uploaded, totals, pending = row
+        clipper_raw = fetched or last_seen
+        clipper = datetime.fromisoformat(clipper_raw) if clipper_raw else None
+        bank = datetime.fromisoformat(uploaded) if uploaded else None
         if clipper is None or bank is None:
-            return clipper or bank
-        if clipper.tzinfo is not None:
-            bank = bank.replace(tzinfo=UTC)
-        return min(clipper, bank)
+            as_of = clipper or bank
+        else:
+            if clipper.tzinfo is not None:
+                bank = bank.replace(tzinfo=UTC)
+            as_of = min(clipper, bank)
+        version = f"{totals}|{clipper_raw or ''}|{uploaded or ''}"
+        return Freshness(recent or None, as_of, version, pending=bool(pending))
 
     def totals_between(
         self, account_numbers: list[str], start: date, end: date
@@ -204,26 +231,34 @@ class QueryLayer:
         Spend is fares plus passes and adjustments bought in the range, the
         same sum ``monthly_totals`` keeps per month.
         """
+        return self.totals_for_spans(account_numbers, [(start, end)])[0]
+
+    def totals_for_spans(
+        self, account_numbers: list[str], spans: Sequence[tuple[date, date]]
+    ) -> list[tuple[int, float]]:
+        """``totals_between`` for several spans, in one round trip."""
         if not account_numbers:
-            return 0, 0.0
+            return [(0, 0.0) for _ in spans]
         ph = _placeholders(len(account_numbers))
-        span = [start.isoformat(), end.isoformat()]
-        count, fares = self.conn.execute(
-            f"""
-            SELECT COUNT(*), COALESCE(SUM(fare), 0) FROM boardings
-            WHERE account_number IN ({ph}) AND ts >= ? AND ts < ?
-            """,
-            [*account_numbers, *span],
+        one = f"""
+            (SELECT COUNT(*) FROM boardings
+             WHERE account_number IN ({ph}) AND ts >= ? AND ts < ?),
+            (SELECT COALESCE(SUM(fare), 0) FROM boardings
+             WHERE account_number IN ({ph}) AND ts >= ? AND ts < ?),
+            (SELECT COALESCE(SUM(amount), 0) FROM purchases
+             WHERE account_number IN ({ph}) AND ts >= ? AND ts < ?
+               AND kind IN ('pass', 'adjustment'))"""
+        params: list = []
+        for start, end in spans:
+            span = [start.isoformat(), end.isoformat()]
+            params += [*account_numbers, *span] * 3
+        row = self.conn.execute(
+            "SELECT " + ",".join([one] * len(spans)), params
         ).fetchone()
-        (bought,) = self.conn.execute(
-            f"""
-            SELECT COALESCE(SUM(amount), 0) FROM purchases
-            WHERE account_number IN ({ph}) AND ts >= ? AND ts < ?
-              AND kind IN ('pass', 'adjustment')
-            """,
-            [*account_numbers, *span],
-        ).fetchone()
-        return int(count), float(fares) + float(bought)
+        return [
+            (int(row[i]), float(row[i + 1]) + float(row[i + 2]))
+            for i in range(0, 3 * len(spans), 3)
+        ]
 
     def rides(
         self,

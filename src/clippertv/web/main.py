@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
+from fastapi.middleware.gzip import GZipMiddleware
 
 from clippertv.config import EnvConfig
 from clippertv.web.auth import auth_exception_handlers
@@ -12,6 +12,7 @@ from clippertv.web.rides import router as rides_router
 from clippertv.web.routes import router
 from clippertv.web.same_origin import SameOriginMiddleware
 from clippertv.web.settings_routes import router as settings_router
+from clippertv.web.static_files import CachedStaticFiles
 
 app = FastAPI(title="ClipperTV", description="Transit trip dashboard")
 
@@ -23,13 +24,18 @@ app.add_middleware(
     trusted_origins=[EnvConfig.APP_URL],
 )
 
+# The dashboard renders its tables into the page; compress them on the way.
+app.add_middleware(GZipMiddleware, minimum_size=1024)
+
 # Exception handlers for auth redirects
 for exc_class, handler in auth_exception_handlers().items():
     app.add_exception_handler(exc_class, handler)
 
 # Static files
 app.mount(
-    "/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static"
+    "/static",
+    CachedStaticFiles(directory=Path(__file__).parent / "static"),
+    name="static",
 )
 
 # Routes — auth first, then settings, then dashboard

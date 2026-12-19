@@ -28,13 +28,12 @@ from fastapi.responses import HTMLResponse
 from clippertv.analytics.categories import kept_categories
 from clippertv.analytics.transfers import discounted_transfer
 from clippertv.config import LOCAL_TZ, config
-from clippertv.data.domain import Purchase, Ride
+from clippertv.data.domain import AggregateBucket, Purchase, Ride
 from clippertv.data.models import ClipperCard, User
 from clippertv.data.queries import QueryLayer, RideFilter
-from clippertv.data.user_store import UserStore
 from clippertv.derive.modes import MUNI_BUS
-from clippertv.web.auth import require_auth
-from clippertv.web.deps import get_queries, get_user_store
+from clippertv.web.auth import require_auth, visible_cards
+from clippertv.web.deps import get_queries
 from clippertv.web.templating import make_templates
 
 router = APIRouter()
@@ -202,17 +201,10 @@ def _recent(page: Page) -> Page:
     return replace(page, rides=kept, next_cursor=_cursor(kept[-1]))
 
 
-def _user_cards(
-    user: User = Depends(require_auth),
-    store: UserStore = Depends(get_user_store),
-) -> list[ClipperCard]:
-    return store.get_user_clipper_cards(user.id)
-
-
 @router.get("/api/rides")
 def rides_json(
     user: User = Depends(require_auth),
-    cards: list[ClipperCard] = Depends(_user_cards),
+    cards: list[ClipperCard] = Depends(visible_cards),
     ql: QueryLayer = Depends(get_queries),
     filters: Filters = Depends(_filters),
     cursor: str | None = None,
@@ -248,7 +240,7 @@ def rides_json(
 def rides_partial(
     request: Request,
     user: User = Depends(require_auth),
-    cards: list[ClipperCard] = Depends(_user_cards),
+    cards: list[ClipperCard] = Depends(visible_cards),
     ql: QueryLayer = Depends(get_queries),
     filters: Filters = Depends(_filters),
     cursor: str | None = None,
@@ -259,11 +251,40 @@ def rides_partial(
     ``day`` is the last day the page before showed, so a day split across
     pages gets one heading.
     """
-    page = _page(user, cards, ql, filters, cursor, PAGE_SIZE)
-    if not cursor and not filters.any:
+    if cursor:
+        page = _page(user, cards, ql, filters, cursor, PAGE_SIZE)
+        ctx = _list(page, filters, last_day=day)
+        return templates.TemplateResponse(request, "partials/ride_items.html", ctx)
+    ctx = panel_context(user, cards, ql, filters)
+    return templates.TemplateResponse(request, "partials/rides.html", ctx)
+
+
+def panel_context(
+    user: User,
+    cards: list[ClipperCard],
+    ql: QueryLayer,
+    filters: Filters | None = None,
+    *,
+    buckets: list[AggregateBucket] | None = None,
+) -> dict:
+    """Everything ``partials/rides.html`` shows: the first page and the panel.
+
+    The dashboard renders the unfiltered panel into the page itself, passing
+    the monthly ``buckets`` it already has so they aren't read twice.
+    """
+    filters = filters or Filters()
+    page = _page(user, cards, ql, filters, None, PAGE_SIZE)
+    if not filters.any:
         page = _recent(page)
-    items = _items(page, last_day=day)
-    ctx: dict = {
+    ctx = _list(page, filters, last_day=None)
+    ctx.update(_panel(page, ql, filters, buckets))
+    return ctx
+
+
+def _list(page: Page, filters: Filters, *, last_day: str | None) -> dict:
+    """One page of the ride list and the link to the next."""
+    items = _items(page, last_day=last_day)
+    return {
         "items": items,
         "more_url": (
             "/partials/rides?"
@@ -272,14 +293,14 @@ def rides_partial(
             else None
         ),
     }
-    if cursor:
-        return templates.TemplateResponse(request, "partials/ride_items.html", ctx)
-
-    ctx.update(_panel(page, ql, filters, user))
-    return templates.TemplateResponse(request, "partials/rides.html", ctx)
 
 
-def _panel(page: Page, ql: QueryLayer, filters: Filters, user: User) -> dict:
+def _panel(
+    page: Page,
+    ql: QueryLayer,
+    filters: Filters,
+    buckets: list[AggregateBucket] | None,
+) -> dict:
     """Heading, totals and passes for the panel around the list."""
     title = [
         part
@@ -297,7 +318,7 @@ def _panel(page: Page, ql: QueryLayer, filters: Filters, user: User) -> dict:
         "total": None,
         "passes": [],
     }
-    ctx["form"] = _form(page, ql, filters)
+    ctx["form"] = _form(page, ql, filters, buckets)
     if not filters.any:
         ctx["title"] = "Recent rides"
         return ctx
@@ -317,9 +338,15 @@ def _panel(page: Page, ql: QueryLayer, filters: Filters, user: User) -> dict:
 _MONTHS = [(f"{m:02d}", date(2000, m, 1).strftime("%B")) for m in range(1, 13)]
 
 
-def _form(page: Page, ql: QueryLayer, filters: Filters) -> dict:
+def _form(
+    page: Page,
+    ql: QueryLayer,
+    filters: Filters,
+    buckets: list[AggregateBucket] | None,
+) -> dict:
     """Choices and current values for the panel's filter controls."""
-    buckets = ql.monthly_by_category(list(page.cards))
+    if buckets is None:
+        buckets = ql.monthly_by_category(list(page.cards))
     counts: dict[str, int] = {}
     for b in buckets:
         counts[b.category] = counts.get(b.category, 0) + b.count

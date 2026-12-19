@@ -1,0 +1,137 @@
+"""The dashboard loads in one request, and tells an open page about new data."""
+
+import json
+import re
+
+import libsql
+import pytest
+from fastapi.testclient import TestClient
+
+from clippertv.auth.crypto import CredentialEncryption
+from clippertv.data.db import Database
+from clippertv.data.migrate import migrate
+from clippertv.data.queries import QueryLayer
+from clippertv.data.user_store import UserStore
+from clippertv.derive.rebuild import rebuild
+from clippertv.web import auth as web_auth
+from clippertv.web.cf_access import HEADER_NAME, AccessVerifier
+from clippertv.web.deps import get_queries, get_user_store
+from clippertv.web.main import app
+from clippertv.web.templating import static_url
+
+
+class CountingDatabase(Database):
+    """A Database that counts its statements (each is a round trip to Turso)."""
+
+    def __init__(self, conn) -> None:
+        super().__init__(lambda: conn)
+        self.count = 0
+
+    def execute(self, sql, params=()):
+        self.count += 1
+        return super().execute(sql, params)
+
+
+@pytest.fixture
+def env(monkeypatch):
+    conn = libsql.connect(":memory:")
+    migrate(conn)
+    store = UserStore(
+        client=conn, crypto=CredentialEncryption(CredentialEncryption.generate_key())
+    )
+    db = CountingDatabase(conn)
+    app.dependency_overrides[get_user_store] = lambda: store
+    app.dependency_overrides[get_queries] = lambda: QueryLayer(db)
+    monkeypatch.setattr(web_auth.EnvConfig, "CF_ACCESS_TEAM_DOMAIN", "t.example")
+    monkeypatch.setattr(web_auth.EnvConfig, "CF_ACCESS_AUD", "aud")
+    monkeypatch.setattr(AccessVerifier, "email_from_token", lambda _self, t: t)
+    yield store, conn, db
+    app.dependency_overrides.clear()
+
+
+def _client(user) -> TestClient:
+    return TestClient(
+        app, headers={HEADER_NAME: user.email, "Sec-Fetch-Site": "same-origin"}
+    )
+
+
+def _ride(conn, trip_id: str, when: str, fare: float = 3.0) -> None:
+    conn.execute(
+        "INSERT INTO raw_csv (trip_id, account_number, start_datetime,"
+        " start_location, fare, operator, last_seen)"
+        " VALUES (?, '900', ?, 'Castro', ?, 'Muni', '2026-12-19 10:00:00')",
+        [trip_id, when, fare],
+    )
+    conn.commit()
+    rebuild(Database(lambda: conn))
+
+
+@pytest.fixture
+def rider(env):
+    store, conn, _db = env
+    user = store.create_user("a@example.com")
+    store.set_clipper_credentials(user.id, "c@example.com", "pw")
+    store.discover_and_sync_cards(user.id, ["900"])
+    _ride(conn, "t1", "2026-11-03T08:00:00")
+    _ride(conn, "t2", "2026-12-02T08:00:00")
+    return user
+
+
+def test_page_carries_charts_rides_and_tables(env, rider):
+    _store, _conn, db = env
+    db.count = 0
+    page = _client(rider).get("/").text
+
+    charts = json.loads(
+        re.search(r'id="chart-data">(.*?)</script>', page, re.S).group(1)
+    )
+    assert set(charts) == {"trips", "costs"}
+    assert charts["trips"]["periods"] == ["2026-11", "2026-12"]
+    assert 'id="rides"' in page and "Recent rides" in page
+    assert "Castro" in page
+    assert 'id="annual"' in page and 'id="monthly"' in page
+    # Nothing left for the browser to fetch before the page is complete.
+    assert 'hx-trigger="load"' not in page
+    # Dashboard reads are batched: each statement is a round trip.
+    assert db.count <= 7
+
+
+def test_freshness_moves_when_new_rides_land(env, rider):
+    _store, conn, _db = env
+    client = _client(rider)
+    before = client.get("/api/freshness").json()
+    assert before["pending"] is False
+    page = client.get("/").text
+    assert f'data-version="{before["version"]}"' in page
+
+    _ride(conn, "t3", "2026-12-03T08:00:00")
+    assert client.get("/api/freshness").json()["version"] != before["version"]
+
+
+def test_freshness_is_pending_until_an_upload_is_rebuilt(env, rider):
+    _store, conn, _db = env
+    conn.execute(
+        "UPDATE clipper_cards SET kind = 'bank', uploaded_at = '2999-01-01 00:00:00'"
+    )
+    conn.commit()
+    client = _client(rider)
+    assert client.get("/api/freshness").json()["pending"] is True
+    assert 'data-pending="1"' in client.get("/").text
+
+    conn.execute("UPDATE clipper_cards SET uploaded_at = '2000-01-01 00:00:00'")
+    conn.commit()
+    assert client.get("/api/freshness").json()["pending"] is False
+
+
+def test_static_files_are_cached():
+    client = TestClient(app)
+    versioned = client.get(static_url("dashboard.js"))
+    assert versioned.headers["cache-control"] == "public, max-age=31536000, immutable"
+    font = client.get("/static/dm-sans-latin-wght-normal.woff2")
+    assert font.headers["cache-control"] == "public, max-age=86400"
+
+
+def test_scripts_are_served_from_the_app(env, rider):
+    page = _client(rider).get("/").text
+    assert "unpkg.com" not in page and "jsdelivr" not in page
+    assert static_url("vendor/chart-4.4.1.umd.min.js") in page

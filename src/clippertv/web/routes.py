@@ -16,12 +16,13 @@ from clippertv.analytics.summary import compare_totals, compute_summary, month_t
 from clippertv.analytics.transfers import TransferSavings, transfer_savings
 from clippertv.config import LOCAL_TZ, config
 from clippertv.data.domain import AggregateBucket
-from clippertv.data.models import User
+from clippertv.data.models import ClipperCard, User
 from clippertv.data.queries import QueryLayer, RideFilter, to_yearly
 from clippertv.data.user_store import UserStore
 from clippertv.ingest.bankcard import due_for_upload
-from clippertv.web.auth import require_auth
+from clippertv.web.auth import all_cards, require_auth, visible_cards
 from clippertv.web.deps import get_queries, get_user_store
+from clippertv.web.rides import panel_context
 from clippertv.web.templating import make_templates
 
 router = APIRouter()
@@ -30,23 +31,30 @@ templates = make_templates()
 RIDER_COLORS = ["#0099CC", "#00A55E", "#FDB813", "#BA0C2F", "#6C6C6C", "#4DD0E1"]
 
 
-def user_accounts(
-    user: User = Depends(require_auth),
-    store: UserStore = Depends(get_user_store),
-) -> list[str]:
+def user_accounts(cards: list[ClipperCard] = Depends(visible_cards)) -> list[str]:
     """Account numbers of the signed-in user's cards."""
-    return [c.account_number for c in store.get_user_clipper_cards(user.id)]
+    return [c.account_number for c in cards]
 
 
-def _dashboard_context(user: User, accounts: list[str], ql: QueryLayer) -> dict:
-    """Build template context for the authenticated user."""
+def _dashboard_context(user: User, cards: list[ClipperCard], ql: QueryLayer) -> dict:
+    """Build template context for the authenticated user.
+
+    Everything the page shows is rendered into it, charts' data, the rides
+    panel and the tables included, so it loads in one request. Each query
+    is a round trip to the database, so the few here are batched.
+    """
     keep = user.display_categories
     rider = user.public_label
+    accounts = [c.account_number for c in cards]
 
+    fresh = ql.freshness(accounts)
+    base = {"rider": rider, "stats": None, "has_cards": bool(accounts)}
+    base["version"] = fresh.version
+    base["pending"] = fresh.pending
     raw_monthly = ql.monthly_by_category(accounts)
     monthly = collapse_categories(raw_monthly, keep=keep)
     if not monthly:
-        return {"rider": rider, "stats": None, "has_cards": bool(accounts)}
+        return base
 
     # Current and previous month for summary: months with rides, so a pass
     # bought on the 1st doesn't make an empty month "this month".
@@ -60,9 +68,8 @@ def _dashboard_context(user: User, accounts: list[str], ql: QueryLayer) -> dict:
     prev_buckets = (
         [b for b in monthly if b.period == prev_period] if prev_period else []
     )
-    recent_date = ql.most_recent_date(accounts)
-    fetched = ql.data_as_of(accounts)
-    as_of = _local_date(fetched) if fetched else None
+    recent_date = fresh.most_recent_date
+    as_of = _local_date(fresh.as_of) if fresh.as_of else None
     mtd = month_to_date(current_period, as_of) if as_of else None
 
     most_used_count = 0
@@ -74,9 +81,12 @@ def _dashboard_context(user: User, accounts: list[str], ql: QueryLayer) -> dict:
 
     if mtd:
         # The month is still under way: compare with the same days last month.
+        now_totals, prev_totals = ql.totals_for_spans(
+            accounts, [(mtd.start, mtd.end), (mtd.prev_start, mtd.prev_end)]
+        )
         stats = compare_totals(
-            ql.totals_between(accounts, mtd.start, mtd.end),
-            ql.totals_between(accounts, mtd.prev_start, mtd.prev_end),
+            now_totals,
+            prev_totals,
             most_used_mode=most_used_mode,
             most_recent_date=recent_date,
         )
@@ -113,7 +123,13 @@ def _dashboard_context(user: User, accounts: list[str], ql: QueryLayer) -> dict:
     stats_dict["most_recent_month_is_january"] = recent_dt.month == 1
 
     return {
-        "rider": rider,
+        **base,
+        **panel_context(user, cards, ql, buckets=raw_monthly),
+        **_table_context(user, raw_monthly),
+        "charts": {
+            "trips": _buckets_to_chartjs(monthly, value="count"),
+            "costs": _buckets_to_chartjs(monthly, value="fare"),
+        },
         "stats": stats_dict,
         "most_used_count": most_used_count,
         "saved_month": month_saved,
@@ -128,32 +144,30 @@ def _dashboard_context(user: User, accounts: list[str], ql: QueryLayer) -> dict:
 def dashboard(
     request: Request,
     user: User = Depends(require_auth),
-    accounts: list[str] = Depends(user_accounts),
+    cards: list[ClipperCard] = Depends(all_cards),
     ql: QueryLayer = Depends(get_queries),
-    store: UserStore = Depends(get_user_store),
 ):
     """Render the main dashboard page."""
-    if not user.credentials_encrypted and not accounts:
+    shown = [c for c in cards if not c.hidden]
+    if not user.credentials_encrypted and not shown:
         # Signed in at Cloudflare but has neither connected Clipper nor
         # uploaded a bank card's trips. (Someone who disconnected Clipper
         # keeps their cards and their dashboard.)
         return RedirectResponse("/settings", status_code=303)
-    ctx = _dashboard_context(user, accounts, ql)
+    ctx = _dashboard_context(user, shown, ql)
     ctx["user"] = user
     if ctx["stats"] is None:
         # Hidden cards count: "no rides found" is only for an account without.
-        ctx["has_cards"] = bool(
-            store.get_user_clipper_cards(user.id, include_hidden=True)
-        )
+        ctx["has_cards"] = bool(cards)
     ctx["import_state"] = import_state(user)
     if ctx["import_state"]:
-        back_to = ql.first_period(accounts)
+        back_to = ql.first_period([c.account_number for c in shown])
         ctx["back_to"] = back_to
         ctx["back_to_label"] = (
             datetime.strptime(back_to, "%Y-%m").strftime("%B %Y") if back_to else None
         )
     now = datetime.now(UTC).replace(tzinfo=None)
-    due = due_for_upload(store.get_user_clipper_cards(user.id), now)
+    due = due_for_upload(shown, now)
     if due:
         last_month = (now.replace(day=1) - timedelta(days=1)).strftime("%B")
         names = [c.card_name for c in due]
@@ -178,18 +192,27 @@ def import_state(user: User) -> str | None:
     return "stalled" if user.fetch_failures or user.needs_reauth else "running"
 
 
-@router.get("/api/import-status")
-def get_import_status(
+@router.get("/api/freshness")
+def get_freshness(
     user: User = Depends(require_auth),
     accounts: list[str] = Depends(user_accounts),
     ql: QueryLayer = Depends(get_queries),
 ):
-    """The first import's state and how far back its rides reach so far.
+    """Whether the rider's data has changed since the dashboard was rendered.
 
-    The dashboard polls this while the import runs and reloads when it moves.
+    The open dashboard polls this and reloads when ``version`` moves: after
+    the daily import, a bank-card upload's rebuild, or each month a first
+    import adds. ``state`` and ``back_to`` follow a first import; ``pending``
+    is an upload still waiting for its rebuild, so the page checks sooner.
     """
     state = import_state(user)
-    return {"state": state, "back_to": ql.first_period(accounts) if state else None}
+    fresh = ql.freshness(accounts)
+    return {
+        "version": fresh.version,
+        "pending": fresh.pending,
+        "state": state,
+        "back_to": ql.first_period(accounts) if state else None,
+    }
 
 
 @router.get("/api/trips")
@@ -283,14 +306,13 @@ def get_table_html(
     return templates.TemplateResponse(
         request,
         "partials/tables.html",
-        _table_context(user, accounts, ql),
+        _table_context(user, ql.monthly_by_category(accounts)),
     )
 
 
-def _table_context(user: User, accounts: list[str], ql: QueryLayer) -> dict:
-    """Build table data for the user's accounts."""
+def _table_context(user: User, raw_monthly: list[AggregateBucket]) -> dict:
+    """Build table data from the user's monthly totals."""
     keep = user.display_categories
-    raw_monthly = ql.monthly_by_category(accounts)
     monthly = collapse_categories(raw_monthly, keep=keep)
     yearly = collapse_categories(to_yearly(raw_monthly), keep=keep)
 

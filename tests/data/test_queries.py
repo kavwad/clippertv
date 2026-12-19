@@ -176,3 +176,14 @@ def test_data_as_of_reads_the_last_fetch(rides_ql):
     assert rides_ql.data_as_of(["A"]) == datetime(2026, 4, 2, 13, 0)
     # Two owners: the staler fetch.
     assert rides_ql.data_as_of(["A", "B"]) == datetime(2026, 4, 1, 13, 0)
+
+
+def test_totals_for_spans_matches_totals_between(rides_ql):
+    spans = [
+        (date(2026, 3, 1), date(2026, 3, 3)),
+        (date(2026, 2, 1), date(2026, 3, 1)),
+    ]
+    assert rides_ql.totals_for_spans(["A", "B"], spans) == [
+        rides_ql.totals_between(["A", "B"], *span) for span in spans
+    ]
+    assert rides_ql.totals_for_spans([], spans) == [(0, 0.0), (0, 0.0)]
