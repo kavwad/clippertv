@@ -334,5 +334,149 @@ def refresh_cards(
     )
 
 
-from clippertv.config import EnvConfig, config
-from clippertv.data.db import Database
+@router.post("/clipper/disconnect")
+def disconnect_clipper(
+    user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
+):
+    """Forget the Clipper login. Rides already imported stay on the dashboard."""
+    store.disconnect_clipper(user.id)
+    return Response(status_code=200, headers={"HX-Redirect": "/settings"})
+
+
+DELETE_CONFIRMATION = "delete"
+
+
+@router.post("/delete-account")
+def delete_account(
+    request: Request,
+    user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
+    confirm: str = Form(""),
+):
+    """Delete the account and its rides, then sign out."""
+    if confirm.strip().lower() != DELETE_CONFIRMATION:
+        return _error_banner(request, f'Type "{DELETE_CONFIRMATION}" to confirm.')
+    store.delete_user(user)
+    behind_access = EnvConfig.CF_ACCESS_TEAM_DOMAIN and EnvConfig.CF_ACCESS_AUD
+    target = ACCESS_LOGOUT_PATH if behind_access else "/"
+    return Response(status_code=200, headers={"HX-Redirect": target})
+
+
+# --- Contactless bank cards ---
+
+
+def _bank_context(store: UserStore, user_id: str, cards: list) -> dict:
+    bank_cards = [c for c in cards if c.kind == "bank"]
+    return {
+        "bank_cards": bank_cards,
+        "bank_rides": store.bank_card_rides(user_id) if bank_cards else {},
+        "bank_due": {
+            c.id
+            for c in due_for_upload(bank_cards, datetime.now(UTC).replace(tzinfo=None))
+        },
+    }
+
+
+def _upload_result(
+    request: Request,
+    store: UserStore,
+    user: User,
+    *,
+    error: str | None = None,
+    message: str | None = None,
+) -> HTMLResponse:
+    cards = store.get_user_clipper_cards(user.id, include_hidden=True)
+    return templates.TemplateResponse(
+        request,
+        "partials/bank_upload_result.html",
+        {
+            "error": error,
+            "message": message,
+            "cards": cards,
+            **_bank_context(store, user.id, cards),
+        },
+    )
+
+
+def _short(day: datetime) -> str:
+    return f"{day:%b} {day.day}, {day.year}"
+
+
+@router.post("/bank-cards/upload", response_class=HTMLResponse)
+def upload_bank_history(
+    request: Request,
+    file: Annotated[UploadFile, File()],
+    user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
+    db: Database = Depends(get_db),
+    card_id: Annotated[str, Form()] = "new",
+    new_card_name: Annotated[str, Form()] = "",
+):
+    """Store a bank card trip history CSV the rider downloaded from Clipper."""
+    raw = file.file.read(MAX_BYTES + 1)
+    if len(raw) > MAX_BYTES:
+        return _upload_result(
+            request, store, user, error="That file is too big to be a trip history."
+        )
+    try:
+        rides = parse_bankcard_csv(raw.decode("utf-8-sig"))
+    except UnicodeDecodeError:
+        return _upload_result(
+            request,
+            store,
+            user,
+            error="That isn't a CSV file. Upload the file Clipper downloads.",
+        )
+    except NotBankCardCsv as e:
+        return _upload_result(request, store, user, error=str(e))
+
+    if card_id == "new":
+        name = new_card_name.strip()[:50] or "Bank card"
+        card = store.create_bank_card(user.id, name)
+    else:
+        card = store.get_clipper_card(card_id)
+        if not card or card.user_id != user.id or card.kind != "bank":
+            return Response("Card not found", status_code=404)
+
+    stored = store_bank_rides(db, user.id, card.account_number, rides)
+    if stored.new or stored.updated or stored.moved:
+        request_rebuild()
+
+    return _upload_result(
+        request, store, user, message=_upload_message(card.card_name, stored)
+    )
+
+
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
+def _upload_message(card_name: str, stored: BankStoreResult) -> str:
+    """What an upload did, in a sentence or two."""
+    if not stored.seen:
+        return f"That file has no rides. Saved as {card_name}'s latest upload."
+    head = f"{card_name}: {_plural(stored.seen, 'ride')}"
+    if stored.first and stored.last:
+        head += f" from {_short(stored.first)} to {_short(stored.last)}"
+    parts = [head + "."]
+    already = stored.seen - stored.new - stored.updated - stored.moved
+    already -= stored.on_clipper_card
+    if stored.new:
+        tail = f", {already} already here" if already else ""
+        parts.append(f"{stored.new} new{tail}.")
+    elif already:
+        parts.append("All were already here.")
+    if stored.updated:
+        parts.append(f"{stored.updated} corrected.")
+    if stored.moved:
+        parts.append(f"{stored.moved} moved here from another of your bank cards.")
+    if stored.on_clipper_card:
+        n = stored.on_clipper_card
+        parts.append(
+            f"{_plural(n, 'ride')} already on your Clipper card"
+            f" {'was' if n == 1 else 'were'} left out."
+        )
+    if stored.new or stored.updated or stored.moved:
+        parts.append("Your dashboard will show them in a minute or two.")
+    return " ".join(parts)
