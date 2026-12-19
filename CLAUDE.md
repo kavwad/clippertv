@@ -72,7 +72,7 @@ that filled them is in git history (`src/clippertv/ingest/backfill.py`, removed 
 - `fares.py` - Dated fare snapshots (`add_snapshot`), `FareTable.price(from, to, day)`, and `charged_matches` (allows the BART HVD purse and the $2.85 transfer credit)
 - `refresh.py` - `clippertv-stations refresh` (feeds → checked-in CSVs; falls back to the Mobility Database mirror), `check` and `fares`
 - `data/stations.csv`, `data/distances.csv`, `data/fares.csv` - Checked in; review the diff after a refresh. The rebuild copies them into `stations` / `station_distances` (both directions) / `fares` and sets `boardings.station_id` / `end_station_id` / `list_fare`
-Fares are published adult fares (GTFS v1 rules; the cheapest that applies). A refresh adds a snapshot only when prices change, dated by the feed's first service day: correct `effective_from` in `fares.csv` to the agency's announced date. Golden Gate Ferry fares aren't in its feed. Rides before a system's first snapshot get no `list_fare`.
+Fares are published adult fares (GTFS v1 rules; the cheapest that applies). A refresh adds a snapshot only when prices change, dated by the feed's first service day: correct `effective_from` in `fares.csv` to the agency's announced date. Golden Gate Ferry fares aren't in its feed. Rides before a system's first snapshot get no `list_fare`. Pre-2026 snapshots came from archived feeds; see the `fares.py` docstring for their dates and the Caltrain Clipper discount.
 Muni and buses get no station: Clipper records only the tap-on stop, often just the line.
 
 Counts are boardings (every tap-on, $0 transfers included); journeys are a separate count. Spend = fares + passes + adjustments; reloads fund fares and are not spend.

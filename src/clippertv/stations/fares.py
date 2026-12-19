@@ -9,6 +9,15 @@ the CSV by hand; the refresh never rewrites an existing snapshot.
 
 A ride before a system's first snapshot has no list fare: prices from a later
 snapshot would be wrong for it.
+
+Snapshots before 2026 were loaded once from the Mobility Database's archived
+feeds (Dec 2026) and dated against the fares Clipper actually charged: BART
+2020-01-01 (in effect by then), 2022-07-01, 2024-01-01, 2025-01-01; Caltrain
+2020-01-01 (in effect by then) and 2025-07-01. Until 2026 Caltrain charged
+Clipper riders $0.55 less than its published fare, so those Caltrain snapshots
+store the Clipper price. The archived SF Bay Ferry feeds lagged its real fares,
+so ferry history starts with the current snapshot. Known misses: BART's
+half-price Septembers (2021, 2022) and Caltrain pass months ($0 rides).
 """
 
 from __future__ import annotations
