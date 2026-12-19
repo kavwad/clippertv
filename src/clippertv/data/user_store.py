@@ -89,6 +89,19 @@ InviteResult = Literal[
 ]
 
 
+# Every table keyed by a card's account number: raw sources, then derived.
+_RIDE_TABLES = (
+    "raw_csv",
+    "raw_statement",
+    "raw_monthly",
+    "manual_trips",
+    "trips",
+    "boardings",
+    "purchases",
+    "monthly_totals",
+)
+
+
 def _normalize_email(email: str) -> str:
     return email.strip().lower()
 
@@ -189,6 +202,54 @@ class UserStore:
             [credentials_encrypted, now, user_id],
         )
         self.client.commit()
+
+    def disconnect_clipper(self, user_id: str) -> None:
+        """Forget the stored Clipper login; the daily import stops for this user.
+
+        Cards and rides stay, so the dashboard still shows the history.
+        """
+        now = datetime.now().isoformat()
+        self.client.execute(
+            "UPDATE users SET credentials_encrypted = NULL, needs_reauth = 0,"
+            " fetch_failures = 0, updated_at = ? WHERE id = ?",
+            [now, user_id],
+        )
+        self.client.commit()
+
+    def delete_user(self, user: User) -> list[str]:
+        """Delete a user, their cards, shares and rides; return accounts erased.
+
+        A card another user also has keeps its rides (they are that user's
+        too); only the deleted user's link to it goes. Raw and derived rows go
+        together, so nothing comes back on the next rebuild.
+        """
+        accounts = [
+            c.account_number
+            for c in self.get_user_clipper_cards(user.id, include_hidden=True)
+        ]
+        erase = []
+        for account in accounts:
+            row = self.client.execute(
+                "SELECT COUNT(*) FROM clipper_cards"
+                " WHERE account_number = ? AND user_id != ?",
+                [account, user.id],
+            ).fetchone()
+            if not row or not row[0]:
+                erase.append(account)
+        for account in erase:
+            for table in _RIDE_TABLES:
+                self.client.execute(
+                    f"DELETE FROM {table} WHERE account_number = ?", [account]
+                )
+        self.client.execute("DELETE FROM clipper_cards WHERE user_id = ?", [user.id])
+        self.client.execute(
+            "DELETE FROM comparison_shares WHERE inviter_user_id = ?"
+            " OR invitee_user_id = ? OR invitee_email = ?",
+            [user.id, user.id, _normalize_email(user.email)],
+        )
+        self.client.execute("DELETE FROM users WHERE id = ?", [user.id])
+        self.client.commit()
+        return erase
 
     def update_display_categories(
         self, user_id: str, categories: list[str] | None
