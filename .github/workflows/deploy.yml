@@ -44,6 +44,8 @@ jobs:
       # current; the image itself is built remotely from pyproject + uv.lock.
       # Schema first, so the new code never runs against an old schema.
       - name: Migrate database
+        # A container that can't start makes `modal run` retry forever.
+        timeout-minutes: 10
         run: uv run --locked modal run modal_migrate.py
 
       - name: Deploy
