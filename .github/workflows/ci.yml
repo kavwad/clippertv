@@ -1,0 +1,125 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+
+      - run: uv sync --locked
+
+      - name: Lint
+        run: uv run ruff check .
+
+      - name: Format
+        run: uv run ruff format --check .
+
+      # No path arguments: the checked file set is [tool.ty.src] / [tool.ruff] in
+      # pyproject.toml, so CI can't silently skip a directory the config includes.
+      - name: Type check
+        run: uv run ty check
+
+      - name: Test
+        run: uv run pytest --tb=short
+
+  # Fails a change only on advisories it adds; audit.yml tracks the ones already
+  # on main. Both sides are audited against the same database in the same run,
+  # keyed by (package, advisory), so a bump inside a vulnerable range isn't new.
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The base: the PR's base, or main before the push. If there is none, or a
+      # force-push left it unreachable, the audit below runs strict.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: base
+        if: github.event.pull_request.base.sha || (github.event.before && github.event.before != '0000000000000000000000000000000000000000')
+        continue-on-error: true
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.before }}
+          path: .base
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+
+      # `--locked` asserts the lock is in sync with pyproject.toml, so a
+      # hand-edited manifest fails here. The command and its JSON are preview
+      # features; uv majors are held for review, so a change can't land unattended.
+      # uv exits 0 clean, 1 on advisories, 2 on most errors (reason on stderr).
+      # Some errors exit 1 with no output, so an empty report is an error too.
+      - name: Fail on advisories this change adds
+        env:
+          HAVE_BASE: ${{ steps.base.outcome == 'success' }}
+        run: |
+          audit() {
+            out=$1; shift; rc=0
+            uv audit --preview-features audit-command,json-output --output-format json "$@" > "$out" 2> audit.err || rc=$?
+            if [ "$rc" -gt 1 ] || [ ! -s "$out" ]; then cat audit.err >&2; echo "::error::uv audit failed (exit $rc)"; exit 2; fi
+          }
+          audit head.json --locked
+          if [ "$HAVE_BASE" = true ]; then
+            audit base.json --frozen --directory .base
+          else
+            echo "::warning::No base commit to compare against; every advisory counts as new."
+            echo '{"vulnerabilities": []}' > base.json
+          fi
+          python3 - head.json base.json <<'PY'
+          import json, sys
+
+          def advisories(path):
+              found = json.load(open(path))["vulnerabilities"]
+              return {(v["dependency"]["name"], v["id"]): v for v in found}
+
+          head, base = advisories(sys.argv[1]), advisories(sys.argv[2])
+          for key in head.keys() & base.keys():
+              print(f"already on base: {key[0]} {key[1]}")
+          added = head.keys() - base.keys()
+          for key in sorted(added):
+              v = head[key]
+              fix = ", ".join(v["fix_versions"]) or "no fix yet"
+              print(f"::error::{key[0]} {v['dependency']['version']}: {key[1]} {v['summary']} (fixed in {fix})")
+          sys.exit(1 if added else 0)
+          PY
+
+  dependabot-automerge:
+    needs: [test, audit]
+    if: github.event_name == 'pull_request' && github.actor == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Fetch Dependabot metadata
+        id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+
+      # CI is the merge test. `test` runs ruff and ty before pytest, so a bump
+      # that tightens what they enforce fails that job, skips this one, and the
+      # PR waits red for a human on its own. The rule set is pinned in
+      # pyproject.toml rather than inherited from ruff's defaults, so a bump
+      # can't silently redefine it either. Majors are held.
+      - name: Merge non-major updates
+        if: steps.meta.outputs.update-type != 'version-update:semver-major'
+        run: gh pr merge --squash --delete-branch "$PR_URL"
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

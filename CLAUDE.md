@@ -119,8 +119,16 @@ uv run modal run modal_app.py::ingest   # one-off ingest (e.g. backfill a gap)
   Cloudflare Access protects that hostname and handles sign-in; the Worker
   forwards Access's JWT header to Modal, and the app rejects requests without a
   valid one (so hitting `*.modal.run` directly gets the "not signed in" page).
-- **CI**: `.github/workflows/deploy.yml` runs `modal deploy` on push to `main`
-  (needs `MODAL_TOKEN_ID` / `MODAL_TOKEN_SECRET` GitHub secrets).
+- **CI** (`.github/workflows/ci.yml`, on every PR and push to `main`): ruff lint,
+  ruff format check, `ty check`, pytest, and a `uv audit` that fails a change only
+  on advisories it adds. Dependabot (`.github/dependabot.yml`, weekly on Mondays)
+  opens uv and GitHub Actions bumps; minor/patch PRs auto-merge once CI is green,
+  majors wait for review. `audit.yml` runs daily and keeps one `security-audit`
+  issue open while main's lock has known advisories.
+- **CD**: `.github/workflows/deploy.yml` runs `modal deploy` after CI passes on a
+  push to `main` (or by hand via workflow_dispatch). Needs `MODAL_TOKEN_ID` /
+  `MODAL_TOKEN_SECRET` GitHub secrets. Dependabot auto-merges don't trigger a
+  deploy; they ship with the next push.
 
 ## Code Style
 - **Imports**: stdlib → third-party → local

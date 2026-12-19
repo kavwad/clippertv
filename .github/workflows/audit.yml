@@ -1,0 +1,166 @@
+name: Audit
+
+# CI fails a change only on advisories it adds, so one already on main blocks
+# nothing. This workflow keeps those visible: while main's lock has advisories
+# it holds one issue open (label `security-audit`) listing them with the command
+# that clears them, and closes it once main audits clean.
+#
+# Optional: with a GitHub App configured (vars.AUDIT_APP_ID,
+# secrets.AUDIT_APP_PRIVATE_KEY) it also runs that command and opens or
+# refreshes a PR from `audit/fix`. It needs the app's token because CI on a PR
+# opened with GITHUB_TOKEN waits for manual approval. Don't auto-merge that PR.
+
+on:
+  schedule:
+    - cron: "17 13 * * *" # daily: advisories land any day
+  push:
+    branches: [main]
+    paths: [uv.lock, pyproject.toml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      LABEL: security-audit
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+
+      # Writes report.md (the issue body) and fix.sh (the lock upgrade), and sets
+      # `found` and `fixable`. Each package goes to its lowest fixed version,
+      # capped below its next major (next minor for 0.x) when the fix allows, so
+      # a security bump doesn't pull in a breaking release of that package.
+      - name: Audit main
+        id: audit
+        run: |
+          # Exit 1 reports advisories; 2 is an error, reason on stderr. Some
+          # errors exit 1 with no output, so an empty report is an error too.
+          rc=0
+          uv audit --frozen --preview-features audit-command,json-output --output-format json > audit.json 2> audit.err || rc=$?
+          if [ "$rc" -gt 1 ] || [ ! -s audit.json ]; then cat audit.err >&2; echo "::error::uv audit failed (exit $rc)"; exit 2; fi
+          python3 - audit.json <<'EOF'
+          import json, os, re, sys
+
+          def release(v):
+              return tuple(int(p) for p in re.findall(r"\d+", v.split("+")[0])[:3])
+
+          def cap(current):
+              major, minor = (release(current) + (0, 0))[:2]
+              return f"0.{minor + 1}" if major == 0 else f"{major + 1}"
+
+          found = json.load(open(sys.argv[1]))["vulnerabilities"]
+          rows, specs, unfixed = {}, {}, []
+          for v in found:
+              name, current = v["dependency"]["name"], v["dependency"]["version"]
+              fixes = sorted((f for f in v["fix_versions"] if release(f) > release(current)), key=release)
+              # OSV often lists one advisory twice (GHSA and PYSEC); one row each.
+              rows.setdefault((name, v["summary"]), f"| {name} {current} | [{v['id']}]({v.get('link') or ''}) {v['summary']} | {', '.join(fixes) or 'none yet'} |")
+              if not fixes:
+                  unfixed.append(name)
+                  continue
+              fix = fixes[0]
+              bound = cap(current)
+              spec = f"{name}>={fix},<{bound}" if release(fix) < release(bound) else f"{name}>={fix}"
+              # Several advisories on one package: keep the highest floor.
+              if name not in specs or release(fix) > release(specs[name][0]):
+                  specs[name] = (fix, spec)
+
+          command = "uv lock " + " ".join(f"--upgrade-package '{s}'" for _, s in specs.values())
+          with open("fix.sh", "w") as f:
+              f.write(command + "\n" if specs else "")
+          with open("report.md", "w") as f:
+              f.write(f"`uv audit` finds {len(rows)} advisories in main's `uv.lock`.\n\n")
+              f.write("| Locked | Advisory | Fixed in |\n|---|---|---|\n" + "\n".join(rows.values()) + "\n\n")
+              if specs:
+                  f.write(f"To clear them:\n\n```sh\n{command}\n```\n\n")
+              if unfixed:
+                  f.write(f"No fix yet for {', '.join(sorted(set(unfixed)))}: wait, or `--ignore-until-fixed <id>` after review.\n\n")
+              f.write(f"Updated by the [audit workflow]({os.environ['RUN_URL']}). It closes this issue once main audits clean.\n")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"found={len(found)}\nfixable={'true' if specs else 'false'}\n")
+          EOF
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+      - name: Get the app token for the fix PR
+        id: fix
+        if: steps.audit.outputs.fixable == 'true' && vars.AUDIT_APP_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.AUDIT_APP_ID }}
+          private-key: ${{ secrets.AUDIT_APP_PRIVATE_KEY }}
+      # Rebuilds `audit/fix` from main each run, so the PR always holds today's
+      # fix against today's main. The cap binds only the packages fix.sh names,
+      # so the PR lists every version the upgrade moved.
+      - name: Open or refresh the fix PR
+        if: steps.fix.outputs.token != ''
+        env:
+          APP_TOKEN: ${{ steps.fix.outputs.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          locked() { python3 -c 'import sys, tomllib; [print(p["name"], p.get("version", "")) for p in tomllib.load(open("uv.lock", "rb"))["package"]]' | sort; }
+          locked > before.txt
+          sh fix.sh
+          locked > after.txt
+          cp report.md pr.md
+          python3 - before.txt after.txt >> pr.md <<'EOF'
+          import sys
+
+          def versions(path):
+              return dict(line.split(" ", 1) for line in open(path).read().splitlines())
+
+          before, after = versions(sys.argv[1]), versions(sys.argv[2])
+          print("\n| Package | Before | After |\n|---|---|---|")
+          for name in sorted(before.keys() | after.keys()):
+              if before.get(name) != after.get(name):
+                  print(f"| {name} | {before.get(name, '–')} | {after.get(name, '–')} |")
+          EOF
+          if git diff --quiet -- uv.lock; then
+            echo "The upgrade left uv.lock unchanged; leaving it to the issue."
+            exit 0
+          fi
+          git config user.name "audit[bot]"
+          git config user.email "audit[bot]@users.noreply.github.com"
+          git commit -am "chore(deps): clear the advisories in the locked set" -m "$(cat fix.sh)"
+          git push --force "https://x-access-token:${APP_TOKEN}@github.com/${REPO}.git" HEAD:refs/heads/audit/fix
+          pr=$(GH_TOKEN=$APP_TOKEN gh pr list --head audit/fix --state open --json url --jq '.[0].url')
+          if [ -z "$pr" ]; then
+            GH_TOKEN=$APP_TOKEN gh pr create --head audit/fix --base main --label dependencies \
+              --title "chore(deps): clear the advisories in the locked set" --body-file pr.md
+          else
+            GH_TOKEN=$APP_TOKEN gh pr edit "$pr" --body-file pr.md
+          fi
+
+      - name: Open or refresh the tracking issue
+        if: steps.audit.outputs.found != '0'
+        run: |
+          gh label create "$LABEL" --color b60205 --description "main's locked dependencies have known advisories" --force
+          issue=$(gh issue list --label "$LABEL" --state open --json number --jq '.[0].number')
+          if [ -z "$issue" ]; then
+            gh issue create --label "$LABEL" --title "Known advisories in main's dependencies" --body-file report.md
+          else
+            gh issue edit "$issue" --body-file report.md
+          fi
+
+      - name: Close the tracking issue
+        if: steps.audit.outputs.found == '0'
+        run: |
+          for issue in $(gh issue list --label "$LABEL" --state open --json number --jq '.[].number'); do
+            gh issue close "$issue" --comment "main audits clean as of ${GITHUB_SHA}."
+          done

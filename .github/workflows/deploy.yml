@@ -1,8 +1,14 @@
-name: deploy
+name: Deploy
 
+# Deploys main to Modal once CI has passed on it, so a red main never ships.
+# A merge made with GITHUB_TOKEN (the Dependabot auto-merge) starts no
+# workflows, so those bumps go out with the next human push or a manual run.
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
+  workflow_dispatch:
 
 # Least privilege: this workflow only reads the repo and deploys to Modal.
 permissions:
@@ -15,23 +21,26 @@ concurrency:
 jobs:
   deploy:
     name: Deploy to Modal
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     env:
       MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
       MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The commit CI passed on, not whatever main is by now.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          python-version: "3.13"
+          enable-cache: true
 
-      # Only the Modal client is needed locally; the image (deps via uv_sync)
-      # and the clippertv source are built/uploaded remotely at deploy time.
-      - name: Install Modal
-        run: pip install modal
-
+      # The Modal client comes from uv.lock (dev group), so Dependabot keeps it
+      # current; the image itself is built remotely from pyproject + uv.lock.
       - name: Deploy
-        run: modal deploy modal_app.py
+        run: uv run --locked modal deploy modal_app.py
