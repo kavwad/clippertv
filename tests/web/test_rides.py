@@ -111,12 +111,51 @@ def test_other_is_every_mode_the_charts_fold_away(store, rider):
     assert {r["mode"] for r in rides} == {"Muni Bus", "Caltrain"}
 
 
-def test_feed_partial(rider):
+def _list(html: str) -> str:
+    """Just the ride list, without the filter form's choices."""
+    return html[html.index('class="ride-list"') :]
+
+
+def test_feed_opens_on_the_last_two_days_with_rides(rider):
     html = _client(rider).get("/partials/rides").text
     assert "Recent rides" in html
+    html = _list(html)
+    assert "12:05p" in html and "Palo Alto" in html  # Dec 5 and Dec 4
+    assert "Fruitvale" not in html  # Dec 2 waits for "Load more"
+    assert "Load more" in html
+
+
+def test_recent_rides_are_capped(store, rider, monkeypatch):
+    from clippertv.web import rides as rides_module
+
+    monkeypatch.setattr(rides_module, "RECENT_CAP", 1)
+    html = _list(_client(rider).get("/partials/rides").text)
+    assert "12:05p" in html and "Palo Alto" not in html
+
+
+def test_feed_rows(rider):
+    html = _client(rider).get("/partials/rides", params={"period": "2026-11"}).text
     assert "Fruitvale" in html and "16th St Mission" in html
     assert "Transfer" in html  # the $0 Muni ride after BART
-    assert "8:00a" in html and "12:05p" in html
+    assert "8:00a" in html
+
+
+def test_filter_form(rider):
+    client = _client(rider)
+    html = client.get("/partials/rides").text
+    assert 'class="ride-filters"' in html
+    assert '<option value="BART"' in html
+    assert "<option>2026</option>" in html
+    assert '<option value="Fruitvale">' in html
+    # The form sends year and month; they read like period.
+    html = client.get(
+        "/partials/rides", params={"year": "2026", "month": "11", "category": ""}
+    ).text
+    assert "November 2026" in html
+    assert "<strong>3</strong> rides" in html
+    assert '<option value="11" selected>' in html
+    html = client.get("/partials/rides", params={"year": "2026"}).text
+    assert "<strong>6</strong> rides" in html
 
 
 def test_filtered_partial_totals_the_bar(rider):
@@ -128,7 +167,7 @@ def test_filtered_partial_totals_the_bar(rider):
     assert "November 2026" in html
     assert "<strong>2</strong> rides" in html
     assert "$8.80" in html
-    assert "Show all rides" in html
+    assert "Clear filters" in html
 
 
 def test_load_more_returns_rows_only(rider):

@@ -93,6 +93,12 @@ html {
     -webkit-text-size-adjust: 100%;
 }
 
+/* Nothing on the page should pan sideways; wide tables scroll in place. */
+html,
+body {
+    overflow-x: clip;
+}
+
 body {
     font-family: var(--font);
     background: var(--bg);
@@ -560,6 +566,69 @@ h2 {
     font: 800 32px/1 "Barlow Condensed", sans-serif;
     text-transform: uppercase;
     letter-spacing: -.015em;
+}
+
+.ride-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 12px;
+    margin-bottom: 18px;
+}
+
+.ride-filters label {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.ride-filters label > span {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    color: var(--muted);
+}
+
+.ride-filters select,
+.ride-filters input {
+    font: inherit;
+    font-size: 14px;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 6px 8px;
+    max-width: 100%;
+}
+
+.ride-filters select:disabled {
+    color: var(--faint);
+}
+
+.ride-filters :focus-visible {
+    outline: none;
+    border-color: var(--clipper);
+    box-shadow: 0 0 0 3px var(--clipper-wash);
+}
+
+.ride-filter-stop {
+    flex: 1 1 180px;
+}
+
+@media (max-width: 640px) {
+    /* Two compact rows; "All modes", "Any stop" and so on name each control. */
+    .ride-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .ride-filters label > span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+    .ride-filters select, .ride-filters input { width: 100%; font-size: 16px; }
+    .ride-filter-stop { grid-column: span 2; }
+    .ride-filters label:first-child:nth-last-child(4) ~ .ride-filter-stop { grid-column: 1 / -1; }
 }
 
 .rides-total {

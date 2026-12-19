@@ -272,6 +272,28 @@ class QueryLayer:
         ).fetchone()
         return int(count), float(fares)
 
+    def ride_stops(self, account_numbers: list[str]) -> list[str]:
+        """Every stop the cards started or ended a ride at, most used first."""
+        if not account_numbers:
+            return []
+        ph = _placeholders(len(account_numbers))
+        rows = self.conn.execute(
+            f"""
+            SELECT stop FROM (
+                SELECT location AS stop FROM boardings
+                WHERE account_number IN ({ph})
+                UNION ALL
+                SELECT end_location FROM boardings
+                WHERE account_number IN ({ph})
+            )
+            WHERE stop IS NOT NULL AND TRIM(stop) != ''
+            GROUP BY stop
+            ORDER BY COUNT(*) DESC, stop
+            """,
+            [*account_numbers, *account_numbers],
+        ).fetchall()
+        return [r[0] for r in rows]
+
     def purchases(
         self, account_numbers: list[str], start: date, end: date
     ) -> list[Purchase]:

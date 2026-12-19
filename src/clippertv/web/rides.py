@@ -9,12 +9,16 @@ in the feed can open the rides behind it:
 - ``location``: a stop, matched against where a ride started or ended
 - ``card``: one of the user's account numbers
 - ``cursor``: where the previous page ended (``next_cursor`` from it)
+
+The panel's filter form sends ``year`` and ``month`` instead of ``period``.
+With no filters the panel opens on recent rides: the last two days that had
+rides, at most ``RECENT_CAP`` of them; "Load more" goes on from there.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from urllib.parse import urlencode
 
@@ -36,6 +40,8 @@ router = APIRouter()
 templates = make_templates()
 
 PAGE_SIZE = 25
+RECENT_DAYS = 2  # days that had rides, not calendar days
+RECENT_CAP = 8
 MAX_PAGE_SIZE = 100
 OTHER = "Other"
 # Route values that name no line.
@@ -164,8 +170,35 @@ def _filters(
     category: str | None = Query(None, max_length=60),
     location: str | None = Query(None, max_length=120),
     card: str | None = Query(None, max_length=40),
+    year: str | None = Query(None, max_length=4),
+    month: str | None = Query(None, max_length=2),
 ) -> Filters:
-    return Filters(period=period, category=category, location=location, card=card)
+    if not period and year:
+        period = f"{year}-{month}" if month else year
+    return Filters(
+        period=period or None,
+        category=category or None,
+        location=(location or "").strip() or None,
+        card=card or None,
+    )
+
+
+def _recent(page: Page) -> Page:
+    """Trim an unfiltered first page to the last few days that had rides."""
+    days: list[date] = []
+    kept: list[Ride] = []
+    for r in page.rides:
+        day = r.ts.date()
+        if day not in days:
+            if len(days) == RECENT_DAYS:
+                break
+            days.append(day)
+        if len(kept) == RECENT_CAP:
+            break
+        kept.append(r)
+    if len(kept) == len(page.rides):
+        return page
+    return replace(page, rides=kept, next_cursor=_cursor(kept[-1]))
 
 
 def _user_cards(
@@ -226,6 +259,8 @@ def rides_partial(
     pages gets one heading.
     """
     page = _page(user, cards, ql, filters, cursor, PAGE_SIZE)
+    if not cursor and not filters.any:
+        page = _recent(page)
     items = _items(page, last_day=day)
     ctx: dict = {
         "items": items,
@@ -261,6 +296,7 @@ def _panel(page: Page, ql: QueryLayer, filters: Filters, user: User) -> dict:
         "total": None,
         "passes": [],
     }
+    ctx["form"] = _form(page, ql, filters)
     if not filters.any:
         ctx["title"] = "Recent rides"
         return ctx
@@ -275,6 +311,34 @@ def _panel(page: Page, ql: QueryLayer, filters: Filters, user: User) -> dict:
             if _purchase_in(p, filters.category, page.where.exclude_modes)
         ]
     return ctx
+
+
+_MONTHS = [(f"{m:02d}", date(2000, m, 1).strftime("%B")) for m in range(1, 13)]
+
+
+def _form(page: Page, ql: QueryLayer, filters: Filters) -> dict:
+    """Choices and current values for the panel's filter controls."""
+    buckets = ql.monthly_by_category(list(page.cards))
+    counts: dict[str, int] = {}
+    for b in buckets:
+        counts[b.category] = counts.get(b.category, 0) + b.count
+    modes = [m for m, n in sorted(counts.items(), key=lambda kv: -kv[1]) if n]
+    category = filters.category
+    if category and category not in modes:
+        modes.append(category)
+    period = filters.period or ""
+    return {
+        "modes": modes,
+        "years": sorted({b.period[:4] for b in buckets}, reverse=True),
+        "months": _MONTHS,
+        "stops": [s for s in ql.ride_stops(list(page.cards)) if _stop(s)],
+        "cards": page.cards if len(page.cards) > 1 else {},
+        "category": category or "",
+        "year": period[:4],
+        "month": period[5:7],
+        "location": filters.location or "",
+        "card": filters.card or "",
+    }
 
 
 def _purchase_in(p: Purchase, category: str | None, others: Sequence[str]) -> bool:

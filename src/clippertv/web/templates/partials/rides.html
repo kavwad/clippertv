@@ -4,9 +4,60 @@
     <div class="rides-header">
         <h2 id="rides-title">{{ title }}</h2>
         {% if filtered %}
-        <button type="button" class="button-text" data-rides="">Show all rides</button>
+        <button type="button" class="button-text" data-rides="">Clear filters</button>
         {% endif %}
     </div>
+    {% if form %}
+    <form class="ride-filters" role="search" aria-label="Filter rides"
+          hx-get="/partials/rides" hx-target="#rides" hx-swap="outerHTML" hx-trigger="change, submit">
+        <label>
+            <span>Mode</span>
+            <select name="category">
+                <option value="">All modes</option>
+                {% for m in form.modes %}
+                <option value="{{ m }}"{% if m == form.category %} selected{% endif %}>{{ m }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label>
+            <span>Year</span>
+            <select name="year">
+                <option value="">All years</option>
+                {% for y in form.years %}
+                <option{% if y == form.year %} selected{% endif %}>{{ y }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label>
+            <span>Month</span>
+            <select name="month"{% if not form.year %} disabled{% endif %}>
+                <option value="">All months</option>
+                {% for value, name in form.months %}
+                <option value="{{ value }}"{% if value == form.month %} selected{% endif %}>{{ name }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        {% if form.cards %}
+        <label>
+            <span>Card</span>
+            <select name="card">
+                <option value="">All cards</option>
+                {% for account, name in form.cards.items() %}
+                <option value="{{ account }}"{% if account == form.card %} selected{% endif %}>{{ name }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        {% endif %}
+        <label class="ride-filter-stop">
+            <span>Stop</span>
+            <input type="search" name="location" list="ride-stops" value="{{ form.location }}"
+                   placeholder="Any stop" autocomplete="off" enterkeyhint="search">
+            <datalist id="ride-stops">
+                {% for s in form.stops %}<option value="{{ s }}">{% endfor %}
+            </datalist>
+        </label>
+    </form>
+    {% endif %}
     {% if period_label or total %}
     <p class="rides-total">
         {% if period_label %}<span>{{ period_label }}</span>{% endif %}
