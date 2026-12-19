@@ -1,0 +1,160 @@
+"""Connecting Clipper starts the first import; the empty dashboard says so."""
+
+from datetime import UTC, datetime
+from unittest.mock import patch
+
+import libsql
+import pytest
+from fastapi.testclient import TestClient
+
+from clippertv.auth.crypto import CredentialEncryption
+from clippertv.data.db import Database
+from clippertv.data.migrate import migrate
+from clippertv.data.queries import QueryLayer
+from clippertv.data.user_store import UserStore
+from clippertv.derive.rebuild import rebuild
+from clippertv.scheduler.first_import import request_first_import
+from clippertv.web import auth as web_auth
+from clippertv.web.cf_access import HEADER_NAME, AccessVerifier
+from clippertv.web.deps import get_queries, get_user_store
+from clippertv.web.main import app
+
+
+def test_request_first_import_is_a_no_op_off_modal():
+    # Tests run locally, where nothing is spawned.
+    assert request_first_import("user-1") is False
+
+
+def test_request_first_import_survives_a_spawn_failure():
+    with (
+        patch("modal.is_local", return_value=False),
+        patch("modal.Function.from_name", side_effect=RuntimeError("no app")),
+    ):
+        assert request_first_import("user-1") is False
+
+
+def test_request_first_import_spawns_on_modal():
+    with (
+        patch("modal.is_local", return_value=False),
+        patch("modal.Function.from_name") as from_name,
+    ):
+        assert request_first_import("user-1") is True
+    from_name.assert_called_once_with("clippertv", "first_import")
+    from_name.return_value.spawn.assert_called_once_with("user-1")
+
+
+@pytest.fixture
+def store(monkeypatch):
+    conn = libsql.connect(":memory:")
+    migrate(conn)
+    store = UserStore(
+        client=conn, crypto=CredentialEncryption(CredentialEncryption.generate_key())
+    )
+    app.dependency_overrides[get_user_store] = lambda: store
+    app.dependency_overrides[get_queries] = lambda: QueryLayer(Database(lambda: conn))
+    monkeypatch.setattr(web_auth.EnvConfig, "CF_ACCESS_TEAM_DOMAIN", "t.example")
+    monkeypatch.setattr(web_auth.EnvConfig, "CF_ACCESS_AUD", "aud")
+    monkeypatch.setattr(AccessVerifier, "email_from_token", lambda _self, t: t)
+    yield store
+    app.dependency_overrides.clear()
+
+
+def _client(user) -> TestClient:
+    return TestClient(
+        app, headers={HEADER_NAME: user.email, "Sec-Fetch-Site": "same-origin"}
+    )
+
+
+@patch("clippertv.web.settings_routes.request_first_import")
+@patch("clippertv.web.settings_routes.validate_and_discover", return_value=["1"])
+def test_connecting_starts_the_first_import(_validate, start, store):
+    user = store.create_user("a@example.com")
+    client = _client(user)
+    form = {"clipper_email": "c@example.com", "clipper_password": "pw"}
+
+    assert client.post("/settings/clipper", data=form).status_code == 200
+    start.assert_called_once_with(user.id)
+
+    # Reconnecting once rides have been fetched leaves it to the daily run.
+    start.reset_mock()
+    store.record_fetch_success(user.id, datetime.now(UTC))
+    assert client.post("/settings/clipper", data=form).status_code == 200
+    start.assert_not_called()
+
+
+def test_empty_dashboard_says_the_import_is_running(store):
+    user = store.create_user("a@example.com")
+    store.set_clipper_credentials(user.id, "c@example.com", "pw")
+
+    page = _client(user).get("/").text
+    assert "Importing your rides" in page
+
+    store.record_fetch_success(user.id, datetime.now(UTC))
+    assert "Importing your rides" not in _client(user).get("/").text
+
+
+@patch("clippertv.web.settings_routes.request_first_import")
+@patch("clippertv.web.settings_routes.validate_and_discover", return_value=[])
+def test_connecting_without_recent_cards_still_goes_to_the_dashboard(
+    _validate, start, store
+):
+    # No rides in the last 30 days, but the import reaches back to 2023.
+    user = store.create_user("a@example.com")
+    form = {"clipper_email": "c@example.com", "clipper_password": "pw"}
+    resp = _client(user).post("/settings/clipper", data=form)
+    assert resp.headers["HX-Redirect"] == "/"
+    start.assert_called_once_with(user.id)
+
+
+def test_import_status_and_stalled_state(store):
+    user = store.create_user("a@example.com")
+    store.set_clipper_credentials(user.id, "c@example.com", "pw")
+    client = _client(user)
+    assert client.get("/api/import-status").json() == {
+        "state": "running",
+        "back_to": None,
+    }
+    assert "watchImport(null)" in client.get("/").text
+
+    store.record_fetch_failure(user.id, flag_reauth_at=None)
+    assert client.get("/api/import-status").json()["state"] == "stalled"
+    page = client.get("/").text
+    assert "We weren't able to import your rides" in page
+    assert "watchImport" not in page
+
+    store.record_fetch_success(user.id, datetime.now(UTC))
+    assert client.get("/api/import-status").json()["state"] is None
+
+
+def test_no_rides_found_mentions_bank_cards(store):
+    user = store.create_user("a@example.com")
+    store.set_clipper_credentials(user.id, "c@example.com", "pw")
+    store.record_fetch_success(user.id, datetime.now(UTC))
+    page = _client(user).get("/").text
+    assert "No rides found" in page
+    assert "tapping a bank card or phone wallet" in page
+
+
+def test_banner_while_older_rides_arrive(store):
+    user = store.create_user("a@example.com")
+    store.set_clipper_credentials(user.id, "c@example.com", "pw")
+    store.discover_and_sync_cards(user.id, ["900"])
+    store.client.execute(
+        "INSERT INTO raw_csv (trip_id, account_number, start_datetime,"
+        " start_location, fare, operator, last_seen)"
+        " VALUES ('t1', '900', '2026-11-03T08:00:00', 'Castro', 3.0, 'Muni',"
+        " '2026-12-19 10:00:00')"
+    )
+    store.client.commit()
+    conn = store.client
+    rebuild(Database(lambda: conn))
+
+    client = _client(user)
+    page = client.get("/").text
+    assert "Still importing older rides" in page
+    assert "back to November 2026 so far" in page
+    assert 'watchImport("2026-11")' in page
+    assert client.get("/api/import-status").json() == {
+        "state": "running",
+        "back_to": "2026-11",
+    }

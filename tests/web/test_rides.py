@@ -51,6 +51,12 @@ def _ingest(store, account: str, rides, fetched: str = "2026-12-06 16:00:00"):
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             [f"{account}-{trip_id}", account, start, src, dst, fare, op, fetched],
         )
+    # The card's owner was fetched then, so no first import is under way.
+    store.client.execute(
+        "UPDATE users SET last_fetched_at = ? WHERE id IN"
+        " (SELECT user_id FROM clipper_cards WHERE account_number = ?)",
+        [fetched, account],
+    )
     store.client.commit()
     conn = store.client
     rebuild(Database(lambda: conn))

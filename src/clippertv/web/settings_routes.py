@@ -13,6 +13,7 @@ from clippertv.data.models import User
 from clippertv.data.queries import QueryLayer
 from clippertv.data.user_store import UserStore
 from clippertv.ingest.clipper import ClipperUnavailable, validate_and_discover
+from clippertv.scheduler.first_import import request_first_import
 from clippertv.scheduler.service import REAUTH_AFTER_FAILURES
 from clippertv.web.auth import require_auth
 from clippertv.web.clipper_limit import LoginLimiter, get_login_limiter
@@ -253,6 +254,13 @@ def connect_clipper(
     store.set_clipper_credentials(user.id, clipper_email, clipper_password)
     if account_numbers:
         store.discover_and_sync_cards(user.id, account_numbers)
+    if user.last_fetched_at is None:
+        # Bring in their history now (back to 2023) rather than at 5 AM. The
+        # import finds cards with older rides too, so a card unused lately
+        # still turns up; the dashboard shows the import's progress.
+        request_first_import(user.id)
+        return Response(status_code=200, headers={"HX-Redirect": "/"})
+    if account_numbers:
         return Response(status_code=200, headers={"HX-Redirect": "/"})
 
     # Saved, so the daily import picks the cards up once there are trips.

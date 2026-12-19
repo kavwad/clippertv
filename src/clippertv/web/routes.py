@@ -129,6 +129,7 @@ def dashboard(
     user: User = Depends(require_auth),
     accounts: list[str] = Depends(user_accounts),
     ql: QueryLayer = Depends(get_queries),
+    store: UserStore = Depends(get_user_store),
 ):
     """Render the main dashboard page."""
     if not user.credentials_encrypted:
@@ -136,7 +137,45 @@ def dashboard(
         return RedirectResponse("/settings", status_code=303)
     ctx = _dashboard_context(user, accounts, ql)
     ctx["user"] = user
+    if ctx["stats"] is None:
+        # Hidden cards count: "no rides found" is only for an account without.
+        ctx["has_cards"] = bool(
+            store.get_user_clipper_cards(user.id, include_hidden=True)
+        )
+    ctx["import_state"] = import_state(user)
+    if ctx["import_state"]:
+        back_to = ql.first_period(accounts)
+        ctx["back_to"] = back_to
+        ctx["back_to_label"] = (
+            datetime.strptime(back_to, "%Y-%m").strftime("%B %Y") if back_to else None
+        )
     return templates.TemplateResponse(request, "dashboard.html", ctx)
+
+
+def import_state(user: User) -> str | None:
+    """Where a new user's first import stands: "running", "stalled", or None.
+
+    Connected but never fetched means the first import is under way, unless
+    Clipper has already failed it ("stalled"; the morning run tries again).
+    None once any fetch has succeeded, or before Clipper is connected.
+    """
+    if not user.credentials_encrypted or user.last_fetched_at is not None:
+        return None
+    return "stalled" if user.fetch_failures or user.needs_reauth else "running"
+
+
+@router.get("/api/import-status")
+def get_import_status(
+    user: User = Depends(require_auth),
+    accounts: list[str] = Depends(user_accounts),
+    ql: QueryLayer = Depends(get_queries),
+):
+    """The first import's state and how far back its rides reach so far.
+
+    The dashboard polls this while the import runs and reloads when it moves.
+    """
+    state = import_state(user)
+    return {"state": state, "back_to": ql.first_period(accounts) if state else None}
 
 
 @router.get("/api/trips")

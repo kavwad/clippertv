@@ -84,6 +84,17 @@ class QueryLayer:
     def __init__(self, conn):
         self.conn = conn
 
+    def first_period(self, account_numbers: list[str]) -> str | None:
+        """The earliest month (YYYY-MM) with totals for these cards, if any."""
+        if not account_numbers:
+            return None
+        ph = _placeholders(len(account_numbers))
+        row = self.conn.execute(
+            f"SELECT MIN(period) FROM monthly_totals WHERE account_number IN ({ph})",
+            account_numbers,
+        ).fetchone()
+        return row[0] if row else None
+
     def monthly_by_category(self, account_numbers: list[str]) -> list[AggregateBucket]:
         """Per month and category: boardings, journeys and spend.
 

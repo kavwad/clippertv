@@ -6,6 +6,7 @@ portable ``clippertv`` package; this file just wires these workloads onto Modal:
 - ``web``   — the FastAPI dashboard as an ASGI app, kept warm by day.
 - ``keep_warm`` — cron that drops the dashboard's warm container overnight.
 - ``ingest`` — the daily Clipper ingestion as a native scheduled function.
+- ``first_import`` — a new user's whole history, started when they connect Clipper.
 
 Deploy:   uv run modal deploy modal_app.py    # CI does this on push to main
 Spike:    uv run modal run modal_app.py::ingest    # one-off ingest, no schedule
@@ -189,6 +190,41 @@ def ingest(weekly: bool = False, only: str = "") -> dict[str, int]:
         "accounts": len(results),
         "new_rows": total_new,
         "failures": len(failures),
+    }
+
+
+@app.function(
+    image=image,
+    secrets=[clippertv_secret],
+    region="us",  # Clipper refused a non-US address; see ingest above.
+    # ~48 thirty-day chunks, spaced ~2 s apart, plus Clipper's own retries.
+    timeout=1800,
+    # One import at a time: users connecting together queue up rather than
+    # signing in to Clipper side by side.
+    max_containers=1,
+)
+def first_import(user_id: str) -> dict[str, int]:
+    """Import a newly connected user's history, back to Clipper's start.
+
+    Spawned by the dashboard (``clippertv.scheduler.first_import``) when a
+    user connects Clipper. Their window reaches back to Jan 2023 because they
+    have never been fetched; a user who has been is fetched for the usual week.
+    """
+    from clippertv.scheduler.service import run_ingestion
+
+    results = run_ingestion(
+        days=DAILY_LOOKBACK_DAYS, user_id=user_id, trigger="first import"
+    )
+    for r in results:
+        # The user id, not the Clipper email, as in ingest_runs.
+        who = r.user_id or r.account
+        if r.error:
+            print(f"first import FAILED for {who}: {r.error}")
+        else:
+            print(f"first import for {who}: {r.seen_rows} seen, {r.new_rows} new")
+    return {
+        "new_rows": sum(r.new_rows for r in results),
+        "failures": sum(1 for r in results if r.error),
     }
 
 

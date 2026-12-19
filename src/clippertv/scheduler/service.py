@@ -21,7 +21,7 @@ from clippertv.ingest.clipper import (
     ClipperAuthError,
     ClipperSession,
     ClipperUnavailable,
-    download_transactions,
+    iter_transactions,
     login,
     parse_csv,
 )
@@ -34,6 +34,26 @@ log = logging.getLogger(__name__)
 # fetch is older, so a missed day (or week) backfills on its own. Capped so a
 # long-dead account doesn't ask Clipper for years of history every morning.
 MAX_CATCHUP_DAYS = 65
+
+# A user's first import (never fetched) reaches back to the start of Clipper's
+# CSV history. Probed 2026-12-19: rides from Jan 1, 2023 on come back, every
+# earlier window is empty, and the start is fixed rather than rolling.
+HISTORY_START = date(2023, 1, 1)
+
+# Seconds (jittered) between one account's CSV chunks. A first import asks for
+# ~48 thirty-day chunks; spacing them keeps the load on Clipper gentle.
+CHUNK_SPACING_SECONDS = 2.0
+
+# During a first import (newest month first), rebuild the derived tables after
+# these chunks and then every ``REBUILD_EVERY`` chunks, so the dashboard fills
+# in while the older months are still downloading. A rebuild takes seconds.
+EARLY_REBUILDS = (1, 3)
+REBUILD_EVERY = 6
+
+
+class _StoreFailed(Exception):
+    """Storing a downloaded chunk failed: our side, not Clipper's."""
+
 
 # Clipper failures in a row before the user is asked to reconnect. Clipper's
 # answers don't tell a wrong password from a dropped session, so one bad
@@ -72,9 +92,14 @@ class IngestionResult:
 
 
 def lookback_start(today: date, days: int, last_fetched: datetime | None) -> date:
-    """First day to download: ``days`` back, or back to the last fetch."""
+    """First day to download: ``days`` back, or back to the last fetch.
+
+    Never fetched: all of Clipper's history, from ``HISTORY_START``.
+    """
     start = today - timedelta(days=days)
-    if last_fetched is not None:
+    if last_fetched is None:
+        start = min(start, HISTORY_START)
+    else:
         # One day of overlap before the last fetch; TRIP ID dedup absorbs it.
         # Only this automatic extension is capped, never the requested window.
         catch_up = last_fetched.date() - timedelta(days=1)
@@ -98,22 +123,24 @@ def _store_downloads(store, user_id: str | None, texts: list[str]) -> StoreResul
     from clippertv.data.db import get_database
 
     total = StoreResult()
-    accounts: set[str] = set()
     for text in texts:
-        result = store_rides(get_database(), parse_csv(text))
-        total.new += result.new
-        total.updated += result.updated
-        total.seen += result.seen
-        for account, when in result.newest.items():
-            if when > total.newest.get(account, ""):
-                total.newest[account] = when
-        accounts.update(result.accounts)
-        total.new_operators = sorted({*total.new_operators, *result.new_operators})
-        total.new_passes = sorted({*total.new_passes, *result.new_passes})
-    if accounts and user_id:
-        store.discover_and_sync_cards(user_id, sorted(accounts))
-    total.accounts = sorted(accounts)
+        _add(total, store_rides(get_database(), parse_csv(text)))
+    if total.accounts and user_id:
+        store.discover_and_sync_cards(user_id, total.accounts)
     return total
+
+
+def _add(total: StoreResult, part: StoreResult) -> None:
+    """Fold one chunk's StoreResult into a running total."""
+    total.new += part.new
+    total.updated += part.updated
+    total.seen += part.seen
+    for account, when in part.newest.items():
+        if when > total.newest.get(account, ""):
+            total.newest[account] = when
+    total.accounts = sorted(set(total.accounts) | set(part.accounts))
+    total.new_operators = sorted({*total.new_operators, *part.new_operators})
+    total.new_passes = sorted({*total.new_passes, *part.new_passes})
 
 
 def run_ingestion(
@@ -123,8 +150,10 @@ def run_ingestion(
     retry_flagged: bool = True,
     pause: float = 0.0,
     only: str | None = None,
+    user_id: str | None = None,
     trigger: str = "cli",
     retry_after: float = RETRY_AFTER_SECONDS,
+    chunk_pause: float = CHUNK_SPACING_SECONDS,
 ) -> list[IngestionResult]:
     """Download and ingest recent transactions for all users with credentials.
 
@@ -145,18 +174,22 @@ def run_ingestion(
         pause: Seconds (jittered) to wait between accounts' logins.
         only: Run just the user whose sign-in email starts with this
             (case-insensitive). Raises ValueError unless exactly one matches.
+        user_id: Run just this user (e.g. right after they connect Clipper).
+            Raises ValueError if they have no stored credentials.
         trigger: What started the run, as logged (e.g. "daily", "manual").
         retry_after: Seconds before one more try for accounts that failed on
             Clipper's side (negative: no retry).
+        chunk_pause: Seconds (jittered) between one account's CSV chunks.
 
     Returns:
         Per-account results with row counts or errors.
     """
+    args = (days, dry_run, retry_flagged, pause, only, user_id, retry_after)
     if dry_run:
-        return _run(days, dry_run, retry_flagged, pause, only, retry_after)
+        return _run(*args, chunk_pause)
     run_id = _start_run(trigger, only)
     try:
-        results = _run(days, dry_run, retry_flagged, pause, only, retry_after)
+        results = _run(*args, chunk_pause)
     except BaseException:
         _finish_run(run_id, [], crashed=True)
         raise
@@ -170,10 +203,17 @@ def _run(
     retry_flagged: bool,
     pause: float,
     only: str | None,
+    user_id: str | None,
     retry_after: float,
+    chunk_pause: float,
 ) -> list[IngestionResult]:
     store = _build_user_store()
     users = store.get_all_users_with_credentials()
+    if user_id:
+        users = [u for u in users if u.id == user_id]
+        if not users:
+            raise ValueError(f"user {user_id} has no Clipper credentials")
+        retry_flagged = True
     if only:
         wanted = only.strip().lower()
         matches = [u for u in users if u.email.lower().startswith(wanted)]
@@ -201,7 +241,9 @@ def _run(
         if i and pause:
             # Space logins out so several accounts don't hit Clipper at once.
             time.sleep(random.uniform(pause / 2, pause * 1.5))
-        by_user[user.id] = _fetch_user(store, user, today, days, dry_run)
+        by_user[user.id] = _fetch_user(
+            store, user, today, days, dry_run, chunk_pause=chunk_pause
+        )
 
     # One more try for accounts Clipper or the network let down. A second
     # failure isn't counted again: one bad morning is one failure.
@@ -210,7 +252,9 @@ def _run(
         log.info("Retrying %d account(s) in %ds", len(retry), retry_after)
         time.sleep(retry_after)
         for user in retry:
-            again = _fetch_user(store, user, today, days, dry_run, count=False)
+            again = _fetch_user(
+                store, user, today, days, dry_run, count=False, chunk_pause=chunk_pause
+            )
             # Keep the first outcome only if Clipper failed the same way
             # again; success, or a different kind of error (our parse, the
             # database, a refused login), is the run's real result.
@@ -218,7 +262,8 @@ def _run(
                 by_user[user.id] = again
 
     results = [by_user[u.id] for u in users]
-    if not dry_run and any(r.error is None for r in results):
+    # A first import that failed partway still stored its newer months.
+    if not dry_run and any(r.error is None or r.seen_rows for r in results):
         failed = _rebuild()
         if failed:
             results.append(failed)
@@ -226,7 +271,14 @@ def _run(
 
 
 def _fetch_user(
-    store, user, today: date, days: int, dry_run: bool, *, count: bool = True
+    store,
+    user,
+    today: date,
+    days: int,
+    dry_run: bool,
+    *,
+    count: bool = True,
+    chunk_pause: float = 0.0,
 ) -> IngestionResult:
     """Log in as one user, download their recent rides and store them.
 
@@ -260,15 +312,40 @@ def _fetch_user(
 
     email = creds["username"]
     result.account = email
+    first = user.last_fetched_at is None
     start = lookback_start(today, days, user.last_fetched_at).isoformat()
-    log.info("Fetching %s (%s to %s)", email, start, today.isoformat())
+    log.info(
+        "Fetching %s (%s to %s)%s",
+        email,
+        start,
+        today.isoformat(),
+        ", first import" if first else "",
+    )
 
+    # Each chunk is stored as it arrives. A first import goes newest month
+    # first and rebuilds along the way, so a new user's dashboard fills in
+    # from the present backwards while the rest downloads.
+    stored = StoreResult()
     session = ClipperSession()
     try:
         login(session, email, creds["password"])
         if dry_run:
             return result
-        texts = download_transactions(session, start, today.isoformat())
+        chunks = iter_transactions(
+            session, start, today.isoformat(), pause=chunk_pause, newest_first=first
+        )
+        for n, text in enumerate(chunks, start=1):
+            try:
+                _add(stored, _store_downloads(store, user.id, [text]))
+            except Exception as e:
+                raise _StoreFailed(f"{type(e).__name__}: {e}") from e
+            result.seen_rows = stored.seen
+            if first and (n in EARLY_REBUILDS or n % REBUILD_EVERY == 0):
+                _rebuild()
+    except _StoreFailed as e:
+        # A bad CSV or a database error fails this account, not the run.
+        log.exception("Storing rides failed for %s", email)
+        return failed(str(e), auth=None)
     except ClipperAuthError as e:
         log.error("Clipper turned away %s: %s", email, e)
         return failed(str(e), auth=True)
@@ -280,15 +357,12 @@ def _fetch_user(
         log.exception("Download failed for %s", email)
         return failed(f"{type(e).__name__}: {e}", auth=None)
 
-    fetched_at = datetime.now(UTC)
     try:
-        stored = _store_downloads(store, user.id, texts)
         # Login, download and store succeeded: the data is current as of
         # now, and any reauth flag left by past failures is stale.
-        store.record_fetch_success(user.id, fetched_at)
+        store.record_fetch_success(user.id, datetime.now(UTC))
     except Exception as e:
-        # A bad CSV or a database error fails this account, not the run.
-        log.exception("Storing rides failed for %s", email)
+        log.exception("Recording the fetch failed for %s", email)
         return failed(f"{type(e).__name__}: {e}", auth=None)
 
     log.info(

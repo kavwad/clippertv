@@ -11,8 +11,10 @@ import csv
 import io
 import logging
 import os
+import random
 import sys
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
@@ -391,26 +393,42 @@ def _monthly_chunks(start_date: str, end_date: str) -> list[tuple[str, str]]:
     return chunks
 
 
-def download_transactions(
-    session: ClipperSession, start_date: str, end_date: str
-) -> list[str]:
-    """Download ride history between two dates, as one CSV text per chunk.
+def iter_transactions(
+    session: ClipperSession,
+    start_date: str,
+    end_date: str,
+    *,
+    pause: float = 0.0,
+    newest_first: bool = False,
+) -> Iterator[str]:
+    """Download ride history between two dates, one CSV text per chunk.
 
     Ranges longer than 30 days are asked for in monthly chunks, since Clipper
-    times out on long ones. Each chunk keeps its own header, so callers parse
-    them one by one; nothing is written to disk.
+    times out on long ones, with ``pause`` seconds (jittered) between chunks.
+    ``newest_first`` asks for the latest month first, so a caller storing as
+    it goes has the recent rides early. Each chunk keeps its own header;
+    chunks with no text are skipped, and nothing is written to disk.
     """
     chunks = _monthly_chunks(start_date, end_date)
-    texts = []
+    if newest_first:
+        chunks.reverse()
     for i, (chunk_start, chunk_end) in enumerate(chunks):
+        if i and pause:
+            time.sleep(random.uniform(pause / 2, pause * 1.5))
         if len(chunks) > 1:
             log.info(
                 "Chunk %d/%d: %s to %s", i + 1, len(chunks), chunk_start, chunk_end
             )
         text = download_csv(session, chunk_start, chunk_end)
         if text:
-            texts.append(text)
-    return texts
+            yield text
+
+
+def download_transactions(
+    session: ClipperSession, start_date: str, end_date: str, *, pause: float = 0.0
+) -> list[str]:
+    """All of ``iter_transactions``, oldest chunk first, as a list."""
+    return list(iter_transactions(session, start_date, end_date, pause=pause))
 
 
 # ---------------------------------------------------------------------------
