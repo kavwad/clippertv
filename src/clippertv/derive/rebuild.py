@@ -24,8 +24,14 @@ from clippertv.derive.build import (
     build,
 )
 from clippertv.stations.aliases import Resolver
+from clippertv.stations.fares import FareTable
 from clippertv.stations.gtfs import Distance, Station
-from clippertv.stations.reference import read_distances, read_stations
+from clippertv.stations.reference import (
+    ListFare,
+    read_distances,
+    read_list_fares,
+    read_stations,
+)
 
 log = logging.getLogger(__name__)
 
@@ -85,7 +91,10 @@ def load(db: Database) -> Built:
 
 
 def _write_stations(
-    db: Database, stations: list[Station], pairs: list[Distance]
+    db: Database,
+    stations: list[Station],
+    pairs: list[Distance],
+    fares: list[ListFare],
 ) -> None:
     insert_rows(
         db,
@@ -106,24 +115,36 @@ def _write_stations(
             )[: 1 if d.from_id == d.to_id else 2]
         ],
     )
+    insert_rows(
+        db,
+        "fares",
+        ("system", "effective_from", "from_id", "to_id", "price"),
+        [(f.system, f.effective_from, f.from_id, f.to_id, f.price) for f in fares],
+    )
 
 
 def rebuild(db: Database) -> Built:
     """Replace boardings, purchases and monthly_totals from the raw tables."""
-    stations, pairs = read_stations(), read_distances()
+    stations, pairs, fares = read_stations(), read_distances(), read_list_fares()
     resolver = Resolver(stations)
+    table = FareTable(fares)
     with db.transaction():
         # Read inside the transaction, so what is written matches what was read.
         built = load(db)
-        for table in (
+        for name in (
             "boardings",
             "purchases",
             "monthly_totals",
             "stations",
             "station_distances",
+            "fares",
         ):
-            db.execute(f"DELETE FROM {table}")
-        _write_stations(db, stations, pairs)
+            db.execute(f"DELETE FROM {name}")
+        _write_stations(db, stations, pairs, fares)
+        ends = [
+            resolver.pair(b.operator, b.location, b.end_location, b.route)
+            for b in built.boardings
+        ]
         insert_rows(
             db,
             "boardings",
@@ -141,6 +162,7 @@ def rebuild(db: Database) -> Built:
                 "journey",
                 "station_id",
                 "end_station_id",
+                "list_fare",
             ),
             [
                 (
@@ -155,9 +177,10 @@ def rebuild(db: Database) -> Built:
                     b.source,
                     b.source_ref,
                     b.journey,
-                    *resolver.pair(b.operator, b.location, b.end_location, b.route),
+                    *stops,
+                    table.price(*stops, b.ts.date()),
                 )
-                for b in built.boardings
+                for b, stops in zip(built.boardings, ends, strict=True)
             ],
         )
         insert_rows(

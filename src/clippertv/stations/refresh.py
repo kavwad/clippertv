@@ -2,6 +2,7 @@
 
     uv run clippertv-stations refresh   # download feeds, rewrite data/*.csv
     uv run clippertv-stations check     # how many boardings have a distance
+    uv run clippertv-stations fares     # charged vs published fares, by month
 
 Run ``refresh`` when an operator changes its stations (a new BART or ferry
 stop), review the CSV diff, commit it, and the next rebuild uses it. Each
@@ -17,21 +18,28 @@ import logging
 import sys
 import zipfile
 from dataclasses import dataclass
+from datetime import date
 
 import requests
 
 from clippertv.stations.aliases import SYSTEMS, Resolver
+from clippertv.stations.fares import FareTable, add_snapshot, charged_matches
 from clippertv.stations.gtfs import (
     Distance,
+    Fare,
+    GtfsFeed,
     Station,
     distances,
     haversine_km,
+    read_fares,
     read_gbfs,
     read_gtfs,
 )
 from clippertv.stations.reference import (
+    read_list_fares,
     read_stations,
     write_distances,
+    write_list_fares,
     write_stations,
 )
 
@@ -47,6 +55,7 @@ class Feed:
     url: str
     mirror: str | None
     route_types: tuple[str, ...]  # GTFS route_type values to keep
+    fares: bool = True  # whether the feed's fare tables price these routes
 
 
 FEEDS = (
@@ -67,7 +76,7 @@ FEEDS = (
     Feed(
         "SF Bay Ferry",
         "sfbayferry",
-        "https://gtfs.sanfranciscobayferry.com/gtfs.zip",
+        "https://gtfs.sfbayferry.com/gtfs.zip",
         _MDB.format(
             "us-california-san-francisco-bay-area-water-emergency-"
             "transportation-authority-gtfs-3143"
@@ -80,6 +89,7 @@ FEEDS = (
         "https://realtime.goldengate.org/gtfsstatic/GTFSTransitData.zip",
         _MDB.format("us-california-golden-gate-transit-gtfs-67"),
         ("4",),  # the same feed has Golden Gate Transit's buses
+        fares=False,  # its fare zones are the buses'; ferry fares aren't in it
     ),
 )
 
@@ -116,20 +126,26 @@ def fetch(feed: Feed) -> bytes:
         return _get(feed.mirror)
 
 
-def build_reference(
-    gtfs: dict[str, bytes], bay_wheels: bytes | None
-) -> tuple[list[Station], list[Distance]]:
-    """Stations and distances from downloaded feeds, keyed by system."""
+@dataclass
+class Reference:
+    stations: list[Station]
+    pairs: list[Distance]
+    # system -> (feed's first service date, its fares)
+    fares: dict[str, tuple[str, list[Fare]]]
+
+
+def build_reference(gtfs: dict[str, bytes], bay_wheels: bytes | None) -> Reference:
+    """Stations, distances and fares from downloaded feeds, keyed by system."""
     stations: list[Station] = list(EXTRA_STATIONS)
     hops: dict[tuple[str, str], float] = {}
+    fares: dict[str, tuple[str, list[Fare]]] = {}
     for feed in FEEDS:
         with zipfile.ZipFile(io.BytesIO(gtfs[feed.system])) as zf:
-            s, h = read_gtfs(
-                zf,
-                prefix=feed.prefix,
-                system=feed.system,
-                route_types=feed.route_types,
-            )
+            parsed = GtfsFeed(zf, feed.route_types)
+            s, h = read_gtfs(parsed, prefix=feed.prefix, system=feed.system)
+            if feed.fares:
+                start = parsed.feed_start() or date.today().isoformat()
+                fares[feed.system] = (start, read_fares(parsed, prefix=feed.prefix))
         log.info("%s: %d stations, %d hops", feed.system, len(s), len(h))
         stations += s
         hops.update(h)
@@ -149,7 +165,7 @@ def build_reference(
 
     if bay_wheels is not None:
         stations += read_gbfs(bay_wheels, prefix="baywheels", system="Bay Wheels")
-    return stations, pairs
+    return Reference(stations, pairs, fares)
 
 
 def refresh() -> None:
@@ -159,12 +175,25 @@ def refresh() -> None:
     except requests.RequestException as exc:
         log.warning("Bay Wheels: %s; keeping the stations already checked in", exc)
         bay_wheels = None
-    stations, pairs = build_reference(gtfs, bay_wheels)
+    ref = build_reference(gtfs, bay_wheels)
+    stations = ref.stations
     if bay_wheels is None:
         stations += [s for s in read_stations() if s.system == "Bay Wheels"]
     write_stations(stations)
-    write_distances(pairs)
-    log.info("Wrote %d stations and %d station pairs", len(stations), len(pairs))
+    write_distances(ref.pairs)
+    log.info("Wrote %d stations and %d station pairs", len(stations), len(ref.pairs))
+
+    list_fares = read_list_fares()
+    for system, (start, current) in sorted(ref.fares.items()):
+        list_fares, added = add_snapshot(list_fares, system, start, current)
+        if added:
+            log.warning(
+                "%s: new fares, dated %s (the feed's first service day). Check"
+                " the agency's announced date and fix effective_from in fares.csv.",
+                system,
+                start,
+            )
+    write_list_fares(list_fares)
 
 
 def check() -> int:
@@ -206,15 +235,47 @@ def check() -> int:
     return 0
 
 
+def fares_check() -> int:
+    """Print, per operator and month, how many charged fares match the list.
+
+    A month where most rides stop matching is where an agency changed its
+    fares; that's the date a snapshot should start from.
+    """
+    from clippertv.data.db import get_database
+
+    table = FareTable(read_list_fares())
+    rows = (
+        get_database()
+        .execute(
+            "SELECT operator, substr(ts, 1, 7), substr(ts, 1, 10), station_id,"
+            " end_station_id, fare FROM boardings"
+            " WHERE station_id IS NOT NULL AND end_station_id IS NOT NULL"
+            " ORDER BY ts"
+        )
+        .fetchall()
+    )
+    counts: dict[tuple[str, str], list[int]] = {}
+    for op, month, day, a, b, fare in rows:
+        listed = table.price(a, b, date.fromisoformat(day))
+        if listed is None:
+            continue
+        c = counts.setdefault((op, month), [0, 0])
+        c[0] += 1
+        c[1] += charged_matches(fare, listed)
+    for (op, month), (n, ok) in sorted(counts.items()):
+        print(f"{op} {month}: {ok}/{n} charged the list fare")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     parser = argparse.ArgumentParser(prog="clippertv-stations")
-    parser.add_argument("command", choices=("refresh", "check"))
+    parser.add_argument("command", choices=("refresh", "check", "fares"))
     args = parser.parse_args(argv)
     if args.command == "refresh":
         refresh()
         return 0
-    return check()
+    return fares_check() if args.command == "fares" else check()
 
 
 if __name__ == "__main__":

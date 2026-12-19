@@ -23,6 +23,7 @@ uv run clippertv-migrate             # apply pending migrations (--dry-run to li
 # Stations (reference data from public GTFS/GBFS feeds)
 uv run clippertv-stations refresh    # re-download feeds, rewrite stations/data/*.csv
 uv run clippertv-stations check      # share of BART/Caltrain/ferry boardings with a distance
+uv run clippertv-stations fares      # per month, how many charged fares match the list fare
 ```
 
 ## Dependencies
@@ -68,8 +69,10 @@ that filled them is in git history (`src/clippertv/ingest/backfill.py`, removed 
 ### Stations (`src/clippertv/stations/`)
 - `gtfs.py` - Pure functions: GTFS → stations (parent stations) and hop lengths along shapes; GBFS → Bay Wheels docks; all-pairs `straight_km` / `route_km` (Dijkstra, transfers free)
 - `aliases.py` - `Resolver`: Clipper location string → station id, by operator (hand `ALIASES`, then a unique normalized-name match); Golden Gate ferry ends from the route code (`L-SF`)
-- `refresh.py` - `clippertv-stations refresh` (feeds → checked-in CSVs; falls back to the Mobility Database mirror) and `check`
-- `data/stations.csv`, `data/distances.csv` - Checked in; review the diff after a refresh. The rebuild copies them into `stations` / `station_distances` (both directions) and sets `boardings.station_id` / `end_station_id`
+- `fares.py` - Dated fare snapshots (`add_snapshot`), `FareTable.price(from, to, day)`, and `charged_matches` (allows the BART HVD purse and the $2.85 transfer credit)
+- `refresh.py` - `clippertv-stations refresh` (feeds → checked-in CSVs; falls back to the Mobility Database mirror), `check` and `fares`
+- `data/stations.csv`, `data/distances.csv`, `data/fares.csv` - Checked in; review the diff after a refresh. The rebuild copies them into `stations` / `station_distances` (both directions) / `fares` and sets `boardings.station_id` / `end_station_id` / `list_fare`
+Fares are published adult fares (GTFS v1 rules; the cheapest that applies). A refresh adds a snapshot only when prices change, dated by the feed's first service day: correct `effective_from` in `fares.csv` to the agency's announced date. Golden Gate Ferry fares aren't in its feed. Rides before a system's first snapshot get no `list_fare`.
 Muni and buses get no station: Clipper records only the tap-on stop, often just the line.
 
 Counts are boardings (every tap-on, $0 transfers included); journeys are a separate count. Spend = fares + passes + adjustments; reloads fund fares and are not spend.
