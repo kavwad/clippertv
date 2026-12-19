@@ -19,3 +19,13 @@ def test_templates_link_fingerprinted_assets() -> None:
     url = static_url("style.css")
     assert url.startswith("/static/style.css?v=")
     assert len(url.rsplit("=", 1)[1]) == 10
+
+
+def test_tab_title_spells_out_the_name():
+    from fastapi.testclient import TestClient
+
+    from clippertv.web.main import app
+
+    html = TestClient(app).get("/").text
+    assert "<title>Clipper Transit Viewer</title>" in html
+    assert 'name="robots" content="noindex' in html
