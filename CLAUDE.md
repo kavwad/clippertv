@@ -59,11 +59,12 @@ Dev/deploy tooling is in the `dev` dependency-group: `pytest`, `ruff`, `ty`, `mo
   `kind = 'lyft'` (account `lyftbike:<user_id>`). Riders upload their download in Settings (the
   zip or the bike CSV; only `lyft_bike_scooters.csv` is opened). A stored Lyft email no parser recognizes
   (`unreadable_emails()`) makes the daily ingest ping `/fail` until the parser learns it
-- `tap.py` - Forwarded receipts. Each rider gets `<token>@tap.clippertv.app` (table
-  `tap_addresses`, shown in Settings, renewable). Cloudflare Email Routing on that subdomain sends
-  all mail to the Email Worker in `workers/tap-email`, which posts the raw message to
-  `/inbound/email` (`web/inbound.py`, bearer `INBOUND_SECRET`, not behind Access; 404 bounces an
-  unknown address). Lyft receipts (auto-forwarded or forwarded by hand) are stored and start a
+- `tap.py` - Forwarded receipts. Each rider gets `<token>@clippertv.app` (table
+  `tap_addresses`, shown in Settings, renewable). Cloudflare Email Routing handles all of
+  clippertv.app's mail: its catch-all goes to the Email Worker in `workers/tap-email`, which
+  forwards personal names (`FORWARDS`) and posts anything shaped like a token to `/inbound/email`
+  (`web/inbound.py`, not behind Access; the token is the credential, plus bearer `INBOUND_SECRET`
+  when set; 404 bounces an unknown address). Lyft receipts (auto-forwarded or forwarded by hand) are stored and start a
   rebuild; Gmail's forwarding confirmation code is kept for Settings to show
 Raw tables hold each source exactly as Clipper delivered it; nothing derived is stored there.
 `raw_statement` (Card Transaction History PDFs) and `raw_monthly` (the old app's parsed

@@ -1,9 +1,10 @@
 """``/inbound/email``: forwarded receipts, posted by the tap Email Worker.
 
-Not behind Cloudflare Access: the Worker calls the Modal origin directly and
-proves itself with ``INBOUND_SECRET`` as a bearer token. Answers 404 for an
-address no rider has, so the Worker can bounce the mail and the sender learns
-the address is wrong.
+Not behind Cloudflare Access: the Worker calls the Modal origin directly. The
+address's token is the credential: posting here can do no more than emailing
+that address could. When ``INBOUND_SECRET`` is set, a request must also carry it
+as a bearer token, so only the Worker gets through. Answers 404 for an address
+no rider has, so the Worker can bounce the mail.
 """
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ RECIPIENT_HEADER = "x-tap-recipient"
 def _authorized(request: Request) -> bool:
     secret = EnvConfig.INBOUND_SECRET
     if not secret:
-        return False
+        return True
     given = request.headers.get("authorization", "").removeprefix("Bearer ")
     return hmac.compare_digest(given.encode(), secret.encode())
 

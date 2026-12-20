@@ -1,4 +1,4 @@
-"""Forwarded receipts at <token>@tap.clippertv.app (made-up mail)."""
+"""Forwarded receipts at <token>@clippertv.app (made-up mail)."""
 
 from email.message import EmailMessage
 from unittest.mock import patch
@@ -15,14 +15,14 @@ from clippertv.web.inbound import RECIPIENT_HEADER
 from clippertv.web.main import app
 from tests.ingest.test_lyft_bike import RIDE_2026
 
-DOMAIN = "tap.example.com"
+DOMAIN = "example.com"
 LYFT = "Lyft Bike Receipts <no-reply@updates.lyftbikes.com>"
 
 
 def _mail(sender: str, body: str, subject: str = "Ride Receipt", mid="<a@x>"):
     msg = EmailMessage()
     msg["From"] = sender
-    msg["To"] = "someone@tap.example.com"
+    msg["To"] = "someone@example.com"
     msg["Subject"] = subject
     msg["Date"] = "Fri, 04 Dec 2026 02:30:34 +0000"
     msg["Message-ID"] = mid
@@ -44,10 +44,10 @@ def _to(db, user="u1"):
 
 
 def test_token_of_takes_only_our_domain():
-    assert token_of("Abc23@TAP.example.com", DOMAIN) == "abc23"
-    assert token_of("<abc23@tap.example.com>", DOMAIN) == "abc23"
-    assert token_of("abc23@example.com", DOMAIN) is None
-    assert token_of("a.b@tap.example.com", DOMAIN) is None
+    assert token_of("Abc23@EXAMPLE.com", DOMAIN) == "abc23"
+    assert token_of("<abc23@example.com>", DOMAIN) == "abc23"
+    assert token_of("abc23@tap.example.com", DOMAIN) is None
+    assert token_of("a.b@example.com", DOMAIN) is None
 
 
 def test_address_is_stable_until_renewed(db):
@@ -129,15 +129,24 @@ def test_inbound_endpoint(rebuild_soon, db, monkeypatch):
         app.dependency_overrides.clear()
 
 
-def test_no_secret_configured_refuses_everything(db, monkeypatch):
+@patch("clippertv.web.inbound.request_rebuild")
+def test_without_a_secret_the_token_is_the_credential(_rebuild, db, monkeypatch):
     from clippertv.web import inbound
 
     monkeypatch.setattr(inbound.EnvConfig, "INBOUND_SECRET", None)
+    monkeypatch.setattr(inbound.EnvConfig, "TAP_DOMAIN", DOMAIN)
     app.dependency_overrides[get_db] = lambda: db
     try:
-        r = TestClient(app).post(
-            "/inbound/email", content=b"x", headers={"authorization": "Bearer "}
-        )
-        assert r.status_code == 401
+        client = TestClient(app)
+
+        def post(recipient):
+            return client.post(
+                "/inbound/email",
+                content=_mail(LYFT, RIDE_2026),
+                headers={RECIPIENT_HEADER: recipient},
+            )
+
+        assert post(f"guessed1234@{DOMAIN}").status_code == 404
+        assert post(_to(db)).json() == {"outcome": "stored"}
     finally:
         app.dependency_overrides.clear()

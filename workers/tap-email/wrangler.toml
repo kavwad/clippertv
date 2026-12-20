@@ -4,6 +4,9 @@ compatibility_date = "2026-12-01"
 
 [vars]
 INBOUND_URL = "https://kavwad--clippertv-dashboard.us-west.modal.run/inbound/email"
+# Personal addresses on the domain and where they forward (each destination must be
+# a verified destination address in the Cloudflare account). Set in the dashboard.
+FORWARDS = "{}"
 
-# The shared secret is not kept here: `npx wrangler secret put INBOUND_SECRET`
-# (the same value as INBOUND_SECRET in the Modal secret "clippertv").
+# Optional: `npx wrangler secret put INBOUND_SECRET`, with the same value as
+# INBOUND_SECRET in the Modal secret "clippertv", so only this Worker can post.

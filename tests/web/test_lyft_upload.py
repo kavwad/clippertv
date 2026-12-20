@@ -76,12 +76,12 @@ def test_settings_shows_the_lyft_section(env):  # noqa: F811
     client = _client(user)
     r = client.get("/settings")
     assert "account.lyft.com/privacy/data" in r.text
-    assert "@tap.clippertv.app" in r.text
+    assert "@clippertv.app" in r.text
     address = r.text.split('<code id="tap-email">')[1].split("<")[0]
     # Polled until something arrives; a new address replaces the old one.
     assert address in client.get("/settings/tap").text
     renewed = client.post("/settings/tap/renew").text
-    assert "@tap.clippertv.app" in renewed and address not in renewed
+    assert "@clippertv.app" in renewed and address not in renewed
 
 
 def test_deleting_the_account_removes_bike_data(env):  # noqa: F811

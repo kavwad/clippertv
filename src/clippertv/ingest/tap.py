@@ -1,11 +1,13 @@
 """Forwarded receipts: each rider's own address at the tap subdomain.
 
-A rider forwards receipts (today Lyft Bike's) to ``<token>@tap.clippertv.app``.
-Cloudflare Email Routing hands every message for that subdomain to an Email
-Worker (``workers/tap-email``), which posts the raw message and its envelope
-recipient to ``/inbound/email``. The token says whose mail it is, so a receipt
-can only ever land in the account it was sent to, and a leaked address is fixed
-by issuing a new token.
+A rider forwards receipts (today Lyft Bike's) to ``<token>@clippertv.app``.
+Cloudflare Email Routing hands every message for the domain to an Email Worker
+(``workers/tap-email``), which forwards a few personal names and posts the raw
+message and its envelope recipient for anything token-shaped to
+``/inbound/email``. The token says whose mail it is, so a receipt can only ever
+land in the account it was sent to, and a leaked address is fixed by issuing a
+new token. Knowing a token lets anyone mail that rider receipts, which is the
+same as emailing the address; it never reveals or changes another account.
 
 Before Gmail auto-forwards to a new address it mails that address a
 confirmation code; it is kept here so Settings can show it to the rider.

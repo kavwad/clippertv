@@ -1,15 +1,16 @@
 # tap-email
 
-Email Worker behind `<token>@tap.clippertv.app`, the per-rider address for forwarded
-receipts. It posts each message to the app's `/inbound/email`; see
-`src/clippertv/ingest/tap.py`.
+Email Worker for all of clippertv.app's mail. Riders forward receipts to their own
+`<code>@clippertv.app` (see `src/clippertv/ingest/tap.py`); personal names listed in
+`FORWARDS` are forwarded to a real inbox; everything else bounces.
 
-One-time setup:
+One-time setup (Cloudflare account "Personal", zone clippertv.app):
 
-1. Pick a secret: `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
-   Add it as `INBOUND_SECRET` to the Modal secret `clippertv`, then redeploy the app.
-2. `npx wrangler deploy` here, then `npx wrangler secret put INBOUND_SECRET` (same value).
-3. Cloudflare dashboard, zone clippertv.app, Email > Email Routing: add the subdomain
-   `tap.clippertv.app` (it adds the MX and SPF records for the subdomain only; the root
-   domain's iCloud mail is untouched). Under Routing rules, set the catch-all for the
-   subdomain to "Send to a Worker", `clippertv-tap-email`.
+1. Email > Email Routing > Destination addresses: add and verify the inbox(es) that
+   personal names forward to.
+2. Deploy this Worker (`npx wrangler deploy`) and set `FORWARDS`, e.g.
+   `{"kaveh": "me@icloud.com"}`.
+3. Onboard clippertv.app to Email Routing. This replaces the domain's MX records with
+   Cloudflare's (remove the iCloud MX records first) and adds Cloudflare's SPF include.
+4. Routing rules: set the catch-all to "Send to a Worker", `clippertv-tap-email`.
+5. Optional: a shared `INBOUND_SECRET` in both the Worker and the Modal secret.

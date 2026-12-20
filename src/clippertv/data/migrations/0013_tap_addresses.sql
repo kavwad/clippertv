@@ -1,4 +1,4 @@
--- Each rider's own address for forwarded receipts: <token>@tap.clippertv.app.
+-- Each rider's own address for forwarded receipts: <token>@clippertv.app.
 -- Mail to it reaches the app through a Cloudflare Email Worker (workers/tap-email).
 CREATE TABLE IF NOT EXISTS tap_addresses (
     user_id          TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
