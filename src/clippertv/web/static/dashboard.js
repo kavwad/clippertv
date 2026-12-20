@@ -79,6 +79,9 @@ function loadCharts() {
     const inline = document.getElementById('chart-data');
     const cache = inline ? JSON.parse(inline.textContent) : {};
     let metric = 'trips';
+    // Series hidden from the chart; the legend toggles them, and the choice
+    // lasts across metric and range changes. Lyft Bike starts hidden.
+    const hiddenSeries = new Set(['Lyft Bike']);
 
     function render() {
         const source = cache[metric];
@@ -91,9 +94,13 @@ function loadCharts() {
         const start = months ? source.labels.findIndex(label => monthIndex(label) > last - months) : 0;
         const labels = source.labels.slice(start);
         const periods = source.periods.slice(start);
+        // Lyft Bike isn't transit: it gets its own bar beside the transit stack.
         const datasets = source.datasets.map(series => ({
-            ...themedSeries(series), data: series.data.slice(start)
+            ...themedSeries(series), data: series.data.slice(start),
+            stack: series.label === 'Lyft Bike' ? 'bike' : 'transit',
+            hidden: hiddenSeries.has(series.label)
         })).filter(series => series.data.some(Boolean));
+        const sideBar = datasets.some(series => series.stack === 'bike');
 
         destroyChart('activity');
         status.hidden = true;
@@ -105,7 +112,7 @@ function loadCharts() {
             options: {
                 maintainAspectRatio: false,
                 animation: matchMedia('(prefers-reduced-motion: reduce)').matches ? false : { duration: 320 },
-                datasets: { bar: { borderRadius: 0, maxBarThickness: 42, categoryPercentage: .71 } },
+                datasets: { bar: { borderRadius: 0, maxBarThickness: 42, categoryPercentage: sideBar ? .82 : .71, barPercentage: sideBar ? 1 : .9 } },
                 interaction: { mode: 'index', intersect: false },
                 // Tapping a bar opens that month's rides in that service;
                 // tapping elsewhere in the month opens all of them.
@@ -123,13 +130,23 @@ function loadCharts() {
                 plugins: {
                     legend: {
                         position: 'bottom', align: 'center',
+                        onClick(event, item, legend) {
+                            Chart.defaults.plugins.legend.onClick.call(this, event, item, legend);
+                            const label = legend.chart.data.datasets[item.datasetIndex].label;
+                            if (hiddenSeries.has(label)) hiddenSeries.delete(label);
+                            else hiddenSeries.add(label);
+                        },
                         labels: { boxHeight: 9, boxWidth: 9, padding: 18, pointStyle: 'rect' }
                     },
                     tooltip: {
                         filter: item => item.raw !== 0,
                         callbacks: {
                             label: ctx => ctx.dataset.label + ': ' + format(ctx.raw),
-                            footer: items => 'Total: ' + format(items.reduce((sum, item) => sum + item.raw, 0))
+                            footer: items => {
+                                const transit = items.filter(item => item.dataset.stack !== 'bike');
+                                return (sideBar ? 'Transit: ' : 'Total: ')
+                                    + format(transit.reduce((sum, item) => sum + item.raw, 0));
+                            }
                         }
                     }
                 },
