@@ -412,7 +412,9 @@ def test_drops_lyft_emails_that_are_not_receipts():
 def test_group_ride_is_the_riders_own_receipt_and_guests_are_spend(db):
     db.execute("UPDATE users SET name = 'Pat Rider' WHERE id = 'u1'")
     sender = "Lyft Bike Receipts <no-reply@updates.lyftbikes.com>"
-    bodies = [GROUP_PAT, GROUP_SAM, RESERVATION_CANCELLED]
+    # Sam's receipt and the reservation forwarded twice count once.
+    bodies = [GROUP_PAT, GROUP_SAM, RESERVATION_CANCELLED, GROUP_SAM]
+    bodies.append(RESERVATION_CANCELLED)
     store_emails(
         db,
         "u1",

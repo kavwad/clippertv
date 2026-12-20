@@ -94,7 +94,18 @@ def _bikes(db: Database) -> tuple[list[BikeRide], list[BikeMembership]]:
     names: dict[str, str | None] = {}
     for user_id, name in db.execute("SELECT id, name FROM users").fetchall():
         names[user_id] = (name or "").split()[0] if (name or "").strip() else None
-    parsed = [(row, parse_ride(row[3])) for row in rows]
+    # The same receipt forwarded twice arrives with a new message id: keep one,
+    # so a friend's fare or a reservation isn't counted twice.
+    seen: set[tuple[str, str]] = set()
+    parsed = []
+    for row in rows:
+        ride = parse_ride(row[3])
+        if ride is not None:
+            key = (row[1], ride.receipt)
+            if key in seen:
+                continue
+            seen.add(key)
+        parsed.append((row, ride))
     group: dict[str, list[str]] = defaultdict(list)
     for (_, user_id, _, _), ride in parsed:
         if ride is not None and ride.rider:
@@ -134,7 +145,8 @@ def _bikes(db: Database) -> tuple[list[BikeRide], list[BikeMembership]]:
             )
             continue
         held = parse_reservation(body, sent)
-        if held is not None:
+        if held is not None and (user_id, held.receipt) not in seen:
+            seen.add((user_id, held.receipt))
             memberships.append(
                 BikeMembership(
                     user_id, ref, held.ts, BIKE_RESERVATION, held.total, "adjustment"
