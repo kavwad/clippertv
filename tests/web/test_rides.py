@@ -328,3 +328,22 @@ def test_estimated_bike_fares_say_so(store):
     assert "~$" in html
     rides = client.get("/api/rides").json()["rides"]
     assert {r["fare_estimated"] for r in rides} == {True}
+
+
+def test_clipper_placeholder_9999_is_not_a_stop(store):
+    user = store.create_user("ac@example.com")
+    store.set_clipper_credentials(user.id, "ac-clipper@example.com", "pw")
+    store.discover_and_sync_cards(user.id, ["301"])
+    _ingest(
+        store,
+        "301",
+        [
+            ("1", "2026-11-03T08:00:00", "AC Transit", "9999", None, 2.5),
+            ("2", "2026-11-03T09:00:00", "AC Transit", "6", None, 2.5),
+        ],
+    )
+    html = _list(
+        _client(user).get("/partials/rides", params={"period": "2026-11"}).text
+    )
+    assert "9999" not in html
+    assert "<b>6</b>" in html
