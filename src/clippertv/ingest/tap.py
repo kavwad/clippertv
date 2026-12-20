@@ -10,13 +10,15 @@ new token. Knowing a token lets anyone mail that rider receipts, which is the
 same as emailing the address; it never reveals or changes another account.
 
 Before Gmail auto-forwards to a new address it mails that address a
-confirmation code; it is kept here so Settings can show it to the rider.
+confirmation: once a code in the subject, now a link in the body. Whichever
+it sent is kept here so Settings can show it to the rider.
 """
 
 from __future__ import annotations
 
 import email
 import email.policy
+import html
 import logging
 import re
 import secrets
@@ -37,6 +39,18 @@ MAX_MESSAGE_BYTES = 2 * 1024 * 1024
 GMAIL_CONFIRM_SENDER = "forwarding-noreply@google.com"
 _GMAIL_CODE = re.compile(r"\(#(\d{6,12})\)")
 _GMAIL_FROM = re.compile(r"Receive Mail from (\S+@\S+)")
+# Only Google's own confirmation pages: Settings turns this into a link, so a
+# made-up "confirmation" must not be able to point the rider anywhere else.
+_GMAIL_LINK = re.compile(
+    r"https://(?:mail-settings|mail)\.google\.com/mail/[^\s\"'<>]+"
+)
+
+
+@dataclass(frozen=True)
+class GmailConfirmation:
+    code: str | None
+    url: str | None
+    asking: str | None  # the Gmail address that wants to forward
 
 
 def new_token() -> str:
@@ -50,12 +64,13 @@ class TapAddress:
     confirm_from: str | None
     confirm_at: str | None
     last_receipt_at: str | None
+    confirm_url: str | None = None
 
     def address(self, domain: str) -> str:
         return f"{self.token}@{domain}"
 
 
-_COLUMNS = "token, confirm_code, confirm_from, confirm_at, last_receipt_at"
+_COLUMNS = "token, confirm_code, confirm_from, confirm_at, last_receipt_at, confirm_url"
 
 
 def tap_address(db: Database, user_id: str) -> TapAddress:
@@ -82,7 +97,8 @@ def renew_token(db: Database, user_id: str) -> TapAddress:
     with db.transaction():
         db.execute(
             "UPDATE tap_addresses SET token = ?, confirm_code = NULL,"
-            " confirm_from = NULL, confirm_at = NULL, last_receipt_at = NULL"
+            " confirm_from = NULL, confirm_at = NULL, confirm_url = NULL,"
+            " last_receipt_at = NULL"
             " WHERE user_id = ?",
             [new_token(), user_id],
         )
@@ -97,16 +113,33 @@ def token_of(recipient: str, domain: str) -> str | None:
     return local
 
 
-def gmail_confirmation(msg: EmailMessage) -> tuple[str, str | None] | None:
-    """(code, the Gmail address asking) from Gmail's forwarding confirmation."""
+def _raw_text(msg: EmailMessage) -> str:
+    """Every text part as sent, HTML included, so links in hrefs are seen."""
+    parts = []
+    for part in msg.walk():
+        if part.get_content_maintype() == "text":
+            try:
+                parts.append(str(part.get_content()))
+            except (LookupError, ValueError):
+                continue
+    return html.unescape("\n".join(parts))
+
+
+def gmail_confirmation(msg: EmailMessage) -> GmailConfirmation | None:
+    """Gmail's forwarding confirmation: its code or link, and who is asking."""
     if parseaddr(str(msg.get("From", "")))[1].lower() != GMAIL_CONFIRM_SENDER:
         return None
     subject = str(msg.get("Subject", ""))
     code = _GMAIL_CODE.search(subject)
-    if code is None:
+    link = _GMAIL_LINK.search(_raw_text(msg))
+    if code is None and link is None:
         return None
     asking = _GMAIL_FROM.search(subject)
-    return code[1], asking[1] if asking else None
+    return GmailConfirmation(
+        code[1] if code else None,
+        link[0] if link else None,
+        asking[1] if asking else None,
+    )
 
 
 def receive(db: Database, recipient: str, raw: bytes, domain: str) -> str:
@@ -132,9 +165,9 @@ def receive(db: Database, recipient: str, raw: bytes, domain: str) -> str:
     if confirmation is not None:
         with db.transaction():
             db.execute(
-                "UPDATE tap_addresses SET confirm_code = ?, confirm_from = ?,"
-                " confirm_at = datetime('now') WHERE user_id = ?",
-                [confirmation[0], confirmation[1], user_id],
+                "UPDATE tap_addresses SET confirm_code = ?, confirm_url = ?,"
+                " confirm_from = ?, confirm_at = datetime('now') WHERE user_id = ?",
+                [confirmation.code, confirmation.url, confirmation.asking, user_id],
             )
         return "confirmation"
 

@@ -2,7 +2,7 @@
    view transition (base.html turns them on for every swap, which fades the
    whole page), and no requests from a tab in the background. #}
 <div id="tap-status"
-     {% if not tap.confirm_code and not tap.last_receipt_at %}hx-get="/settings/tap" hx-trigger="every 10s [!document.hidden]" hx-swap="outerHTML transition:false"{% endif %}>
+     {% if not tap.confirm_code and not tap.confirm_url and not tap.last_receipt_at %}hx-get="/settings/tap" hx-trigger="every 10s [!document.hidden]" hx-swap="outerHTML transition:false"{% endif %}>
     <div class="tap-address">
         <code id="tap-email">{{ tap_email }}</code>
         <button type="button" class="button button-secondary button-small"
@@ -11,7 +11,10 @@
                 hx-post="/settings/tap/renew" hx-target="#tap-status" hx-swap="outerHTML"
                 hx-confirm="Get a new address? Reset your filter, if you have one, because mail to the old one will bounce.">Get a new address</button>
     </div>
-    {% if tap.confirm_code %}
+    {# A receipt forwarded by hand doesn't mean Gmail forwarding is confirmed. #}
+    {% if tap.confirm_url and (not tap.last_receipt_at or tap.confirm_at > tap.last_receipt_at) %}
+    <p class="banner banner-info">Gmail sent a confirmation link{% if tap.confirm_from %} for {{ tap.confirm_from }}{% endif %}. <a href="{{ tap.confirm_url }}" target="_blank" rel="noopener noreferrer">Confirm forwarding</a></p>
+    {% elif tap.confirm_code %}
     <p class="banner banner-info">Gmail's confirmation code{% if tap.confirm_from %} for {{ tap.confirm_from }}{% endif %}: <strong>{{ tap.confirm_code }}</strong></p>
     {% endif %}
     {% if tap.last_receipt_at %}

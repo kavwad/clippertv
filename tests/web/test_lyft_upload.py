@@ -92,6 +92,37 @@ def test_settings_shows_the_lyft_section(env):  # noqa: F811
     assert "@clippertv.app" in renewed and address not in renewed
 
 
+def test_settings_shows_gmails_confirmation_link(env):  # noqa: F811
+    store, db = env
+    user = store.create_user("a@example.com")
+    client = _client(user)
+    client.get("/settings")
+    url = "https://mail-settings.google.com/mail/vf-x?a=1&b=2"
+    db.execute(
+        "UPDATE tap_addresses SET confirm_url = ? WHERE user_id = ?", [url, user.id]
+    )
+    db.commit()
+    r = client.get("/settings/tap").text
+    assert 'href="https://mail-settings.google.com/mail/vf-x?a=1&amp;b=2"' in r
+    assert "hx-trigger" not in r  # stops polling once it's there
+    # A receipt forwarded by hand earlier doesn't hide a newer confirmation...
+    db.execute(
+        "UPDATE tap_addresses SET last_receipt_at = '2026-12-20 03:00:00',"
+        " confirm_at = '2026-12-20 04:00:00' WHERE user_id = ?",
+        [user.id],
+    )
+    db.commit()
+    assert "Confirm forwarding" in client.get("/settings/tap").text
+    # ...but once forwarded receipts arrive after it, it's done.
+    db.execute(
+        "UPDATE tap_addresses SET last_receipt_at = '2026-12-20 05:00:00'"
+        " WHERE user_id = ?",
+        [user.id],
+    )
+    db.commit()
+    assert "Confirm forwarding" not in client.get("/settings/tap").text
+
+
 def test_deleting_the_account_removes_bike_data(env):  # noqa: F811
     store, db = env
     user = store.create_user("a@example.com")
