@@ -470,9 +470,15 @@ _PLACEHOLDER_STOPS = {"Ortega St & 48th Ave (15828)"}
 
 
 def _stop(name: str | None) -> str | None:
-    """A stop worth showing: not blank, not a placeholder like 'SFM bus'."""
+    """A stop worth showing: not blank, not a placeholder like 'SFM bus' or
+    the '9999' Clipper puts where it has no stop or line."""
     name = (name or "").strip()
-    if not name or name.lower().endswith(" bus") or name in _PLACEHOLDER_STOPS:
+    if (
+        not name
+        or name.lower().endswith(" bus")
+        or name in _PLACEHOLDER_STOPS
+        or name.upper() in _NO_ROUTE
+    ):
         return None
     return name
 
