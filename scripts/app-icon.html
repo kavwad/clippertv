@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<!--
+  Source of the home screen icons in src/clippertv/web/static/ (apple-touch-icon.png,
+  icon-192.png, icon-512.png). iOS fills transparency with black and rounds the
+  corners itself, so this is a square, opaque cream tile. To re-render:
+    uv run --with playwright python scripts/render_app_icon.py
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+  html, body { margin: 0; width: 512px; height: 512px; overflow: hidden; }
+  body { display: flex; align-items: center; justify-content: center;
+         background: #faf6e9; }
+  img { width: 340px; height: auto; margin-left: 8px; }
+</style>
+</head>
+<body>
+<img src="../src/clippertv/web/static/favicon.svg" alt="">
+</body>
+</html>
