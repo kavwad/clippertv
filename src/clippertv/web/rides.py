@@ -50,7 +50,7 @@ MAX_PAGE_SIZE = 100
 OTHER = "Other"
 # Route values that name no line.
 _NO_ROUTE = NO_LINE
-_MUNI_MODES = ("Muni", "Historic Streetcar", "Cable Car")
+_MUNI_MODES = ("Muni", "Cable Car")
 
 
 @dataclass(frozen=True)
@@ -527,7 +527,7 @@ def _items(page: Page, *, last_day: str | None, today: date | None = None) -> li
             r.operator != "Muni" and bool(r.route) and r.location == r.route
         )
         if r.source == "manual":
-            note = "Added by hand" if note is None else f"{note}, added by hand"
+            note = "Added manually" if note is None else f"{note}, added manually"
         if r.fare_estimated:
             fare, note = f"~{fare}", "Estimated"
         items.append(

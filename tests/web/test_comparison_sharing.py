@@ -150,7 +150,7 @@ def test_dashboard_with_card_before_first_import(store):
     store.discover_and_sync_cards(user.id, ["444"])
     html = _client(store, user).get("/").text
     assert "No rides yet" in html
-    assert "Manage cards" in html
+    assert 'href="/settings">Settings</a>' in html
     assert "Monthly activity" not in html
 
 
@@ -159,7 +159,9 @@ def test_dashboard_compares_recorded_months(store):
     store.discover_and_sync_cards(user.id, ["555"])
     client = _client(store, user)
     _add_trips(store, "555", ["2025-11"])
-    assert "First recorded month" in client.get("/").text
+    html = client.get("/").text
+    # A first month has nothing to compare with, so it says nothing.
+    assert "than" not in html.split('<dl class="totals">')[1].split("</dl>")[0]
 
     store.discover_and_sync_cards(user.id, ["555", "666"])
     _add_trips(store, "666", ["2026-01"])
