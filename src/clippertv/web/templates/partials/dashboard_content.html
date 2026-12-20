@@ -94,12 +94,12 @@
 
 <section class="tab-group" id="dataTabs">
     <div class="tabs" role="tablist">
-        <button class="tab-btn active" data-tab="annual" role="tab" aria-selected="true">By year</button>
-        <button class="tab-btn" data-tab="monthly" role="tab" aria-selected="false">By month</button>
         {% if routes %}
-        <button class="tab-btn" data-tab="routes" role="tab" aria-selected="false">Routes</button>
+        <button class="tab-btn active" data-tab="routes" role="tab" aria-selected="true">Routes</button>
         {% endif %}
-        <button class="tab-btn" data-tab="comparison" role="tab" aria-selected="false">Friends</button>
+        <button class="tab-btn{% if not routes %} active{% endif %}" data-tab="comparison" role="tab" aria-selected="{{ 'false' if routes else 'true' }}">Friends</button>
+        <button class="tab-btn" data-tab="annual" role="tab" aria-selected="false">By year</button>
+        <button class="tab-btn" data-tab="monthly" role="tab" aria-selected="false">By month</button>
     </div>
 
     <div id="table-tabs">
@@ -110,7 +110,7 @@
     {% include "partials/routes.html" %}
     {% endif %}
 
-    <div class="tab-content" id="comparison">
+    <div class="tab-content{% if not routes %} active{% endif %}" id="comparison">
         <h3 class="table-heading">Rides per month</h3>
         <canvas id="comparisonChart"></canvas>
         <p class="text-muted fine-print">Add friends in <a href="/settings#compare">Settings</a>. Only ride counts are shared with friends.</p>

@@ -78,7 +78,7 @@ class TransitCategories(BaseModel):
         "Vacaville City Coach": "#A0522D",
         "Wheels": "#2E8B57",
         "Dumbarton Express": "#4B6584",
-        "Lyft Bike": "#C2457E",  # a muted berry, not Lyft's neon pink
+        "Lyft Bike": "#9B4F8C",  # plum: Lyft's neon pink clashed with Muni's red
         "Unknown": "#888888",
         "Other": "#888888",
     }
