@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import zipfile
 from datetime import UTC, datetime
 from typing import Annotated
@@ -26,9 +27,10 @@ from clippertv.ingest.bankcard import (
 )
 from clippertv.ingest.clipper import ClipperUnavailable, validate_and_discover
 from clippertv.ingest.lyft_bike import (
-    MAX_UPLOAD_BYTES,
+    DOWNLOAD_FILE,
+    MAX_CSV_BYTES,
     DownloadError,
-    read_download_bytes,
+    parse_download_csv,
     store_download,
 )
 from clippertv.ingest.tap import TapAddress, renew_token, tap_address
@@ -434,20 +436,32 @@ def upload_lyft_download(
     store: UserStore = Depends(get_user_store),
     db: Database = Depends(get_db),
 ):
-    """Store the bike rides in the rider's Lyft data download."""
-    raw = file.file.read(MAX_UPLOAD_BYTES + 1)
-    if len(raw) > MAX_UPLOAD_BYTES:
-        return _lyft_result(
-            request, store, user, error="That file is too big to be a Lyft download."
-        )
-    try:
-        rides = read_download_bytes(raw)
-    except (DownloadError, zipfile.BadZipFile):
+    """Store the bike rides in the rider's lyft_bike_scooters.csv.
+
+    Only that one file of Lyft's data download is accepted. The rest of the
+    download (car rides, payments, places) stays on the rider's computer: a
+    whole zip is refused without being opened.
+    """
+    raw = file.file.read(MAX_CSV_BYTES + 1)
+    if zipfile.is_zipfile(io.BytesIO(raw)):
         return _lyft_result(
             request,
             store,
             user,
-            error="That isn't a Lyft data download. Upload the zip Lyft sent you.",
+            error=f"Open the zip and upload just {DOWNLOAD_FILE}.",
+        )
+    if len(raw) > MAX_CSV_BYTES:
+        return _lyft_result(
+            request, store, user, error="That file is too big to be Lyft's bike CSV."
+        )
+    try:
+        rides = parse_download_csv(raw.decode("utf-8-sig"))
+    except (DownloadError, UnicodeDecodeError):
+        return _lyft_result(
+            request,
+            store,
+            user,
+            error=f"That isn't Lyft's {DOWNLOAD_FILE}.",
         )
     unlocked = [r for r in rides if r["unlocked_at"]]
     if not unlocked:
