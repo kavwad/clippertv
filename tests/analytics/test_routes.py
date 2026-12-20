@@ -84,3 +84,47 @@ def test_bike_rides_are_dock_pairs():
     only_bike = summarize(bike)
     assert only_bike is not None and only_bike.newest.system == "Lyft Bike"
     assert len(only_bike.new_routes) == 1
+
+
+def test_lyft_bike_excluded_from_top_route_and_most_used():
+    from clippertv.analytics.summary import compute_summary
+    from clippertv.data.domain import AggregateBucket
+
+    a = "baywheels:003d58af-e449-4800-aa6d-eb1bba8ad68d"
+    b = "baywheels:03eb8b17-d20f-400c-a98a-dcbc947228af"
+    mixed = [
+        row("Lyft Bike", None, a, b, "2026-02", 20, "2026-02-02T08:00:00"),
+        row("Muni", "7", None, None, "2026-02", 3, "2026-02-03T08:00:00", "Muni Bus"),
+    ]
+    top = top_route(mixed, "2026-02")
+    assert top is not None and top.system == "Muni"
+    only_bike = [mixed[0]]
+    top_bike = top_route(only_bike, "2026-02")
+    assert top_bike is not None and top_bike.system == "Lyft Bike"
+
+    summary = compute_summary(
+        [
+            AggregateBucket(
+                period="2026-02", category="Lyft Bike", count=20, total_fare=40.0
+            ),
+            AggregateBucket(
+                period="2026-02", category="BART", count=5, total_fare=20.0
+            ),
+        ],
+        [],
+        most_recent_date="2026-02-10",
+    )
+    assert summary.most_used_mode == "BART"
+    bike_only = compute_summary(
+        [
+            AggregateBucket(
+                period="2026-02", category="Lyft Bike", count=20, total_fare=40.0
+            )
+        ],
+        [],
+        most_recent_date="2026-02-10",
+    )
+    assert bike_only.most_used_mode == "Lyft Bike"
+    # system_totals sums all rides per operator across rows
+    s = summarize(mixed)
+    assert s is not None and s.system_totals == [("Lyft Bike", 20), ("Muni", 3)]

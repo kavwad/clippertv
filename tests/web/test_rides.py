@@ -308,9 +308,9 @@ def test_headline_shows_transfer_savings(store):
     ]
     _ingest(store, "300", rides, fetched="2026-12-01 16:00:00")
     html = _client(user).get("/").text
-    assert "Saved on transfers" in html
+    assert "Saved on transfers in November" in html
     assert '<span class="ledger-value is-ok">$3</span>' in html
-    assert "1 free · 0 reduced in November" in html
+    assert "1 free · 0 reduced" in html
     assert "· $3 saved" in html
     assert "journey" not in html.lower().split("<section")[0]
 
@@ -327,7 +327,8 @@ def test_estimated_bike_fares_say_so(store):
     client = _client(user)
     html = _list(client.get("/partials/rides", params={"period": "2026-12"}).text)
     assert html.count("Estimated") == 3  # no receipts, so every fare is a guess
-    assert "~$" in html
+    assert "~$" not in html
+    assert "$" in html
     rides = client.get("/api/rides").json()["rides"]
     assert {r["fare_estimated"] for r in rides} == {True}
     # With a second card, rows name their card, but not "Lyft Bike" twice.

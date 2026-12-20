@@ -21,6 +21,7 @@ from clippertv.data.domain import AggregateBucket
 from clippertv.data.models import ClipperCard, User
 from clippertv.data.queries import Freshness, QueryLayer, RideFilter, to_yearly
 from clippertv.data.user_store import UserStore
+from clippertv.derive.modes import LYFT_BIKE
 from clippertv.ingest.bankcard import due_for_upload
 from clippertv.web.auth import all_cards, require_auth, visible_cards
 from clippertv.web.deps import get_queries, get_user_store
@@ -79,7 +80,8 @@ def _dashboard_context(
     most_used_count = 0
     most_used_mode = "N/A"
     if current_buckets:
-        top = max(current_buckets, key=lambda b: b.count)
+        transit_buckets = [b for b in current_buckets if b.category != LYFT_BIKE]
+        top = max(transit_buckets or current_buckets, key=lambda b: b.count)
         most_used_count = top.count
         most_used_mode = top.category
 

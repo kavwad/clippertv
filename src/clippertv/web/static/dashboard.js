@@ -280,7 +280,26 @@ document.body.addEventListener('click', event => {
     if (link) openRides(link.dataset.rides);
 });
 
-// "Show all" under a table whose later rows start hidden.
+// Progressive "Show 25 more" pagination for tables whose later rows start hidden.
+document.body.addEventListener('click', event => {
+    const btn = event.target.closest('[data-show-more]');
+    if (!btn) return;
+    const table = document.getElementById(btn.dataset.showMore);
+    if (!table) return;
+    const step = Number(btn.dataset.step) || 25;
+    const hidden = [...table.querySelectorAll('tbody tr.route-more')];
+    hidden.slice(0, step).forEach(row => row.classList.remove('route-more'));
+    const left = Math.max(0, hidden.length - step);
+    if (!left) {
+        btn.remove();
+    } else if (left > step) {
+        btn.textContent = `Show ${step} more (${left} left)`;
+    } else {
+        btn.textContent = `Show ${left} more`;
+    }
+});
+
+// Keep backwards compatibility for any button using [data-show-all].
 document.body.addEventListener('click', event => {
     const btn = event.target.closest('[data-show-all]');
     if (!btn) return;
@@ -301,6 +320,8 @@ document.addEventListener('click', (event) => {
     const on = btn.getAttribute('aria-pressed') !== 'true';
     btn.setAttribute('aria-pressed', String(on));
     document.getElementById(btn.dataset.showNew)?.classList.toggle('only-new', on);
+    const hint = btn.closest('.highlight-cell')?.querySelector('[data-new-hint]');
+    if (hint) hint.textContent = on ? 'Showing new only · Click to reset' : 'Filter table below';
 });
 
 // Re-init charts after HTMX swaps dashboard content

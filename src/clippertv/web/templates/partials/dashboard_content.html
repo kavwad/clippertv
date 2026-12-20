@@ -59,7 +59,9 @@
         </div>
     </dl>
 </header>
-<div class="summary station-ledger">
+{% set ledger_cols = 1 + (1 if saved_month.saved >= 1 else 0) + (1 if not stats.most_recent_month_is_january else 0) %}
+{% set top_col = color_map.get(stats.most_used_mode, '#006963') %}
+<div class="summary station-ledger cols-{{ ledger_cols }}">
     {% if stats.updated %}
     <span class="updated">Updated {{ stats.updated }}</span>
     {% endif %}
@@ -67,8 +69,7 @@
         <span class="ledger-label">Most ridden {{ stats.month_phrase }}</span>
         <div class="ledger-main">
             <button type="button" class="cell-link ledger-mode" data-rides="{{ {'category': stats.most_used_mode, 'period': current_period}|urlencode }}" title="{{ stats.most_used_mode }} rides {{ stats.month_phrase }}">
-                <span class="ledger-mode-dot" style="--mode: {{ color_map.get(stats.most_used_mode, '#006963') }}" aria-hidden="true"></span>
-                <span class="ledger-value">{{ stats.most_used_mode }}</span>
+                <span class="agency-badge is-lg{% if is_light_color(top_col) %} is-light{% endif %}" style="--agency: {{ top_col }}">{{ stats.most_used_mode }}</span>
             </button>
             <span class="ledger-unit">{{ most_used_count }} {{ "ride" if most_used_count == 1 else "rides" }}</span>
         </div>
@@ -78,11 +79,11 @@
     </div>
     {% if saved_month.saved >= 1 %}
     <div class="ledger-cell">
-        <span class="ledger-label">Saved on transfers</span>
+        <span class="ledger-label">Saved on transfers {{ stats.month_phrase }}</span>
         <div class="ledger-main">
             <span class="ledger-value is-ok">${{ "{:,.0f}".format(saved_month.saved) }}</span>
         </div>
-        <span class="ledger-sub" title="{{ saved_month.free }} free and {{ saved_month.reduced }} reduced-fare {{ "transfer" if saved_month.count == 1 else "transfers" }}">{{ saved_month.free }} free · {{ saved_month.reduced }} reduced {{ stats.month_phrase }}</span>
+        <span class="ledger-sub" title="{{ saved_month.free }} free and {{ saved_month.reduced }} reduced-fare {{ "transfer" if saved_month.count == 1 else "transfers" }}">{{ saved_month.free }} free · {{ saved_month.reduced }} reduced</span>
     </div>
     {% endif %}
     {% if not stats.most_recent_month_is_january %}
