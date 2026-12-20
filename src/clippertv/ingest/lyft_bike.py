@@ -196,6 +196,36 @@ def parse_renewal(body: str, received_at: datetime) -> LyftRenewal | None:
     return LyftRenewal(local, m[2].strip(), money(m[3]), m[1])
 
 
+def is_weekly(body: str) -> bool:
+    """A weekly bill listing the week's rides; their receipts come one by one."""
+    return "WEEKLY RECEIPT" in _clean(body).upper()
+
+
+def is_readable(body: str, received_at: datetime) -> bool:
+    """Whether the email is one we know: a ride, a membership or a weekly bill.
+
+    Anything else from Lyft Bike may be a receipt whose layout changed, so the
+    daily ingest reports it rather than skipping it without a word.
+    """
+    return (
+        parse_ride(body) is not None
+        or parse_renewal(body, received_at) is not None
+        or is_weekly(body)
+    )
+
+
+def unreadable_emails(db: Database) -> list[tuple[str, str]]:
+    """(message_id, received_at) of each stored email no parser recognizes."""
+    rows = db.execute(
+        "SELECT message_id, received_at, body FROM raw_lyft_email ORDER BY received_at"
+    ).fetchall()
+    return [
+        (message_id, received_at)
+        for message_id, received_at, body in rows
+        if not is_readable(body, datetime.fromisoformat(received_at))
+    ]
+
+
 # --- Storing emails ---
 
 
@@ -428,6 +458,13 @@ def main(argv: list[str] | None = None) -> int:
         from clippertv.derive.rebuild import rebuild
 
         rebuild(db)
+    unread = unreadable_emails(db)
+    if unread:
+        log.warning(
+            "%d Lyft Bike email(s) no parser recognizes, newest %s",
+            len(unread),
+            unread[-1][1],
+        )
     return 0
 
 

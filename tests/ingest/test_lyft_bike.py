@@ -19,6 +19,7 @@ from clippertv.ingest.lyft_bike import (
     parse_ride,
     store_download,
     store_emails,
+    unreadable_emails,
     utc_text,
 )
 
@@ -305,3 +306,18 @@ def test_importing_gives_the_rider_one_lyft_bike_card(db):
         "SELECT account_number, card_name, kind FROM clipper_cards WHERE user_id = 'u1'"
     ).fetchall()
     assert [tuple(r) for r in rows] == [(bike_account("u1"), "Lyft Bike", "lyft")]
+
+
+def test_flags_lyft_emails_no_parser_recognizes(db):
+    sender = "Lyft Bike Receipts <no-reply@updates.lyftbikes.com>"
+    redesigned = RIDE_2026.replace("Receipt #", "Ride ID").replace("Your Trip", "")
+    bodies = [RIDE_2026, RENEWAL, WEEKLY, redesigned]
+    store_emails(
+        db,
+        "u1",
+        [
+            from_message(_message(body, sender, f"<{n}@x>"))
+            for n, body in enumerate(bodies)
+        ],
+    )
+    assert [m for m, _ in unreadable_emails(db)] == ["<3@x>"]
