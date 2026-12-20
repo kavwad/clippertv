@@ -138,13 +138,28 @@ function loadCharts() {
                         labels: { boxHeight: 9, boxWidth: 9, padding: 18, pointStyle: 'rect' }
                     },
                     tooltip: {
-                        filter: item => item.raw !== 0,
+                        // Transit rides and their total, then Lyft Bike
+                        // (its own bar) a little below, when it's shown
+                        filter: (item, i, items) => item.raw !== 0
+                            && (item.dataset.stack !== 'bike'
+                                || items.every(o => o.dataset.stack === 'bike' || o.raw === 0)),
+                        footerSpacing: 7,
                         callbacks: {
                             label: ctx => ctx.dataset.label + ': ' + format(ctx.raw),
                             footer: items => {
                                 const transit = items.filter(item => item.dataset.stack !== 'bike');
-                                return (sideBar ? 'Transit: ' : 'Total: ')
-                                    + format(transit.reduce((sum, item) => sum + item.raw, 0));
+                                if (!transit.length) return [];
+                                const lines = ['Total: '
+                                    + format(transit.reduce((sum, item) => sum + item.raw, 0))];
+                                const chart = items[0].chart;
+                                const index = items[0].dataIndex;
+                                chart.data.datasets.forEach((set, k) => {
+                                    const value = set.data[index];
+                                    if (set.stack === 'bike' && value && chart.isDatasetVisible(k)) {
+                                        lines.push(set.label + ': ' + format(value));
+                                    }
+                                });
+                                return lines;
                             }
                         }
                     }
