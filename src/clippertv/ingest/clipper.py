@@ -301,7 +301,7 @@ def download_csv(session: ClipperSession, start_date: str, end_date: str) -> str
         end_date: End date in YYYY-MM-DD format, or empty string.
 
     Returns:
-        CSV content as string.
+        CSV content as string; empty when the window has no rides.
     """
     if start_date and end_date:
         filter_period = f"{format_clip_date(start_date)} - {format_clip_date(end_date)}"
@@ -371,13 +371,11 @@ def download_csv(session: ClipperSession, start_date: str, end_date: str) -> str
         )
 
     if not resp.text:
-        # A CSV with no rides still has its header, so empty means Clipper failed.
-        raise ClipperUnavailable(
-            "CSV download returned empty content."
-            " This appears to be a Clipper server issue."
-            " The endpoint exists but is not returning data."
-        )
-
+        # Clipper answers a window with no rides with an empty 200, no header:
+        # before 2023, before the account existed, or a month off transit. A
+        # first import that took this for an outage stopped at the month
+        # before a rider's first ride and never finished.
+        log.info("No rides from %s to %s", start_date, end_date)
     return resp.text
 
 

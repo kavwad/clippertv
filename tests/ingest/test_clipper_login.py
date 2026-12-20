@@ -85,7 +85,6 @@ def test_login_page_without_form_is_clipper_unavailable() -> None:
         # login, so these are Clipper's faults (a dropped session retries
         # tomorrow anyway).
         (404, b"not found", True),
-        (200, b"", True),
         (401, b"denied", False),  # may be the session or credentials: re-login
         (403, b"denied", False),
     ],
@@ -232,3 +231,13 @@ def test_newest_first_reverses_the_chunks(monkeypatch) -> None:
     )
     assert list(chunks) == ["H\n"] * 3
     assert asked == ["2026-12-02", "2026-11-01", "2026-10-01"]
+
+
+def test_empty_download_means_no_rides() -> None:
+    """Clipper sends an empty 200 for a window with no rides (before the
+    account existed, or a month off transit); that's not an outage."""
+    session = ClipperSession()
+    session.mount("https://", _StatusAdapter(200, b""))
+    session.csrf_token = "token"
+
+    assert download_csv(session, "2025-10-20", "2025-11-19") == ""
