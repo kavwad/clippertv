@@ -1,0 +1,105 @@
+name: Reference data
+
+# Monthly: re-download the agencies' public feeds and open (or refresh) one PR
+# from `data/refresh` with whatever changed in src/clippertv/stations/data:
+# stations and Bay Wheels docks, distances, BART line badges, fares, bus lines.
+# Stations and lines a feed drops stay in the files, inactive.
+#
+# Review before merging: a new fare snapshot is dated by the feed's first
+# service day, so correct its effective_from in fares.csv to the agency's
+# announced date. The next rebuild after the merge uses the new files.
+#
+# Optional: secrets.MOB_REFRESH_TOKEN reads AC Transit's and SamTrans's newest
+# bus feeds from the Mobility Database API (otherwise their mirror copies).
+# With the GitHub App audit.yml uses (vars.AUDIT_APP_ID,
+# secrets.AUDIT_APP_PRIVATE_KEY) the PR runs CI on its own; opened with
+# GITHUB_TOKEN, its CI waits for a manual approval, and the repo must allow
+# Actions to create pull requests.
+
+on:
+  schedule:
+    - cron: "23 14 2 * *" # the 2nd of each month, early morning Pacific
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reference-data
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      BRANCH: data/refresh
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+
+      - run: uv sync --locked
+
+      - name: Refresh from the feeds
+        env:
+          MOB_REFRESH_TOKEN: ${{ secrets.MOB_REFRESH_TOKEN }}
+        run: |
+          uv run clippertv-stations refresh 2>&1 | tee refresh.log
+          uv run clippertv-stations lines 2>&1 | tee -a refresh.log
+
+      - name: Get the app token
+        id: app
+        if: vars.AUDIT_APP_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.AUDIT_APP_ID }}
+          private-key: ${{ secrets.AUDIT_APP_PRIVATE_KEY }}
+
+      # Rebuilds the branch from main each run, so the PR always holds this
+      # month's feeds against today's main.
+      - name: Open or refresh the PR
+        env:
+          TOKEN: ${{ steps.app.outputs.token || github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if git diff --quiet -- src/clippertv/stations/data; then
+            echo "The feeds match the checked-in files; nothing to do."
+            exit 0
+          fi
+          {
+            echo "Monthly refresh of the reference data from the agencies' public feeds ([run]($RUN_URL))."
+            echo
+            echo "Before merging: check any new snapshot in \`fares.csv\` and set its \`effective_from\` to the agency's announced date; skim new or retired (\`active\` 0) stations and lines."
+            echo
+            echo '```'
+            git diff --stat -- src/clippertv/stations/data
+            echo '```'
+            echo
+            echo '<details><summary>Log</summary>'
+            echo
+            echo '```'
+            tail -n 60 refresh.log
+            echo '```'
+            echo '</details>'
+          } > pr.md
+          git config user.name "reference-data[bot]"
+          git config user.email "reference-data[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add src/clippertv/stations/data
+          git commit -m "data: refresh stations, fares and lines from the feeds"
+          git push --force "https://x-access-token:${TOKEN}@github.com/${REPO}.git" "HEAD:refs/heads/$BRANCH"
+          pr=$(GH_TOKEN=$TOKEN gh pr list --head "$BRANCH" --state open --json url --jq '.[0].url')
+          if [ -n "$pr" ]; then
+            GH_TOKEN=$TOKEN gh pr edit "$pr" --body-file pr.md
+          elif ! GH_TOKEN=$TOKEN gh pr create --head "$BRANCH" --base main \
+              --title "data: refresh stations, fares and lines" --body-file pr.md; then
+            echo "::warning::Pushed $BRANCH but couldn't open a PR; open one from it by hand."
+          fi
