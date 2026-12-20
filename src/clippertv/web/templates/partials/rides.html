@@ -48,6 +48,8 @@
             </select>
         </label>
         {% endif %}
+        {% if form.line %}<input type="hidden" name="line" value="{{ form.line }}">{% endif %}
+        {% if form.trip %}<input type="hidden" name="trip" value="{{ form.trip }}">{% endif %}
         <label class="ride-filter-stop">
             <span>Stop</span>
             <input type="search" name="location" list="ride-stops" value="{{ form.location }}"

@@ -1,0 +1,74 @@
+{# Routes tab: the lines and station pairs the rider takes, and how much of each system they've seen. #}
+{% set top_rows = 10 %}
+<div class="tab-content" id="routes">
+    <div class="route-overview">
+        <section class="route-coverage">
+            <h3 class="table-heading">Coverage <span class="route-heading-note">{{ routes.systems }} of {{ routes.systems_total }} transit systems</span></h3>
+            {% set shown = 5 %}
+            <ul>
+                {% for c in routes.collections %}
+                <li{% if loop.index > shown %} class="route-fact-more"{% endif %} style="--mode: {{ config_color('Muni Bus' if c.system == 'Muni' else c.system) }}">
+                    <span class="cov-label" title="{{ c.system }} {{ c.unit }}">{{ c.label }}</span>
+                    <span class="cov-bar">{% if c.total %}<i style="width: {{ (100 * c.seen / c.total)|round(1) }}%"></i>{% endif %}</span>
+                    <span class="cov-num"><strong>{{ c.seen }}</strong>{% if c.total %} of {{ c.total }}{% endif %}</span>
+                </li>
+                {% endfor %}
+            </ul>
+            {% if routes.collections|length > shown %}
+            {% set more = routes.collections[shown:] %}
+            <button type="button" class="cell-link route-fact-toggle" data-show-facts title="{{ more|map(attribute='system')|join(', ') }}">{{ more|length }} more {{ "system" if more|length == 1 else "systems" }}</button>
+            {% endif %}
+        </section>
+        <dl class="route-highlights">
+            <div>
+                <dt>New in {{ routes.latest_year }}</dt>
+                {% set new_routes = routes.routes|selectattr("first.year", "equalto", routes.latest_year|int)|map(attribute="label")|list %}
+                <dd><button type="button" class="cell-link" data-show-new="routes-table" aria-pressed="false" title="{{ new_routes|join(', ') }}"><strong>{{ routes.new_this_year }}</strong> {{ "route" if routes.new_this_year == 1 else "routes" }}</button></dd>
+            </div>
+            {% set s = routes.newest %}
+            <div>
+                <dt>Newest</dt>
+                <dd>{% include "partials/route_name.html" %}, {{ s.first.strftime("%B %Y") }}</dd>
+            </div>
+            {% if routes.top_station %}
+            {% set st_system, st_name, st_taps = routes.top_station %}
+            <div>
+                <dt>Top station</dt>
+                <dd><span class="route-system">{{ st_system }}</span> {{ st_name }}, {{ "{:,}".format(st_taps) }} rides</dd>
+            </div>
+            {% endif %}
+        </dl>
+    </div>
+
+    <h3 class="table-heading">Rides by route</h3>
+    <div class="table-container">
+        <table class="routes-table" id="routes-table">
+            <thead>
+                <tr>
+                    <th>Route</th>
+                    {% for y in routes.years %}<th>{{ y }}</th>{% endfor %}
+                    <th>All</th>
+                    <th>First taken</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for s in routes.routes %}
+                <tr{% if loop.index > top_rows %} class="route-more"{% endif %}{% if s.first.year == routes.latest_year|int %} data-new{% endif %} style="--mode: {{ config_color(s.category) }}">
+                    <td><button type="button" class="cell-link" data-rides="{{ s.rides|urlencode }}" title="{{ s.label }}">{% include "partials/route_name.html" %}</button></td>
+                    {% for y in routes.years %}
+                    {% set n = s.by_year.get(y) %}
+                    <td>{% if n %}<button type="button" class="cell-link" data-rides="{{ dict(s.rides, period=y)|urlencode }}" title="{{ s.label }}, {{ y }}">{{ "{:,}".format(n) }}</button>{% else %}-{% endif %}</td>
+                    {% endfor %}
+                    <td>{{ "{:,}".format(s.total) }}</td>
+                    <td>{{ s.first.strftime("%b %Y") }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if routes.routes|length > top_rows %}
+    <button type="button" class="button-text routes-show-all" data-show-all="routes-table">Show all {{ routes.routes|length }} routes</button>
+    {% endif %}
+
+    <p class="text-muted fine-print">Routes are known for {{ "{:,}".format(routes.known) }} of your {{ "{:,}".format(routes.rides_total) }} rides. Clipper doesn't always record a bus's line, and a train ride needs a tap-off to have a route.</p>
+</div>

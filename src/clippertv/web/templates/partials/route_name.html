@@ -1,0 +1,3 @@
+{#- One route's name; expects `top_route` or `s`. -#}
+{%- set r = s if s is defined else top_route -%}
+<span class="route-system">{{ r.system }}</span> {% if r.code %}<strong>{{ r.code }}</strong>{% if r.name %} {{ r.name }}{% endif %}{% else %}{{ r.name }}{% endif %}{% if r.lines %} <span class="route-lines" title="{{ r.lines|map(attribute='line')|join(', ') }}">{% for b in r.lines %}<i class="{{ 'is-light' if b.dark_text }}" style="--line: {{ b.color }}" aria-label="{{ b.line }}">{{ b.text }}</i>{% endfor %}</span>{% endif %}

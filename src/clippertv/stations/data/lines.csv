@@ -1,0 +1,570 @@
+operator,code,name,active
+AC Transit,1T,International - E. 14th,1
+AC Transit,6,Berkeley - Telegraph - Oakland,1
+AC Transit,7,Arlington - Shattuck - Stanford,1
+AC Transit,9,E. 14th St. - Mission,1
+AC Transit,12,MLK Jr. - Temescal - Grand,1
+AC Transit,14,14th St - San Antonio - High St,1
+AC Transit,18,Solano - Shattuck - Park Blvd.,1
+AC Transit,19,Alameda Pt-Buena Vista-Fruitvale,1
+AC Transit,22,Alcatraz - Peralta - Lakeshore,1
+AC Transit,27,EMY Amtrak-Ashby-El Cerrito Plz.,1
+AC Transit,28,Alvarado - Castro Valley - B St.,1
+AC Transit,30,Dimond - Fruitvale - South Shore,1
+AC Transit,31,Skyline Blvd-Fruitvale-Bay Farm,1
+AC Transit,34,Estudillo - Davis - Meekland,1
+AC Transit,35,Estudillo - Davis - Lewelling,1
+AC Transit,36,Claremont - Dwight - Adeline,1
+AC Transit,40,Foothill - Bancroft - Bay Fair,1
+AC Transit,41,Whitman - Huntwood - Union Landg,1
+AC Transit,45,Seminary - Sobrante Park,1
+AC Transit,46L,82nd Ave. - Grass Valley Limited,1
+AC Transit,51A,Broadway - Santa Clara,1
+AC Transit,51B,University - College - Rockridge,1
+AC Transit,52,UC Village - Cedar - UC Campus,1
+AC Transit,54,35th Ave. - Merritt College,1
+AC Transit,56,Santa Clara - Weekes - Huntwood,1
+AC Transit,57,40th St. - MacArthur,1
+AC Transit,60,CSUEB - Southland - Tennyson,1
+AC Transit,62,7th St. - San Antonio - 23rd Av.,1
+AC Transit,65,Grizzly Peak - Euclid,1
+AC Transit,67,Spruce - Oxford,1
+AC Transit,70,Rheem - San Pablo Dam - Appian,1
+AC Transit,71,Parchester - Rumrill - Carlson,1
+AC Transit,72,CCC - San Pablo,1
+AC Transit,72L,San Pablo Limited,1
+AC Transit,72M,Macdonald - San Pablo,1
+AC Transit,73,73rd Ave. - Coliseum - Airport,1
+AC Transit,74,San Pablo Dam - 23rd St.,1
+AC Transit,76,Cutting - Market - Moyers,1
+AC Transit,86,Winton - Industrial - Tennyson,1
+AC Transit,88,Sacramento - Market- Oakland Ave,1
+AC Transit,90,85th Ave. - Elmhurst - 90th Ave.,1
+AC Transit,93,Ashland - San Lorenzo - A St.,1
+AC Transit,95,D St. - Maud - Fairview,1
+AC Transit,96,Alameda Pt. - 14th Ave. - Dimond,1
+AC Transit,97,Hesperian - Alvarado - Decoto,1
+AC Transit,98,Eastmont - 98th Ave. - Edgewater,1
+AC Transit,200,Decoto - Newark Blvd. - Mowry,1
+AC Transit,210,Fremont Blvd. - Mission San Jose,1
+AC Transit,211,Fremont Blvd-Walnut Ave-Mission,1
+AC Transit,216,Niles - Stevenson - NewPark,1
+AC Transit,231,Fremont Blvd-Warm Springs-Milpa.,1
+AC Transit,239,Pacific Cm.-Grimmer-Warm Springs,1
+AC Transit,251,Paseo Padre - Thornton - Cherry,1
+AC Transit,281,Decoto - Paseo Padre-Cedar Blvd,1
+AC Transit,604,Head Royce - OHDS - Berkeley,1
+AC Transit,605,Head Royce - Montclair - College,1
+AC Transit,606,Head Royce - Piedmont,1
+AC Transit,607,Richmond High - Point Richmond,1
+AC Transit,617,Skyline High - Seminary,1
+AC Transit,620,Newark Middle - Cedar,1
+AC Transit,621,American High - Thornton Middle,1
+AC Transit,623,Irvington High - Horner Middle,1
+AC Transit,624,Mission San Jose - Hopkins Mid,1
+AC Transit,625,Washington - Centerville Middle,1
+AC Transit,627,Newark Memorial-Cedar-Newark Bl.,1
+AC Transit,629,Newark Memorial - Cherry - Haley,1
+AC Transit,631,Encinal - Alameda - Bay Farm,1
+AC Transit,633,Harrison - Broadway - Park Blvd.,1
+AC Transit,638,Skyline High - 73rd Ave.,1
+AC Transit,639,Skyline High - Fruitvale Ave.,1
+AC Transit,641,Hopkins Middle - Mission Blvd,1
+AC Transit,642,Montera - Montclair - Colton,1
+AC Transit,646,Montera - Skyline - 82nd Ave.,1
+AC Transit,648,Skyline - High St.,1
+AC Transit,649,Montera - Skyline - Grass Valley,1
+AC Transit,650,Montera - Oakmore - Seminary,1
+AC Transit,651,Oakland Tech - Downtown Oakland,1
+AC Transit,652,Skyline High - Elmhurst,1
+AC Transit,653,Montera - MacArthur,1
+AC Transit,654,Skyline High - 35th Ave.,1
+AC Transit,655,Montera - 35th Ave.,1
+AC Transit,657,Oak High - Oak Tech - MacArthur,1
+AC Transit,658,Skyline - Bret Harte - MacArthur,1
+AC Transit,660,Montera - Broadway Terrace,1
+AC Transit,662,Skyline High - Broadway Terrace,1
+AC Transit,663,Encinal - South Shore - High St.,1
+AC Transit,667,Korematsu - E.C. - No. Richmond,1
+AC Transit,669,Soskin Middle - San Pablo Dam,1
+AC Transit,675,Korematsu - El Cerrito - Carlson,1
+AC Transit,677,Montera - Broadway Terrace,1
+AC Transit,678,De Anza - Soskin - Fairmede,1
+AC Transit,680,Bishop O'Dowd High - MacArthur,1
+AC Transit,681,DeJean - Cutting - Macdonald,1
+AC Transit,682,Bishop O'Dowd High - Montclair,1
+AC Transit,683,Montclair - Bishop O'Dowd High,1
+AC Transit,684,El Cerrito - Arlington - Garvin,1
+AC Transit,687,Lincoln Middle - Bay Farm,1
+AC Transit,688,St. Mary's College - Montclair,1
+AC Transit,689,De Anza - Soskin - CC College,1
+AC Transit,696,Oakland Tech - Montclair,1
+AC Transit,701,Pittsburg/BP Transbay Early Bird,1
+AC Transit,702,Pleas Hill Transbay Early Bird,1
+AC Transit,703,Dubl/Plsntn Transbay Early Bird,1
+AC Transit,800,Rich - Oak Transbay All Nighter,1
+AC Transit,801,E 14th - Mission All Nighter,1
+AC Transit,802,San Pablo All Nighter,1
+AC Transit,805,MacArthur - Airport All Nighter,1
+AC Transit,840,Foothill - Eastmont All Nighter,1
+AC Transit,851,Santa Clara-Broadway All Nighter,1
+AC Transit,E,Tunnel Rd. - Claremont Transbay,1
+AC Transit,F,Adeline - Market Transbay,1
+AC Transit,FS,Shattuck - University Transbay,1
+AC Transit,G,Colusa - Solano Transbay,1
+AC Transit,J,Sacramento - Christie Transbay,1
+AC Transit,L,San Pablo - Pierce Transbay,1
+AC Transit,NL,MacArthur Transbay Limited,1
+AC Transit,NX,Grand Lake - Laurel Transbay,1
+AC Transit,NX3,MacArthur - Eastmont Transbay,1
+AC Transit,O,Santa Clara - Encinal Transbay,1
+AC Transit,P,Piedmont - Oakland Ave. Transbay,1
+AC Transit,U,Stanford - Dumbarton - Fremont,1
+AC Transit,V,Montclair - Park Blvd. Transbay,1
+AC Transit,W,Bay Farm - South Shore Transbay,1
+County Connection,1,Rossmoor/Shadelands,1
+County Connection,4,Walnut Creek BART/Broadway Plaza,1
+County Connection,5,Walnut Creek BART/Creekside Dr,1
+County Connection,6,Lafayette BART/Orinda BART,1
+County Connection,7,Pleasant Hill BART/Shadelands,1
+County Connection,9,DVC/Walnut Creek BART,1
+County Connection,10,Concord BART/Clayton Rd,1
+County Connection,11,Concord BART/Pleasant Hill BART,1
+County Connection,14,Concord BART/Walnut Creek BART,1
+County Connection,15,Concord BART/Pleasant Hill BART,1
+County Connection,16,Martinez Amtrak/Concord BART,1
+County Connection,17,Concord BART/North Concord BART,1
+County Connection,18,Martinez Amtrak/Pleasant Hill BART,1
+County Connection,19,Martinez Amtrak/Concord BART,1
+County Connection,20,DVC/Concord BART,1
+County Connection,21,Walnut Creek BART/San Ramon,1
+County Connection,28,Concord BART/Amtrak,1
+County Connection,35,Dublin/Pleasanton BART/San Ramon,1
+County Connection,91X,Concord Commuter Express,1
+County Connection,92X,Pleasanton ACE/Mitchell Dr,1
+County Connection,93X,Walnut Creek BART/Antioch BART,1
+County Connection,95X,San Ramon/BART Walnut Creek,1
+County Connection,96X,BART Walnut Creek/Bishop Ranch,1
+County Connection,97X,Dublin BART/Bishop Ranch,1
+County Connection,98X,Martinez Amtrak/Walnut Creek BART,1
+County Connection,99X,Martinez Amtrak/North Concord BART,1
+County Connection,301,Walnut Creek BART/N Via Monte,1
+County Connection,310,Concord BART/Clayton Rd,1
+County Connection,311,Concord BART/Walnut Creek BART,1
+County Connection,314,Concord BART/DVC,1
+County Connection,315,Concord BART/Bel Air Dr,1
+County Connection,316,Martinez Amtrak/Pleasant Hill BART,1
+County Connection,320,DVC/Concord BART,1
+County Connection,321,Walnut Creek BART/San Ramon,1
+County Connection,335,Dublin BART/San Ramon,1
+County Connection,601,Rossmoor/WCI,1
+County Connection,602,Walnut Blvd/WCI,1
+County Connection,605,Creekside/WCI,1
+County Connection,606,Miramonte High/OIS/Orinda BART,1
+County Connection,611,Oak Grove Middle/Concord BART,1
+County Connection,612,Pine Hollow Middle/Concord BART,1
+County Connection,613,Oak Grove Middle/Concord BART,1
+County Connection,615,Concord High/El Dorado/Concord BART,1
+County Connection,616,Oak Grove Middle/Concord BART,1
+County Connection,619,Oak Grove Middle/Pleasant Hill BART,1
+County Connection,622,Cal High/Pine Valley Middle,1
+County Connection,623,Monte Vista High/Annabel,1
+County Connection,625,Acalanes High/Lafayette BART,1
+County Connection,626,Saint Mary's College/Lafayette BART,1
+County Connection,635,Bollinger Canyon/Camino Tassajara,1
+County Connection,636,Broadmoor/Dublin/Pleasanton BART,1
+FAST,1,FTC/Fairfield Walmart,1
+FAST,3,FTC/Solano Town Center/Fairfield Walmart,1
+FAST,6,Solano Town Center/East Tabor & Sunset,1
+FAST,7,FTC/Solano College/Cordelia Library,1
+FAST,8T,Cordelia School Tripper,1
+Golden Gate Transit,101,Novato - San Francisco,1
+Golden Gate Transit,114,Mill Valley - San Francisco,1
+Golden Gate Transit,120,Strawberry - San Francisco,1
+Golden Gate Transit,132,San Anselmo - San Francisco,1
+Golden Gate Transit,154,Novato - San Francisco,1
+Golden Gate Transit,172,Santa Rosa - San Francisco,1
+Golden Gate Transit,580,Del Norte BART Station - San Rafael,1
+Golden Gate Transit,580X,Del Norte BART Station - San Rafael Express,1
+Golden Gate Transit,704,Del Norte BART Station - San Francisco,1
+Marin Transit,17,Downtown San Rafael - Sausalito,1
+Marin Transit,22,Downtown San Rafael - Marin City,1
+Marin Transit,23,Canal - Fairfax Manor,1
+Marin Transit,30,Canal - Downtown San Rafael,1
+Marin Transit,35,Canal - Northgate,1
+Marin Transit,36,Canal - Marin City,1
+Marin Transit,49,Downtown San Rafael - Novato San Marin,1
+Marin Transit,57,Downtown San Rafael - Novato,1
+Marin Transit,61,Sausalito - Bolinas,1
+Marin Transit,68,Downtown San Rafael - Inverness,1
+Marin Transit,71,Novato - Marin City,1
+Marin Transit,219,Tiburon - Strawberry,1
+Marin Transit,228,Downtown San Rafael - Fairfax Manor,1
+Marin Transit,233,San Rafael (Downtown - Santa Venetia),1
+Marin Transit,245,San Rafael (Downtown - Smith Ranch Road),1
+Marin Transit,613,Paradise Cay - Redwood HS,1
+Marin Transit,619,Tiburon - Redwood HS,1
+Marin Transit,625,Lagunitas - Sir Francis Drake HS - San Anselmo Hub,1
+Marin Transit,629,Paradise Cay - Hall MS,1
+Marin Transit,654,Olive - Novato Loop,1
+Muni,1,California,1
+Muni,1X,California Express,1
+Muni,2,Sutter,1
+Muni,5,Fulton,1
+Muni,5R,Fulton Rapid,1
+Muni,6,Haight/Parnassus,1
+Muni,7,Haight/Noriega,1
+Muni,8,Bayshore,1
+Muni,8AX,Bayshore A Express,1
+Muni,8BX,Bayshore B Express,1
+Muni,9,San Bruno,1
+Muni,9R,San Bruno Rapid,1
+Muni,12,Folsom/Pacific,1
+Muni,14,Mission,1
+Muni,14R,Mission Rapid,1
+Muni,15,Bayview Hunters Point Express,1
+Muni,18,46th Avenue,1
+Muni,19,Polk,1
+Muni,21,Hayes,1
+Muni,22,Fillmore,1
+Muni,23,Monterey,1
+Muni,24,Divisadero,1
+Muni,25,Treasure Island,1
+Muni,27,Bryant,1
+Muni,28,19th Avenue,1
+Muni,28R,19th Avenue Rapid,1
+Muni,29,Sunset,1
+Muni,30,Stockton,1
+Muni,31,Balboa,1
+Muni,33,Ashbury/18th Street,1
+Muni,35,Eureka,1
+Muni,36,Teresita,1
+Muni,37,Corbett,1
+Muni,38,Geary,1
+Muni,38R,Geary Rapid,1
+Muni,39,Coit,1
+Muni,43,Masonic,1
+Muni,44,O'Shaughnessy,1
+Muni,45,Union/Stockton,1
+Muni,48,Quintara/24th Street,1
+Muni,49,Van Ness/Mission,1
+Muni,52,Excelsior,1
+Muni,54,Felton,1
+Muni,55,Dogpatch,1
+Muni,56,Rutland,1
+Muni,57,Parkmerced,1
+Muni,58,Lake Merced,1
+Muni,66,Quintara,1
+Muni,67,Bernal Heights,1
+Muni,90,San Bruno Owl,1
+Muni,91,3rd/19th Avenue Owl,1
+Muni,714,BART Early Bird,1
+Muni,CA,California Street,1
+Muni,E,Embarcadero,0
+Muni,F,Market & Wharves,1
+Muni,J,Church,1
+Muni,K,Ingleside,1
+Muni,KBUS,Ingleside Bus,1
+Muni,L,Taraval,0
+Muni,LBUS,Taraval Bus,1
+Muni,LOWL,Taraval Owl,1
+Muni,M,Ocean View,1
+Muni,MBUS,Ocean View Bus,1
+Muni,N,Judah,1
+Muni,NBUS,Judah Bus,1
+Muni,NOWL,Judah Owl,1
+Muni,PH,Powell/Hyde,1
+Muni,PM,Powell/Mason,1
+Muni,S,Shuttle,1
+Muni,T,Third Street,1
+Muni,TBUS,Third Street Bus,1
+Petaluma Transit,2,,1
+Petaluma Transit,3,,1
+Petaluma Transit,10,,1
+Petaluma Transit,11,,1
+Petaluma Transit,24,,1
+Petaluma Transit,33,,1
+Petaluma Transit,301,,1
+Petaluma Transit,302,,1
+Petaluma Transit,303,,1
+Petaluma Transit,311,,1
+Petaluma Transit,312,,1
+Petaluma Transit,501,,1
+SamTrans,10,Daly City BART - Terra Nova HS,1
+SamTrans,12,Pacifica School - Fairmont Shopping Center,1
+SamTrans,14,Linda Mar Circulator,1
+SamTrans,15,HMBHS - Moonridge Apts,1
+SamTrans,18,Main/7th - HMBHS,1
+SamTrans,19,Lacy School - Linda Mar Park & Ride,1
+SamTrans,24,Brisbane - Shasta High,1
+SamTrans,25,Los Olivos/Santa Barbara - Ben Franklin School,1
+SamTrans,28,Serramonte Center - South City High,1
+SamTrans,29,Lipman School - Templeton/Brunswick,1
+SamTrans,30,Daly City BART - Price/East Market,1
+SamTrans,35,El Camino High - Warwick/Christen,1
+SamTrans,37,Hillside/Grove - Alta Loma School,1
+SamTrans,40,IBL Middle School - San Bruno BART,1
+SamTrans,41,Parkside IL - San Bruno BART,1
+SamTrans,42,Pacifica - Parkside IL,1
+SamTrans,46,Burlingame School - Carolan (Burlingame Caltrain),1
+SamTrans,49,Brisbane - Terra Nova High,1
+SamTrans,50,Bay STEM Academy - Hillsdale Shopping Center,1
+SamTrans,51,Foster City - Hillsdale HS,1
+SamTrans,53,Peninsula/Humboldt - Borel MS,1
+SamTrans,53P,Peninsula/Humboldt - Borel MS via Poplar,1
+SamTrans,54,Bowditch School - Hillsdale/Norfolk,1
+SamTrans,56,Aragon HS - Polhemus/Paul Scannell,1
+SamTrans,57,Edgewater/Beach Park - Hillsdale High,1
+SamTrans,58,Borel School - Polhemus/Paul Scannell,1
+SamTrans,59,Hillsdale/Norfolk - Aragon High,1
+SamTrans,60,Ralston School - Bridge/Bowsprit via Chula Vista,1
+SamTrans,61,San Carlos Caltrain - Alameda/Ralston,1
+SamTrans,62,Hillsdale - Alameda & Ralston,1
+SamTrans,67,Bridge/Bowsprit - Ralston School,1
+SamTrans,68,Hiller/Wessex - Ralston School,1
+SamTrans,72,Marlborough/Dumbarton - Selby Lane School,1
+SamTrans,73,G & Industrial - Clifford School,1
+SamTrans,78,Emerald Hills - Woodside HS,1
+SamTrans,79,Kennedy MS - Florence/17th,1
+SamTrans,81,MAHS - East Palo Alto,1
+SamTrans,82,Bay/Marsh - Hillview School,1
+SamTrans,83,Hillview School - Bay/Marsh,1
+SamTrans,85,Ormondale School - La Honda/Grandview,1
+SamTrans,86,Sharon Heights - Menlo-Atherton High School,1
+SamTrans,87,Woodside High - Portola Valley,1
+SamTrans,88,Bay/Marsh - Encinal School,1
+SamTrans,110,Daly City BART - Linda Mar Park & Ride,1
+SamTrans,112,Sharp Park - Colma BART,1
+SamTrans,117,Linda Mar Park & Ride - Moonridge Apts,1
+SamTrans,120,Colma BART - Brunswick/Templeton,1
+SamTrans,121,Pope/Bellevue - Skyline College,1
+SamTrans,122,South SF BART - Stonestown/SF State,1
+SamTrans,130,Daly City BART - Airport & Linden/Oyster Point,1
+SamTrans,138,Safe Harbor Shelter,1
+SamTrans,141,Airport/Linden - Skyline College,1
+SamTrans,142,SFO - Shelter Creek,1
+SamTrans,250,Downtown San Mateo - College of San Mateo,1
+SamTrans,251,Foster City - Hillsdale Mall,1
+SamTrans,260,San Carlos Caltrain - Carlmont Village,1
+SamTrans,270,Redwood City Caltrain - Florence/17th loop,1
+SamTrans,276,Redwood City Transit Ctr - Bohannon/Campbell,1
+SamTrans,278,Redwood City Caltrain - Canada College,1
+SamTrans,280,Purdue/Fordham - Palo Alto Transit Ctr,1
+SamTrans,281,Belle Haven Community Campus - Stanford,1
+SamTrans,292,San Francisco - SFO - Hillsdale Mall,1
+SamTrans,294,Hillsdale - Half Moon Bay,1
+SamTrans,295,Hillsdale Mall - Redwood City Transit Center,1
+SamTrans,296,Redwood City Transit Center - Bayshore/Donohoe,1
+SamTrans,296O,Redwood City TC- Palo Alto TC,1
+SamTrans,397,San Francisco - Palo Alto Transit Ctr,1
+SamTrans,713,SF Transit Center - San Francisco International,1
+SamTrans,CSM,College of San Mateo - Downtown San Mateo,1
+SamTrans,ECR,Daly City BART - Palo Alto Transit Ctr,1
+SamTrans,ECRO,Daly City - SFO,1
+SamTrans,EPX,East Palo Alto - San Bruno BART and San Francisco,1
+SamTrans,FCX,Foster City - San Francisco,1
+SamTrans,PCX,Linda Mar Park & Ride - Daly City BART,1
+SamTrans,SKY,Daly City BART - Skyline College,1
+Santa Rosa CityBus,1,Mendocino Ave,1
+Santa Rosa CityBus,2,Sebastopol Rd - Corporate Center,1
+Santa Rosa CityBus,3,Santa Rosa Ave,1
+Santa Rosa CityBus,4,Rincon Valley,1
+Santa Rosa CityBus,5,Petaluma Hill Rd,1
+Santa Rosa CityBus,6,Fulton Road,1
+Santa Rosa CityBus,8,Bennett Valley,1
+Santa Rosa CityBus,9,West 9th Street,1
+Santa Rosa CityBus,10,North City Connector,1
+Santa Rosa CityBus,12,Corby Ave - Roseland,1
+Santa Rosa CityBus,15,Stony Point Road,1
+Santa Rosa CityBus,18,East Circulator,1
+Santa Rosa CityBus,20,Sebastopol Road,1
+Santa Rosa CityBus,40,Rincon Valley,1
+SolTrans,1,Rancho Vallejo,1
+SolTrans,2,Crest,1
+SolTrans,3,South Vallejo,1
+SolTrans,4,Tuolumne,1
+SolTrans,5,Six Flags,1
+SolTrans,6,Tennessee,1
+SolTrans,7A,Clockwise,1
+SolTrans,7B,Counterclockwise,1
+SolTrans,8,Glen Cove,1
+SolTrans,15,Rose,1
+SolTrans,17,Hastings,1
+SolTrans,38,Jesse Bethel,1
+SolTrans,82,SF Express,1
+SolTrans,B,Blue Line,1
+SolTrans,G,Green Line,1
+SolTrans,R,Red Line,1
+SolTrans,Y,Yellow Line,1
+Sonoma County Transit,10,"Cotati, Rohnert Park, Sonoma State University",1
+Sonoma County Transit,10T,"Cotati, Rohnert Park Tripper",1
+Sonoma County Transit,12,Northern Rohnert Park,1
+Sonoma County Transit,12T,Northern Rohnert Park Tripper,1
+Sonoma County Transit,14,Northern Rohnert Park,1
+Sonoma County Transit,20,"Russian River Area, Forestville, Sebastopol, Santa Rosa",1
+Sonoma County Transit,20X,"Russian River Area, Santa Rosa",1
+Sonoma County Transit,24,Sebastopol Shuttle,1
+Sonoma County Transit,26,"Sebastopol, Cotati, Rohnert Park",1
+Sonoma County Transit,28,"Guerneville, Monte Rio",1
+Sonoma County Transit,30,"Santa Rosa, Sonoma Valley",1
+Sonoma County Transit,30X,"Santa Rosa, Sonoma Valley",1
+Sonoma County Transit,32,Sonoma Valley,1
+Sonoma County Transit,34,"Santa Rosa, Sonoma",1
+Sonoma County Transit,40,"Sonoma, Petaluma",1
+Sonoma County Transit,42,"Santa Rosa, Industry West Business Park",1
+Sonoma County Transit,44,"Petaluma, JC, SSU, Santa Rosa",1
+Sonoma County Transit,48,"Santa Rosa, Rohnert Park, Cotati, Petaluma",1
+Sonoma County Transit,48X,"Santa Rosa, Rohnert Park, Cotati, Petaluma",1
+Sonoma County Transit,51,"Novato, Petaluma, Rohnert Park, Santa Rosa",1
+Sonoma County Transit,60,"Cloverdale, Healdsburg, Windsor, Santa Rosa",1
+Sonoma County Transit,60X,"Cloverdale, Healdsburg, Windsor, Santa Rosa",1
+Sonoma County Transit,62,"Santa Rosa, County Airport",1
+Sonoma County Transit,66,Windsor Shuttle,1
+Sonoma County Transit,67,Healdsburg Shuttle,1
+Sonoma County Transit,68,Cloverdale Shuttle,1
+Tri Delta Transit,200,Martinez / Pittsburg,1
+Tri Delta Transit,201,Pittsburg / Concord BART,1
+Tri Delta Transit,300,Brentwood Park & Ride / Pittsburg Bay Point BART,1
+Tri Delta Transit,379,Antioch Deer Valley,1
+Tri Delta Transit,380,Pittsburg Bay Point BART/ Antioch,1
+Tri Delta Transit,381,Los Medanos College / Pittsburg Marina,1
+Tri Delta Transit,383,Antioch / Oakley,1
+Tri Delta Transit,384,Antioch BART / Brentwood Park & Ride,1
+Tri Delta Transit,385,Antioch / Brentwood,1
+Tri Delta Transit,387,Pittsburg BART / Antioch,1
+Tri Delta Transit,388,Pittsburg BART / Kaiser Deer Valley,1
+Tri Delta Transit,389,Pittsburg BART / Bay Point,1
+Tri Delta Transit,390,Antioch BART / Pittsburg Bay Point BART,1
+Tri Delta Transit,391,Pittsburg BART / Brentwood,1
+Tri Delta Transit,392,Weekend BART / Antioch,1
+Tri Delta Transit,393,Weekend BART / Brentwood,1
+Tri Delta Transit,394,Weekend BART / Antioch,1
+Tri Delta Transit,395,Weekend Antioch / Brentwood,1
+Tri Delta Transit,396,Bay Point / Kaiser,1
+Tri Delta Transit,709,Bart Bridge,1
+Union City Transit,1,Delores,1
+Union City Transit,2,Whipple,1
+Union City Transit,3,Almaden,1
+Union City Transit,4,Tamarack,1
+Union City Transit,5,Dyer,1
+VINE,10,Up Valley Connector,1
+VINE,11,Napa-Vallejo Connector,1
+VINE,11X,Napa-Vallejo Express,1
+VINE,21,Napa-Solano Express,1
+VINE,29,Napa-BART Express,1
+VINE,A,Browns Valley,1
+VINE,B,Westwood | South Napa,1
+VINE,C,Jefferson | Central Napa,1
+VINE,D,Shelter | Shurtleff,1
+VINE,E,Vintage,1
+VINE,F,Southwest Napa,1
+VINE,G,Coombs | South Napa,1
+VTA,20,Milpitas BART - Sunnyvale TC,1
+VTA,21,Stanford Shopping Ctr - Santa Clara TC,1
+VTA,22,Palo Alto TC - Eastridge,1
+VTA,23,De Anza Coll - Alum Rock via Stevens Crk,1
+VTA,25,De Anza Coll - Alum Rock via Valley Med,1
+VTA,26,West Valley Coll - Eastridge,1
+VTA,27,Winchester Stn - Santa Teresa Stn,1
+VTA,31,Evergreen Valley Coll - Eastridge,1
+VTA,37,West Valley Coll - Capitol Stn,1
+VTA,39,Eastridge - The Villages,1
+VTA,40,Foothill Coll - Mtn View TC via N. Bayshore,1
+VTA,42,Evergreen Valley Coll - Santa Teresa Stn,1
+VTA,47,Milpitas BART - Alder Stn via McCarthy Ranch,1
+VTA,51,Moffett Field - West Valley Coll,1
+VTA,52,Foothill Coll - Mnt View TC via El Monte,1
+VTA,53,Sunnyvale TC - Santa Clara TC,1
+VTA,55,Old Ironsides Stn - De Anza Coll,1
+VTA,56,Lockheed Martin - Monterey & Old Tully,1
+VTA,57,Old Ironsides Stn - West Valley Coll,1
+VTA,59,Valley Med - Baypointe via Alviso,1
+VTA,60,Milpitas BART - Winchester Stn via SJC Airport,1
+VTA,61,Sierra & Piedmont - Good Samaritan Hospital,1
+VTA,64A,Ohlone-Chynoweth Stn - McKee & White,1
+VTA,64B,Almaden & Camden - Mckee & White,1
+VTA,66,North Milpitas - Santa Teresa Stn,1
+VTA,68,San Jose Diridon - Gilroy TC,1
+VTA,70,Milpitas BART - Capitol Stn via Jackson,1
+VTA,71,Milpitas BART - Eastridge via White,1
+VTA,72,Dtwn SJ - Senter & Monterey via McLaughlin,1
+VTA,73,Dtwn SJ - Senter & Monterey via Senter,1
+VTA,77,Milpitas BART - Eastridge via King,1
+VTA,83,Ohlone-Chynoweth Stn - Almaden & McKean,1
+VTA,84,Gilroy TC - St. Louise Hosp via Gilroy Outlets,1
+VTA,85,Gilroy TC - St. Louise Hosp via West Gilroy,1
+VTA,86,Gavilan Coll - Gilroy TC,1
+VTA,87,Morgan Hill Civic Center - Burnett Ave,1
+VTA,89,California Ave Caltrain - Palo Alto VA Hosp,1
+VTA,200,Baypointe - Mountain View,1
+VTA,201,2nd & Santa Clara - Santa Teresa,1
+VTA,202,2nd & Santa Clara - Winchester,1
+VTA,203,Civic Center - Baypointe - Alum Rock,1
+VTA,ACE BROWN,North San Jose,1
+VTA,ACE GRAY,South Sunnyvale,1
+VTA,ACE GREEN,North Santa Clara,1
+VTA,ACE ORANGE,Mountain View,1
+VTA,ACE PURPLE,West Milpitas,1
+VTA,ACE RED,North Sunnyvale,1
+VTA,ACE VIOLET,South Milpitas,1
+VTA,ACE YELLOW,South Santa Clara,1
+VTA,BBWC,Bus Bridge WC26,1
+VTA,EXPRESS 101,Camden & Hwy 85 - Stanford Research Park,1
+VTA,EXPRESS 102,South San Jose - Stanford Research Park,1
+VTA,EXPRESS 103,Eastridge - Stanford Research Park,1
+VTA,EXPRESS 104,Milpitas BART - Stanford Research Park,1
+VTA,RAPID 500,San Jose Diridon - Berryessa BART,1
+VTA,RAPID 522,Palo Alto TC - Eastridge Rapid,1
+VTA,RAPID 523,San Jose State - Lockheed Martin via De Anza,1
+VTA,RAPID 568,Gilroy TC - San Jose Diridon,1
+VTA,SCHOOL 246,Milpitas HS - Yellowstone & Butano,1
+VTA,SCHOOL 247,Milpitas HS - Landess & Park Victoria,1
+VTA,SCHOOL 255,Fremont HS - Lawrence & Tasman,1
+VTA,SCHOOL 256,Willow Glen HS - 1st & Keyes,1
+VTA,SCHOOL 287,Live Oak HS - Monterey & San Martin,1
+VTA,SCHOOL 288,Gunn HS - Middlefield & Colorado via Charlston,1
+VTA,SCHOOL 288L,Gunn HS - Louis & Fielding,1
+WestCAT,10,Gems and Birds,1
+WestCAT,11,Crockett - Rodeo - Hercules,1
+WestCAT,12,Trees and Flowers,1
+WestCAT,15,Rodeo - Hercules (Viewpointe/North Shore Business Park),1
+WestCAT,16,Pinole Valley - Old Town Pinole - Richmond Parkway Transit Center,1
+WestCAT,19,Hercules - Pinole - Richmond Parkway Transit Center - Hilltop Mall,1
+WestCAT,30Z,Hercules Transit Center - Martinez,1
+WestCAT,C3,Hercules Transit Center - Pinole - Contra Costa College,1
+WestCAT,J,Hercules Transit Center - Pinole - Richmond - BART,1
+WestCAT,JPX,Hercules Transit Center - El Cerrito del Norte BART,1
+WestCAT,JX,Hercules Transit Center - El Cerrito del Norte BART,1
+WestCAT,LYNX,Rodeo/Hercules/San Francisco Transbay Terminal,1
+Wheels,1,Gleason/Hacienda,1
+Wheels,2,East Dublin,1
+Wheels,3,Stoneridge,1
+Wheels,4,Central Dublin,1
+Wheels,8,Hopyard,1
+Wheels,10R,Pleasanton - Livermore via Stanley,1
+Wheels,11,Greenville,1
+Wheels,14,Pleasanton - Livermore via Outlets,1
+Wheels,15,Springtown,1
+Wheels,18,Granada,1
+Wheels,20X,Vasco,1
+Wheels,30R,Dublin - Livermore via College,1
+Wheels,53,Stoneridge,1
+Wheels,54,Hacienda,1
+Wheels,70X,Pleasant Hill,1
+Wheels,201,Emerald High,1
+Wheels,501,Positano Hill,1
+Wheels,502,Emerald Glen,1
+Wheels,503,Shannon Park,1
+Wheels,504,Dublin Ranch,1
+Wheels,580X,Airway,1
+Wheels,601,Ruby Hill,1
+Wheels,602,Del Prado Park,1
+Wheels,603,Muirwood Park,1
+Wheels,604,Fairlands,1
+Wheels,605,Fairlands,1
+Wheels,606,Vintage Hills,1
+Wheels,607,Laguna Oaks,1
+Wheels,608,Amaral Park,1
+Wheels,609,Del Prado Park,1
+Wheels,610,Fairlands,1
+Wheels,611,Ruby Hill,1
