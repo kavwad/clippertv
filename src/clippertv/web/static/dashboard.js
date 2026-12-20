@@ -79,6 +79,9 @@ function loadCharts() {
     const inline = document.getElementById('chart-data');
     const cache = inline ? JSON.parse(inline.textContent) : {};
     let metric = 'trips';
+    // Series hidden from the chart; the legend toggles them, and the choice
+    // lasts across metric and range changes. Lyft Bike starts hidden.
+    const hiddenSeries = new Set(['Lyft Bike']);
 
     function render() {
         const source = cache[metric];
@@ -94,7 +97,8 @@ function loadCharts() {
         // Lyft Bike isn't transit: it gets its own bar beside the transit stack.
         const datasets = source.datasets.map(series => ({
             ...themedSeries(series), data: series.data.slice(start),
-            stack: series.label === 'Lyft Bike' ? 'bike' : 'transit'
+            stack: series.label === 'Lyft Bike' ? 'bike' : 'transit',
+            hidden: hiddenSeries.has(series.label)
         })).filter(series => series.data.some(Boolean));
         const sideBar = datasets.some(series => series.stack === 'bike');
 
@@ -126,6 +130,12 @@ function loadCharts() {
                 plugins: {
                     legend: {
                         position: 'bottom', align: 'center',
+                        onClick(event, item, legend) {
+                            Chart.defaults.plugins.legend.onClick.call(this, event, item, legend);
+                            const label = legend.chart.data.datasets[item.datasetIndex].label;
+                            if (hiddenSeries.has(label)) hiddenSeries.delete(label);
+                            else hiddenSeries.add(label);
+                        },
                         labels: { boxHeight: 9, boxWidth: 9, padding: 18, pointStyle: 'rect' }
                     },
                     tooltip: {
