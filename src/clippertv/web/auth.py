@@ -130,7 +130,13 @@ def auth_exception_handlers() -> dict:
     async def htmx_redirect(_request: Request, _exc: _htmx_login_redirect):
         return Response(status_code=401, headers={"HX-Redirect": "/login"})
 
-    async def html_redirect(_request: Request, _exc: _html_login_redirect):
+    async def html_redirect(request: Request, _exc: _html_login_redirect):
+        if request.url.path == "/":
+            # Public at Cloudflare, so link previews unfurl: answer with the
+            # signed-out page and its preview tags instead of a redirect.
+            from clippertv.web.auth_routes import signed_out_page
+
+            return signed_out_page(request, status_code=200)
         return RedirectResponse("/login", status_code=303)
 
     return {

@@ -184,6 +184,13 @@ uv run modal run modal_app.py::ingest --only kavwad   # one user only
   Cloudflare Access protects that hostname and handles sign-in; the Worker
   forwards Access's JWT header to Modal, and the app rejects requests without a
   valid one (so hitting `*.modal.run` directly gets the "not signed in" page).
+  Two public path overrides in that Access app let chat apps unfurl links:
+  `/` (exact) and `/static/*`. Signed out, `/` answers 200 with the signed-out
+  page and its link preview tags (`og:*`, `twitter:card` in `base.html`); its
+  "Sign in" goes to `/login`, which Access still protects. Signed in, the
+  browser's `CF_Authorization` cookie still identifies the user on `/`. The
+  preview image is `static/og-card.jpg`, rendered from `scripts/og-card.html`
+  by `scripts/render_og_card.py`.
   `APP_URL` must be the public URL: it is the login page's "Sign in" link and the
   trusted origin for state-changing requests. The old `transit.kavehwaddell.com`
   only 301-redirects to `clippertv.app` (a Cloudflare redirect rule, outside Access).

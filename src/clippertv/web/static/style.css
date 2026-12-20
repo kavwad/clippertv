@@ -5,6 +5,16 @@
     font-display: swap;
 }
 
+/* The wordmark: Barlow Black Italic cut down to the letters of "ClipperTV"
+   (fonttools pyftsubset --text=ClipperTV). */
+@font-face {
+    font-family: "Barlow Wordmark";
+    src: url("barlow-wordmark-black-italic.woff2") format("woff2");
+    font-weight: 900;
+    font-style: italic;
+    font-display: block;
+}
+
 @font-face {
     font-family: "DM Sans";
     src: url("dm-sans-latin-wght-normal.woff2") format("woff2");
@@ -215,10 +225,11 @@ body::after {
     align-items: center;
     gap: 7px;
     color: var(--ink);
+    font-family: "Barlow Wordmark", var(--font);
     font-style: italic;
-    font-weight: 950;
-    font-size: 24px;
-    letter-spacing: -.055em;
+    font-weight: 900;
+    font-size: 25px;
+    letter-spacing: -.02em;
 }
 
 .brand:hover {
@@ -243,6 +254,8 @@ body::after {
 
 .brand-tv {
     color: var(--brand-accent);
+    /* Hand kerning: the r's arm otherwise touches the T. */
+    margin-left: .06em;
 }
 
 .site-nav, .site-nav a, .nav-logout {

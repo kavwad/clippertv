@@ -183,13 +183,31 @@ def test_static_files_skip_sign_in(store, monkeypatch):
 
 def test_signed_out_requests_go_to_login(store):
     client = TestClient(app, follow_redirects=False)
-    resp = client.get("/")
+    resp = client.get("/settings")
     assert resp.status_code == 303
     assert resp.headers["location"] == "/login"
     resp = client.get("/api/trips", headers={"HX-Request": "true"})
     assert resp.status_code == 401
     assert resp.headers["HX-Redirect"] == "/login"
     assert client.get("/login").status_code == 401
+
+
+def test_signed_out_home_page_is_the_link_preview(store):
+    """The home page is public at Cloudflare so chat apps can unfurl it: signed out, it
+    answers 200 with the preview tags and a sign-in link, and no database."""
+
+    def broken():
+        raise RuntimeError("database unavailable")
+
+    app.dependency_overrides[get_user_store] = broken
+    app.dependency_overrides[get_queries] = broken
+    resp = TestClient(app, follow_redirects=False).get("/")
+    assert resp.status_code == 200
+    html = resp.text
+    assert 'property="og:image" content="http' in html
+    assert "/static/og-card.jpg?v=" in html
+    assert 'name="twitter:card" content="summary_large_image"' in html
+    assert '/login">Sign in</a>' in html
 
 
 def test_page_shows_signed_in_user_and_reauth_banner(store):
