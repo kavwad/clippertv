@@ -60,9 +60,9 @@ def test_bike_rides_are_dock_pairs():
     a = "baywheels:003d58af-e449-4800-aa6d-eb1bba8ad68d"  # SFSU Park West
     b = "baywheels:03eb8b17-d20f-400c-a98a-dcbc947228af"  # Victoria Manalo Draves
     bike = [
-        row("Lyft Bike", None, a, b, "2026-01", 3, "2026-01-02T08:00:00"),
-        row("Lyft Bike", None, b, a, "2026-01", 2, "2026-01-03T08:00:00"),
-        row("Lyft Bike", None, a, a, "2026-01", 1, "2026-01-04T08:00:00"),  # loop
+        row("Lyft Bike", None, a, b, "2026-02", 3, "2026-02-02T08:00:00"),
+        row("Lyft Bike", None, b, a, "2026-02", 2, "2026-02-03T08:00:00"),
+        row("Lyft Bike", None, a, a, "2026-02", 1, "2026-02-04T08:00:00"),  # loop
     ]
     s = summarize(ROWS + bike)
     assert s is not None
@@ -77,3 +77,7 @@ def test_bike_rides_are_dock_pairs():
     # The top station stays a train or ferry one; bike-share isn't Clipper.
     assert s.top_station is not None and s.top_station[0] == "BART"
     assert s.systems == summarize(ROWS).systems
+    # Bike pairs are too changeable for "newest", unless they're all there is.
+    assert s.newest.system == "BART"
+    only_bike = summarize(bike)
+    assert only_bike is not None and only_bike.newest.system == "Lyft Bike"

@@ -93,7 +93,7 @@ class RouteSummary:
     known: int  # rides with a known route
     rides_total: int
     collections: list[Collection]  # most seen first
-    newest: RouteStat  # first taken most recently
+    newest: RouteStat  # first taken most recently (bike-share only if nothing else)
     new_this_year: int  # routes first taken in the latest year with rides
     latest_year: str
     systems: int  # operators ridden
@@ -182,7 +182,7 @@ def summarize(rows: Iterable[tuple]) -> RouteSummary | None:
         known=sum(totals.values()),
         rides_total=rides_total,
         collections=_collections(totals, stations),
-        newest=max(routes, key=lambda s: s.first),
+        newest=_newest(routes),
         new_this_year=sum(str(s.first.year) == latest for s in routes),
         latest_year=latest,
         systems=len(systems & _CLIPPER_SYSTEMS),
@@ -193,6 +193,14 @@ def summarize(rows: Iterable[tuple]) -> RouteSummary | None:
 
 # Every operator that takes Clipper, one name each (both ferry lines are one).
 _CLIPPER_SYSTEMS = set(OPERATORS.values())
+
+
+def _newest(routes: list[RouteStat]) -> RouteStat:
+    """The route first taken most recently. Bike-share dock pairs change from
+    ride to ride, so they'd nearly always win: they count only when the rider
+    has nothing else."""
+    steady = [s for s in routes if s.system != LYFT_BIKE] or routes
+    return max(steady, key=lambda s: s.first)
 
 
 def _top_station(at_station: dict[tuple[str, str], int]):
