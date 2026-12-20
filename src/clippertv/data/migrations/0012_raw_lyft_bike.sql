@@ -18,3 +18,27 @@ CREATE TABLE IF NOT EXISTS raw_lyft_email (
 
 CREATE INDEX IF NOT EXISTS raw_lyft_email_user_idx
     ON raw_lyft_email(user_id, received_at);
+
+-- Rows of lyft_bike_scooters.csv from a rider's Lyft data download
+-- (account.lyft.com/privacy/data), as delivered: times are the file's UTC
+-- text, '' where it is blank. It has every ride back to the account's first,
+-- with places as coordinates, but no price, ride id or station name.
+-- Re-importing the same file, or a later one that repeats rows, is a no-op.
+CREATE TABLE IF NOT EXISTS raw_lyft_ride (
+    id                          INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id                     TEXT NOT NULL,
+    reserved_at                 TEXT NOT NULL DEFAULT '',
+    cancelled_at                TEXT NOT NULL DEFAULT '',
+    unlocked_at                 TEXT NOT NULL DEFAULT '',
+    dropped_off_at              TEXT NOT NULL DEFAULT '',
+    start_lat                   TEXT NOT NULL DEFAULT '',
+    start_lng                   TEXT NOT NULL DEFAULT '',
+    destination_lat             TEXT NOT NULL DEFAULT '',
+    destination_lng             TEXT NOT NULL DEFAULT '',
+    distance_travelled_meters   TEXT NOT NULL DEFAULT '',
+    imported_at                 TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS raw_lyft_ride_row_idx
+    ON raw_lyft_ride(user_id, reserved_at, unlocked_at);

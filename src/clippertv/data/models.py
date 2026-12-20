@@ -85,7 +85,9 @@ class ClipperCard(BaseModel):
     )
     hidden: bool = Field(False, description="Hidden from the dashboard")
     kind: str = Field(
-        "clipper", description="'clipper', or 'bank' for a contactless bank card"
+        "clipper",
+        description="'clipper', 'bank' for a contactless bank card, or 'lyft'"
+        " for the rider's Lyft Bike rides",
     )
     uploaded_at: datetime | None = Field(
         None, description="A bank card's last uploaded trip history (UTC)"

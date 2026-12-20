@@ -20,10 +20,15 @@ Where sources overlap, each boarding is counted once:
    day and mode the larger count wins. A manual Caltrain, BART or ferry ride
    on a day with a tapped ride of that operator is taken to be that ride.
 
-5. Lyft Bike rides come from their own receipts and overlap nothing. They
-   belong to a person, not a card, so they sit under a per-user account key
-   (``bike_account``) and chain into journeys only with each other. A
-   receipt forwarded twice counts once.
+5. Lyft Bike rides overlap no Clipper source. Each ride in a rider's Lyft
+   data download is one boarding; a receipt that starts within 3 minutes of
+   its unlock (or of its reservation: a reserved ride's receipt shows the
+   reservation time) gives it a cost and station names. A receipt matching
+   no download ride, such as a ride newer than the download, is a boarding
+   of its own; one forwarded twice counts once. A ride with no receipt
+   costs nothing here: the download has no prices. Bike rides belong to a
+   person, not a card, so they sit under a per-user account key
+   (``bike_account``) and chain into journeys only with each other.
 
 A month of CSV rides on a monthly pass that no statement purchase of that
 system covers (see ``inferred_passes``) gets one pass purchase
@@ -122,6 +127,20 @@ class BikeRide:
 
 
 @dataclass(frozen=True)
+class BikeTrip:
+    """A ride in a Lyft data download, its ends snapped to docks."""
+
+    user_id: str
+    id: int
+    start: datetime  # unlock, local
+    reserved: datetime | None
+    start_station: str | None  # nearest dock's station id
+    end_station: str | None
+    start_name: str | None  # that dock's name
+    end_name: str | None
+
+
+@dataclass(frozen=True)
 class BikeMembership:
     user_id: str
     ref: str
@@ -155,6 +174,9 @@ class Boarding:
     source_ref: str
     end_location: str | None = None
     journey: int = 0
+    # Set where a source knows the stations; otherwise resolved from names.
+    station_id: str | None = None
+    end_station_id: str | None = None
 
 
 @dataclass
@@ -603,30 +625,88 @@ def inferred_passes(
     return out
 
 
+def _bike_boarding(
+    user_id: str,
+    ts: datetime,
+    fare: float,
+    ref: str,
+    location: str | None,
+    end_location: str | None,
+    stations: tuple[str | None, str | None] = (None, None),
+) -> Boarding:
+    return Boarding(
+        bike_account(user_id),
+        user_id,
+        ts,
+        LYFT_BIKE,
+        LYFT_BIKE,
+        location,
+        None,
+        fare,
+        "lyft",
+        ref,
+        end_location=end_location,
+        station_id=stations[0],
+        end_station_id=stations[1],
+    )
+
+
 def from_bikes(
-    rides: Iterable[BikeRide], memberships: Iterable[BikeMembership]
+    trips: Iterable[BikeTrip],
+    rides: Iterable[BikeRide],
+    memberships: Iterable[BikeMembership],
 ) -> tuple[list[Boarding], list[Purchase]]:
+    receipts: dict[tuple[str, str], BikeRide] = {}
+    for r in rides:
+        receipts.setdefault((r.user_id, r.receipt), r)
+    by_user: dict[str, list[BikeRide]] = defaultdict(list)
+    for r in sorted(receipts.values(), key=lambda x: (x.start, x.receipt)):
+        by_user[r.user_id].append(r)
+
+    # Pair receipts with download rides closest first, so a short ride a
+    # minute before a paid one doesn't take its receipt.
+    trip_list = sorted(trips, key=lambda x: (x.user_id, x.start, x.id))
+    candidates = []
+    for i, t in enumerate(trip_list):
+        times = [t.start] + ([t.reserved] if t.reserved else [])
+        for r in by_user[t.user_id]:
+            gap = min(abs(r.start - at) for at in times)
+            if gap <= MATCH_WINDOW:
+                candidates.append((gap, i, r.receipt, r))
+    paired: dict[int, BikeRide] = {}
+    used: set[str] = set()
+    for _gap, i, receipt, r in sorted(candidates, key=lambda c: c[:3]):
+        if i not in paired and receipt not in used:
+            paired[i] = r
+            used.add(receipt)
+
     boardings: list[Boarding] = []
-    seen: set[tuple[str, str]] = set()
-    for r in sorted(rides, key=lambda x: (x.start, x.receipt)):
-        if (r.user_id, r.receipt) in seen:
-            continue
-        seen.add((r.user_id, r.receipt))
+    for i, t in enumerate(trip_list):
+        match = paired.get(i)
         boardings.append(
-            Boarding(
-                bike_account(r.user_id),
-                r.user_id,
-                r.start,
-                LYFT_BIKE,
-                LYFT_BIKE,
-                r.start_location,
-                None,
-                r.cost,
-                "lyft",
-                f"lyft:{r.receipt}",
-                end_location=r.end_location,
+            _bike_boarding(
+                t.user_id,
+                t.start,
+                match.cost if match else 0.0,
+                f"lyft-ride:{t.id}",
+                (match.start_location if match else None) or t.start_name,
+                (match.end_location if match else None) or t.end_name,
+                (t.start_station, t.end_station),
             )
         )
+    by_user = {u: [r for r in rs if r.receipt not in used] for u, rs in by_user.items()}
+    for user_rides in by_user.values():
+        for r in user_rides:
+            boardings.append(
+                _bike_boarding(
+                    r.user_id,
+                    r.start,
+                    r.cost,
+                    f"lyft:{r.receipt}",
+                    r.start_location,
+                    r.end_location,
+                )
+            )
     purchases = [
         Purchase(
             bike_account(m.user_id),
@@ -677,6 +757,7 @@ def build(
     manual_rows: Sequence[ManualRow],
     owners: dict[str, str],
     bank_rows: Sequence[CsvRow] = (),
+    bike_trips: Sequence[BikeTrip] = (),
     bike_rides: Sequence[BikeRide] = (),
     bike_memberships: Sequence[BikeMembership] = (),
 ) -> Built:
@@ -734,7 +815,7 @@ def build(
     kept.extend(manual_boardings(manual_rows, monthly_rows, kept, owners))
 
     # 5. Lyft Bike rides and memberships.
-    bike_b, bike_p = from_bikes(bike_rides, bike_memberships)
+    bike_b, bike_p = from_bikes(bike_trips, bike_rides, bike_memberships)
     kept.extend(bike_b)
     purchases.extend(bike_p)
 

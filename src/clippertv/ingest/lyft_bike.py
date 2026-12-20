@@ -1,9 +1,15 @@
-"""Lyft Bike (formerly Bay Wheels) receipt emails.
+"""Lyft Bike (formerly Bay Wheels) rides: the data download and receipt emails.
 
-Lyft Bike has no API for a rider's own history, but it emails a receipt for
-every ride and for each membership renewal. Those emails are stored as
-delivered in ``raw_lyft_email`` (``store_emails``), and the rebuild reads
-them with ``parse_ride`` and ``parse_renewal``.
+Lyft Bike has no API for a rider's own history. Two sources fill the gap:
+
+- The Lyft data download (account.lyft.com/privacy/data) has every ride back
+  to the account's first in ``lyft_bike_scooters.csv``: unlock and drop-off
+  times and coordinates, but no price or station name. ``read_download`` and
+  ``store_download`` put its rows in ``raw_lyft_ride`` as delivered.
+- Lyft emails a receipt for every paid ride and each membership renewal.
+  Those are stored as delivered in ``raw_lyft_email`` (``store_emails``), and
+  the rebuild reads them with ``parse_ride`` and ``parse_renewal``. They carry
+  the cost and station names, and cover rides newer than the last download.
 
 A ride receipt, once its markup is stripped, reads like this::
 
@@ -18,18 +24,23 @@ The charge lines vary: an unlock fee, a reservation, an out-of-station
 parking fee, a per-ride cap ("up to $2.00") and Lyft Pass credits that bring
 the total to $0.00 all occur. Times are local (Pacific).
 
+    uv run clippertv-lyft-import --email you@example.com ~/Downloads/lyft_data
     uv run clippertv-lyft-import --email you@example.com receipts.mbox
 """
 
 from __future__ import annotations
 
 import argparse
+import csv
 import email
 import email.policy
+import io
 import logging
 import mailbox
 import re
 import sys
+import uuid
+import zipfile
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -41,6 +52,7 @@ from zoneinfo import ZoneInfo
 from bs4 import BeautifulSoup
 
 from clippertv.data.db import Database, insert_rows
+from clippertv.derive.build import bike_account
 
 log = logging.getLogger(__name__)
 
@@ -248,7 +260,106 @@ def store_emails(db: Database, user_id: str, emails: Sequence[LyftEmail]) -> int
         after = db.execute(
             "SELECT COUNT(*) FROM raw_lyft_email WHERE user_id = ?", [user_id]
         ).fetchone()[0]
+        ensure_bike_card(db, user_id)
     return after - before
+
+
+def ensure_bike_card(db: Database, user_id: str) -> None:
+    """Give the user a 'Lyft Bike' card row, so the dashboard counts the rides.
+
+    Like a bank card, it is a clipper_cards row with a made-up account number
+    (``bike_account``); the rider can rename or hide it in Settings.
+    """
+    db.execute(
+        "INSERT OR IGNORE INTO clipper_cards"
+        " (id, user_id, account_number, card_name, created_at, kind)"
+        " VALUES (?, ?, ?, 'Lyft Bike', ?, 'lyft')",
+        [
+            str(uuid.uuid4()),
+            user_id,
+            bike_account(user_id),
+            datetime.now(UTC).isoformat(),
+        ],
+    )
+
+
+# --- The data download ---
+
+DOWNLOAD_FILE = "lyft_bike_scooters.csv"
+DOWNLOAD_COLUMNS = (
+    "reserved_at",
+    "cancelled_at",
+    "unlocked_at",
+    "dropped_off_at",
+    "start_lat",
+    "start_lng",
+    "destination_lat",
+    "destination_lng",
+    "distance_travelled_meters",
+)
+
+
+class DownloadError(ValueError):
+    """The file is not Lyft's lyft_bike_scooters.csv."""
+
+
+def parse_download_csv(text: str) -> list[dict[str, str]]:
+    """Rows of lyft_bike_scooters.csv, every column kept as text."""
+    reader = csv.DictReader(io.StringIO(text.lstrip("\ufeff")))
+    missing = set(DOWNLOAD_COLUMNS) - set(reader.fieldnames or ())
+    if missing:
+        raise DownloadError(f"not a Lyft bike file: no {', '.join(sorted(missing))}")
+    return [{c: (row.get(c) or "").strip() for c in DOWNLOAD_COLUMNS} for row in reader]
+
+
+def read_download(path: Path) -> list[dict[str, str]]:
+    """The bike rows in a data download: its folder, its zip, or the CSV."""
+    if path.is_dir():
+        return parse_download_csv((path / DOWNLOAD_FILE).read_text("utf-8"))
+    if path.suffix.lower() == ".zip":
+        with zipfile.ZipFile(path) as zf:
+            name = next((n for n in zf.namelist() if n.endswith(DOWNLOAD_FILE)), None)
+            if name is None:
+                raise DownloadError(f"no {DOWNLOAD_FILE} in {path.name}")
+            return parse_download_csv(zf.read(name).decode("utf-8"))
+    return parse_download_csv(path.read_text("utf-8"))
+
+
+def store_download(db: Database, user_id: str, rows: Sequence[dict[str, str]]) -> int:
+    """Insert download rows not stored yet; return how many were new."""
+    if not rows:
+        return 0
+    with db.transaction():
+        count = "SELECT COUNT(*) FROM raw_lyft_ride WHERE user_id = ?"
+        before = db.execute(count, [user_id]).fetchone()[0]
+        insert_rows(
+            db,
+            "raw_lyft_ride",
+            ("user_id", *DOWNLOAD_COLUMNS),
+            [(user_id, *(r[c] for c in DOWNLOAD_COLUMNS)) for r in rows],
+            verb="INSERT OR IGNORE",
+        )
+        after = db.execute(count, [user_id]).fetchone()[0]
+        ensure_bike_card(db, user_id)
+    return after - before
+
+
+def utc_text(text: str) -> datetime | None:
+    """'2026-12-17 02:03:26 UTC' -> that moment in Pacific time, naive."""
+    if not text:
+        return None
+    moment = datetime.strptime(text.removesuffix(" UTC"), "%Y-%m-%d %H:%M:%S")
+    return moment.replace(tzinfo=UTC).astimezone(PACIFIC).replace(tzinfo=None)
+
+
+def coord(lat: str, lng: str) -> tuple[float, float] | None:
+    try:
+        return float(lat), float(lng)
+    except ValueError:
+        return None
+
+
+# --- Files ---
 
 
 def read_files(paths: Iterable[Path]) -> list[LyftEmail]:
@@ -274,7 +385,8 @@ def read_files(paths: Iterable[Path]) -> list[LyftEmail]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Store Lyft Bike receipt emails (.eml or mbox) for a user"
+        description="Store a Lyft data download (folder, zip or"
+        f" {DOWNLOAD_FILE}) or receipt emails (.eml or mbox) for a user"
     )
     parser.add_argument("--email", required=True, help="the user's sign-in email")
     parser.add_argument("files", nargs="+", type=Path)
@@ -291,9 +403,20 @@ def main(argv: list[str] | None = None) -> int:
     if row is None:
         log.error("No user with email %s", args.email)
         return 1
-    emails = read_files(args.files)
-    new = store_emails(db, row[0], emails)
-    log.info("Read %d Lyft Bike emails, %d new", len(emails), new)
+    downloads = [
+        p for p in args.files if p.is_dir() or p.suffix.lower() in (".zip", ".csv")
+    ]
+    new = 0
+    for path in downloads:
+        rides = read_download(path)
+        added = store_download(db, row[0], rides)
+        log.info("Read %d Lyft Bike rides from %s, %d new", len(rides), path, added)
+        new += added
+    emails = read_files(p for p in args.files if p not in downloads)
+    if emails:
+        added = store_emails(db, row[0], emails)
+        log.info("Read %d Lyft Bike emails, %d new", len(emails), added)
+        new += added
     if new and not args.no_rebuild:
         from clippertv.derive.rebuild import rebuild
 

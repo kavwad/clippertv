@@ -11,11 +11,15 @@ from clippertv.data.migrate import migrate
 from clippertv.derive.build import bike_account
 from clippertv.derive.rebuild import rebuild
 from clippertv.ingest.lyft_bike import (
+    DownloadError,
     from_message,
     html_to_text,
+    parse_download_csv,
     parse_renewal,
     parse_ride,
+    store_download,
     store_emails,
+    utc_text,
 )
 
 PAD = " \u200c" * 40  # the zero-width padding at the top of every receipt
@@ -185,3 +189,117 @@ def test_store_and_rebuild_counts_each_receipt_once(db):
     ).fetchall()
     # Every test email is dated Dec 4, so the renewal counts in December.
     assert [tuple(r) for r in rows] == [("2026-12", 2, 8.4, 162.75)]
+
+
+# --- The data download (made-up rows in lyft_bike_scooters.csv's layout) ---
+
+HAIGHT = "baywheels:fbf5768b-ac38-4841-9d94-e56a907dc5d6"  # Haight St at Lyon St
+MARKET_10TH = "baywheels:a9c46d92-b21e-489a-b922-3deb4ec1ab35"
+
+DOWNLOAD = (
+    "\ufeffreserved_at,cancelled_at,dropped_off_at,unlocked_at,start_lat,start_lng,"
+    "destination_lat,destination_lng,distance_travelled_meters\n"
+    # Matches RIDE_2026 (6:03 PM Pacific): Market & 10th to a dockless end.
+    ",,2026-12-04 02:20:40 UTC,2026-12-04 02:03:41 UTC,37.776619,-122.417385,"
+    "37.700000,-122.500000,\n"
+    # A short ride a minute before it, with no receipt.
+    ",,2026-12-04 02:02:50 UTC,2026-12-04 02:02:05 UTC,37.770519,-122.442326,"
+    "37.770519,-122.442326,\n"
+    # Reserved at 11:55 PM: RIDE_WITH_EXTRAS's receipt shows the reservation.
+    "2026-12-09 07:55:20 UTC,,2026-12-09 08:09:30 UTC,2026-12-09 07:59:40 UTC,"
+    "37.770519,-122.442326,37.776619,-122.417385,\n"
+    # A cancelled reservation: never ridden.
+    "2026-12-10 01:00:00 UTC,2026-12-10 01:01:00 UTC,,,,,,,\n"
+)
+
+
+def test_parse_download_keeps_every_column_as_text():
+    rows = parse_download_csv(DOWNLOAD)
+    assert len(rows) == 4
+    assert rows[0]["unlocked_at"] == "2026-12-04 02:03:41 UTC"
+    assert rows[0]["reserved_at"] == ""
+    assert rows[3]["cancelled_at"] == "2026-12-10 01:01:00 UTC"
+
+
+def test_parse_download_refuses_another_file():
+    with pytest.raises(DownloadError):
+        parse_download_csv("created_at,amount,currency\n")
+
+
+def test_utc_text_is_pacific_time():
+    assert utc_text("2026-12-04 02:03:41 UTC") == datetime(2026, 12, 3, 18, 3, 41)
+    assert utc_text("") is None
+
+
+def test_download_rides_take_cost_and_names_from_receipts(db):
+    assert store_download(db, "u1", parse_download_csv(DOWNLOAD)) == 4
+    assert store_download(db, "u1", parse_download_csv(DOWNLOAD)) == 0
+    sender = "Lyft Bike Receipts <no-reply@updates.lyftbikes.com>"
+    store_emails(
+        db,
+        "u1",
+        [
+            e
+            for e in (
+                from_message(_message(RIDE_2026, sender, "<r1@x>")),
+                from_message(_message(RIDE_WITH_EXTRAS, sender, "<r2@x>")),
+                from_message(_message(RIDE_2021, sender, "<r3@x>")),
+            )
+            if e
+        ],
+    )
+
+    built = rebuild(db)
+    bikes = sorted(
+        (b for b in built.boardings if b.source == "lyft"), key=lambda b: b.ts
+    )
+    got = [(b.ts, b.fare, b.location, b.end_location) for b in bikes]
+    assert got == [
+        # The 2021 receipt is older than anything in this download.
+        (
+            datetime(2021, 7, 3, 19, 1),
+            6.73,
+            "22nd St Caltrain Station",
+            "Harrison St at 20th St",
+        ),
+        # The short ride keeps no receipt: the 6:03 PM one is closer to the next.
+        (
+            datetime(2026, 12, 3, 18, 2, 5),
+            0.0,
+            "Haight St at Lyon St",
+            "Haight St at Lyon St",
+        ),
+        (
+            datetime(2026, 12, 3, 18, 3, 41),
+            3.32,
+            "Market St at 10th St",
+            "Valencia St at 16th St",
+        ),
+        (
+            datetime(2026, 12, 8, 23, 59, 40),
+            5.08,
+            "Page St at Masonic Ave",
+            "100 Main St, San Francisco, CA 94105, United States",
+        ),
+    ]
+    rows = db.execute(
+        "SELECT ts, station_id, end_station_id FROM boardings"
+        " WHERE source = 'lyft' ORDER BY ts"
+    ).fetchall()
+    # A receipt-only ride's docks come from its station names.
+    assert all(rows[0][1:])
+    assert [tuple(r[1:]) for r in rows[1:]] == [
+        (HAIGHT, HAIGHT),
+        (MARKET_10TH, None),  # left away from any dock
+        (HAIGHT, MARKET_10TH),
+    ]
+
+
+def test_importing_gives_the_rider_one_lyft_bike_card(db):
+    store_download(db, "u1", parse_download_csv(DOWNLOAD))
+    sender = "Lyft Bike Receipts <no-reply@updates.lyftbikes.com>"
+    store_emails(db, "u1", [from_message(_message(RIDE_2026, sender, "<c@x>"))])
+    rows = db.execute(
+        "SELECT account_number, card_name, kind FROM clipper_cards WHERE user_id = 'u1'"
+    ).fetchall()
+    assert [tuple(r) for r in rows] == [(bike_account("u1"), "Lyft Bike", "lyft")]
