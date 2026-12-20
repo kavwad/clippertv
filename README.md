@@ -29,7 +29,7 @@ uv run clippertv-ingest -v
 
 Runs on [Modal](https://modal.com) (serverless, scale-to-zero) via `modal_app.py`:
 the FastAPI dashboard as an ASGI app, plus a daily ingestion cron. Served at
-`https://transit.kavehwaddell.com` through a Cloudflare Worker reverse proxy.
+`https://clippertv.app` through a Cloudflare Worker reverse proxy.
 Pushes to `main` auto-deploy via GitHub Actions.
 
 ```bash
