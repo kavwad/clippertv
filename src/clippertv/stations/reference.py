@@ -17,7 +17,7 @@ DATA_DIR = Path(__file__).parent / "data"
 STATIONS_CSV = DATA_DIR / "stations.csv"
 DISTANCES_CSV = DATA_DIR / "distances.csv"
 
-_STATION_COLS = ("station_id", "system", "name", "lat", "lon", "source_id")
+_STATION_COLS = ("station_id", "system", "name", "lat", "lon", "source_id", "active")
 _DISTANCE_COLS = ("from_id", "to_id", "straight_km", "route_km")
 
 
@@ -31,6 +31,7 @@ def read_stations(path: Path = STATIONS_CSV) -> list[Station]:
                 float(r["lat"]),
                 float(r["lon"]),
                 r["source_id"],
+                r.get("active", "1") != "0",
             )
             for r in csv.DictReader(f)
         ]
@@ -55,7 +56,17 @@ def write_stations(stations: Iterable[Station], path: Path = STATIONS_CSV) -> No
         w = csv.writer(f, lineterminator="\n")
         w.writerow(_STATION_COLS)
         for s in sorted(stations, key=lambda s: (s.system, s.station_id)):
-            w.writerow((s.station_id, s.system, s.name, s.lat, s.lon, s.source_id))
+            w.writerow(
+                (
+                    s.station_id,
+                    s.system,
+                    s.name,
+                    s.lat,
+                    s.lon,
+                    s.source_id,
+                    int(s.active),
+                )
+            )
 
 
 def write_distances(distances: Iterable[Distance], path: Path = DISTANCES_CSV) -> None:

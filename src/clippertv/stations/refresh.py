@@ -19,7 +19,7 @@ import logging
 import os
 import sys
 import zipfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 import requests
@@ -48,6 +48,7 @@ from clippertv.stations.lines import (
     write_station_lines,
 )
 from clippertv.stations.reference import (
+    read_distances,
     read_list_fares,
     read_stations,
     write_distances,
@@ -284,6 +285,17 @@ def build_reference(gtfs: dict[str, bytes], bay_wheels: bytes | None) -> Referen
     return Reference(stations, pairs, fares, station_lines)
 
 
+def keep_retired(
+    stations: list[Station], before: list[Station]
+) -> tuple[list[Station], set[str]]:
+    """The fresh stations plus every checked-in one the feeds no longer list,
+    kept as inactive; and the ids of those retired ones. A station that comes
+    back is active again."""
+    listed = {s.station_id for s in stations}
+    retired = [replace(s, active=False) for s in before if s.station_id not in listed]
+    return stations + retired, {s.station_id for s in retired}
+
+
 def refresh() -> None:
     gtfs = {feed.system: fetch(feed) for feed in FEEDS}
     try:
@@ -293,10 +305,16 @@ def refresh() -> None:
         bay_wheels = None
     ref = build_reference(gtfs, bay_wheels)
     stations = ref.stations
+    before = read_stations()
     if bay_wheels is None:
-        stations += [s for s in read_stations() if s.system == "Bay Wheels"]
+        stations += [s for s in before if s.system == "Bay Wheels"]
+    stations, gone = keep_retired(stations, before)
     write_stations(stations)
-    write_distances(ref.pairs)
+    # A retired station keeps its distances, so older rides keep theirs.
+    write_distances(
+        ref.pairs
+        + [d for d in read_distances() if d.from_id in gone or d.to_id in gone]
+    )
     write_station_lines(ref.station_lines)
     log.info("Wrote %d stations and %d station pairs", len(stations), len(ref.pairs))
 

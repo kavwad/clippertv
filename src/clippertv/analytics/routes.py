@@ -102,6 +102,12 @@ class RouteSummary:
 
 
 @cache
+def _active_stations() -> frozenset[str]:
+    """Stations their feeds still list (retired ones stay in the file)."""
+    return frozenset(s.station_id for s in read_stations() if s.active)
+
+
+@cache
 def _stations() -> dict[str, str]:
     """Station id -> short name: "Palo Alto", not "Palo Alto Station", and
     "Civic Center", not "Civic Center / UN Plaza"."""
@@ -268,13 +274,16 @@ def _collections(totals: dict, stations: dict[str, set[str]]) -> list[Collection
         seen = stations.get(system, set())
         if not seen:
             continue
-        every = [sid for sid in _stations() if sid.startswith(prefixes)]
+        known = {sid for sid in _stations() if sid.startswith(prefixes)}
+        active = {sid for sid in known if sid in _active_stations()}
+        mine = seen & known
+        # A retired station the rider used still counts, as with bus lines.
         out.append(
             Collection(
                 system,
                 _UNITS.get(system, "stations"),
-                sum(sid in seen for sid in every),
-                len(every),
+                len(mine),
+                len(active | mine),
             )
         )
     return sorted(out, key=lambda c: -c.seen)

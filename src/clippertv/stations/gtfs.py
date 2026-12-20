@@ -35,6 +35,9 @@ class Station:
     lat: float
     lon: float
     source_id: str  # the stop or station id in the feed
+    # False once its feed stops listing it: kept, so older rides keep their
+    # station, but not counted in a system's total
+    active: bool = True
 
 
 @dataclass(frozen=True)

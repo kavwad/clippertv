@@ -1,758 +1,758 @@
-station_id,system,name,lat,lon,source_id
-bart:12TH,BART,12th Street / Oakland City Center,37.803482,-122.27163,12TH
-bart:16TH,BART,16th Street / Mission,37.765173,-122.419704,16TH
-bart:19TH,BART,19th Street Oakland,37.808078,-122.268758,19TH
-bart:24TH,BART,24th Street / Mission,37.752419,-122.418468,24TH
-bart:ANTC,BART,Antioch,37.995373,-121.780346,ANTC
-bart:ASHB,BART,Ashby,37.853072,-122.269771,ASHB
-bart:BALB,BART,Balboa Park,37.721747,-122.447457,BALB
-bart:BAYF,BART,Bay Fair,37.696908,-122.126446,BAYF
-bart:BERY,BART,Berryessa / North San Jose,37.368473,-121.874681,BERY
-bart:CAST,BART,Castro Valley,37.690737,-122.075601,CAST
-bart:CIVC,BART,Civic Center / UN Plaza,37.779408,-122.413826,CIVC
-bart:COLM,BART,Colma,37.684635,-122.466157,COLM
-bart:COLS,BART,Coliseum,37.753576,-122.196716,COLS
-bart:CONC,BART,Concord,37.973757,-122.029072,CONC
-bart:DALY,BART,Daly City,37.706259,-122.468908,DALY
-bart:DBRK,BART,Downtown Berkeley,37.87011,-122.268109,DBRK
-bart:DELN,BART,El Cerrito Del Norte,37.925184,-122.316892,DELN
-bart:DUBL,BART,Dublin / Pleasanton,37.701646,-121.899229,DUBL
-bart:EMBR,BART,Embarcadero,37.792762,-122.397037,EMBR
-bart:FRMT,BART,Fremont,37.55748,-121.976619,FRMT
-bart:FTVL,BART,Fruitvale,37.774841,-122.224081,FTVL
-bart:GLEN,BART,Glen Park,37.733235,-122.433515,GLEN
-bart:HAYW,BART,Hayward,37.669699,-122.086958,HAYW
-bart:LAFY,BART,Lafayette,37.893183,-122.12462,LAFY
-bart:LAKE,BART,Lake Merritt,37.797322,-122.265247,LAKE
-bart:MCAR,BART,MacArthur,37.828803,-122.267105,MCAR
-bart:MLBR,BART,Millbrae,37.600237,-122.386757,MLBR
-bart:MLPT,BART,Milpitas,37.410277,-121.891081,MLPT
-bart:MONT,BART,Montgomery Street,37.789173,-122.401587,MONT
-bart:NBRK,BART,North Berkeley,37.874005,-122.283523,NBRK
-bart:NCON,BART,North Concord / Martinez,38.003383,-122.024512,NCON
-bart:OAKL,BART,Oakland International Airport,37.713256,-122.212237,OAKL
-bart:ORIN,BART,Orinda,37.878481,-122.183667,ORIN
-bart:PCTR,BART,Pittsburg Center,38.016847,-121.889062,PCTR
-bart:PHIL,BART,Pleasant Hill / Contra Costa Centre,37.928434,-122.055971,PHIL
-bart:PITT,BART,Pittsburg / Bay Point,38.01891,-121.944236,PITT
-bart:PLZA,BART,El Cerrito Plaza,37.90261,-122.29892,PLZA
-bart:POWL,BART,Powell Street,37.784606,-122.407331,POWL
-bart:RICH,BART,Richmond,37.936758,-122.353047,RICH
-bart:ROCK,BART,Rockridge,37.844755,-122.251235,ROCK
-bart:SANL,BART,San Leandro,37.721784,-122.16074,SANL
-bart:SBRN,BART,San Bruno,37.63773,-122.416326,SBRN
-bart:SFIA,BART,San Francisco International Airport,37.616091,-122.391954,SFIA
-bart:SHAY,BART,South Hayward,37.63434,-122.057182,SHAY
-bart:SSAN,BART,South San Francisco,37.664462,-122.444211,SSAN
-bart:UCTY,BART,Union City,37.590735,-122.017248,UCTY
-bart:WARM,BART,Warm Springs / South Fremont,37.502285,-121.939395,WARM
-bart:WCRK,BART,Walnut Creek,37.905791,-122.067327,WCRK
-bart:WDUB,BART,West Dublin / Pleasanton,37.699721,-121.928277,WDUB
-bart:WOAK,BART,West Oakland,37.804888,-122.295151,WOAK
-baywheels:003d58af-e449-4800-aa6d-eb1bba8ad68d,Bay Wheels,SFSU Park West,37.726266,-122.479462,SF-Y7
-baywheels:03eb8b17-d20f-400c-a98a-dcbc947228af,Bay Wheels,Victoria Manalo Draves Park,37.777604,-122.406215,SF-J26
-baywheels:04059da9-ebad-42e8-928b-14e5e3edf26f,Bay Wheels,Alcatraz Ave at Shattuck Ave,37.849595,-122.265569,OK-B1
-baywheels:04678a3e-1ec0-4493-a3cc-b92e74ab40ec,Bay Wheels,Folsom St at 13th St,37.770282,-122.415458,SF-L24
-baywheels:07303af0-cf6e-46f2-bf9c-9ebb61f21adc,Bay Wheels,Broadway at Kearny St,37.798014,-122.40595,SF-C26-1
-baywheels:08302771-1d45-4ec8-be85-7359fc89edd4,Bay Wheels,Raymond Kimbell Playground,37.783813,-122.434559,SF-G19
-baywheels:083eaf2a-4d3f-4d83-986a-98f67f7f22b4,Bay Wheels,Beale St at Howard St,37.789786,-122.393993,SF-F29
-baywheels:08a1a4d2-e83a-4911-8743-41006698f4da,Bay Wheels,21st St at Valencia St,37.75688,-122.420907,SF-P22
-baywheels:08f875e7-d696-4a4d-9656-43f07a953de4,Bay Wheels,Fifth St at Delaware St,37.870407,-122.299676,BK-C1
-baywheels:09a8c4ba-29d9-43bd-a457-34e8f741d673,Bay Wheels,7th Ave at Irving St,37.763434,-122.464063,SF-M12
-baywheels:09c20e68-4f8c-4723-ae8f-bac3dd927848,Bay Wheels,Franklin St at 9th St,37.800516,-122.27208,OK-M6
-baywheels:0a8d57e4-f30f-4aa8-8409-4712e9869de0,Bay Wheels,7th Ave at Lawton St,37.75871,-122.463748,SF-O12
-baywheels:0b596735-1b55-4aaa-8421-2ac1a39267b1,Bay Wheels,Esprit Park,37.761634,-122.390648,SF-O30
-baywheels:0b81b2ae-d9bf-4b66-b5e0-687205d4bc12,Bay Wheels,West St at University Ave,37.869967,-122.286533,BK-D4
-baywheels:0c9cb910-8442-4df6-a997-704d817583ab,Bay Wheels,Sanchez St at 15th St,37.766219,-122.43106,SF-M20
-baywheels:0c9f99fe-9f18-4489-bf50-c744a7288819,Bay Wheels,Torney Ave at Lincoln Blvd,37.799676,-122.452599,SF-B15
-baywheels:0cf3890c-4fde-49f7-9daa-7f2842695119,Bay Wheels,Palm St at Willow St,37.317298,-121.884995,SJ-Q8
-baywheels:0d48fc9e-6798-46f0-bbb6-67a168800e0b,Bay Wheels,Julian St at 6th St,37.342997,-121.888889,SJ-K11
-baywheels:0d6a9101-5b40-4fdf-9315-e494af1baf7b,Bay Wheels,Bond St at High St,37.774153,-122.212398,OK-L19
-baywheels:0d730ac1-7ce6-45cf-aca6-b412ea46709d,Bay Wheels,Mission St at 1st St,37.350964,-121.902016,SJ-H10
-baywheels:0f9b43c7-8f21-4604-a8b0-05b0d76668b4,Bay Wheels,Scott St at California St,37.788048,-122.438812,SF-F18
-baywheels:0fc2ae3f-b5ac-493b-bd93-8300b601f9db,Bay Wheels,29th St at Church St,37.743684,-122.426806,SF-T20
-baywheels:0fd9a51c-67ac-4048-b531-bff644b82f47,Bay Wheels,Oak St at 1st St,37.322125,-121.88109,SJ-P9
-baywheels:10334650-998e-4022-a883-2c3110edeb40,Bay Wheels,MLK Jr Way at 27th St,37.81735,-122.271479,OK-I4
-baywheels:10c593a0-39c8-45ec-bbf6-fd7fbdf30cb5,Bay Wheels,Franklin St at 13th St,37.80303,-122.270496,OK-L6
-baywheels:11547c9b-2e36-4fc5-9e81-9d5817ae35dc,Bay Wheels,Jones St at Post St,37.787327,-122.413278,SF-G25
-baywheels:13d36dad-f238-426c-9525-ec73552fa0b0,Bay Wheels,Ryland Park,37.342725,-121.895617,SJ-K9
-baywheels:13f59664-7cdd-451c-b4bb-1e8d660164c8,Bay Wheels,Folsom St at 5th St,37.780738,-122.402728,SF-I27
-baywheels:14750571-71a2-4c2f-8a6a-8f344866eebe,Bay Wheels,Auzerais Ave at Lincoln Ave,37.320969,-121.908296,SJ-N5-2
-baywheels:14f62ff9-1893-4379-8fe4-db578da909ee,Bay Wheels,Park Ave at Laurel Grove Ln,37.326282,-121.904911,SJ-M6-2
-baywheels:16fbff76-56d1-4e2b-b735-ec21b8cd3181,Bay Wheels,Folsom St at 9th St,37.773717,-122.411647,SF-K25
-baywheels:16fea24d-ec2c-4e37-8f63-fc9f793de2cf,Bay Wheels,Mission St at Beale St,37.791247,-122.395566,SF-E29-3
-baywheels:1716540857410079456,Bay Wheels,Howard St at Grace St,37.774479,-122.413914,SF-K24-3
-baywheels:175541bb-0ac6-42ba-bb50-071317d1237b,Bay Wheels,Masonic Ave at Turk St,37.779047,-122.447291,SF-I16
-baywheels:1771130117010765886,Bay Wheels,10th St at Chestnut St,37.806355,-122.286019,OK-M3
-baywheels:1773375070792356796,Bay Wheels,21st Ave at Noriega St,37.754305,-122.478593,SF-P8
-baywheels:1773477490441269908,Bay Wheels,26th Ave at Noriega St,37.75404,-122.48404,SF-P7
-baywheels:1774487681060536806,Bay Wheels,30th Ave at Noriega St,37.753929,-122.488344,SF-P6
-baywheels:1774489540781376334,Bay Wheels,36th Ave at Irving St,37.762899,-122.495389,SF-M4
-baywheels:1776721445096440270,Bay Wheels,36th Ave at Kirkham St,37.7589,-122.495129,SF-N4
-baywheels:1776724971264590054,Bay Wheels,41st Ave at Irving St,37.762649,-122.500778,SF-M3
-baywheels:1779272240211880856,Bay Wheels,Irving St at 17th Ave,37.763721,-122.475374,SF-M9-2
-baywheels:1779288244570497764,Bay Wheels,La Playa St at Lincoln Way,37.763874,-122.509526,SF-M1
-baywheels:1781564836591126776,Bay Wheels,45th Ave at Noriega St,37.752809,-122.504261,SF-P2
-baywheels:1782266301159479792,Bay Wheels,43rd Ave at Lawton St,37.757,-122.502551,SF-O2
-baywheels:1784515760723857816,Bay Wheels,Great Highway at Noriega St,37.753005,-122.50854,SF-P1
-baywheels:1784516117206143850,Bay Wheels,Ortega St at 40th Ave,37.751472,-122.498558,SF-Q3
-baywheels:1784517040624111938,Bay Wheels,Francisco St at Columbus Ave,37.804454,-122.415794,SF-A24-2
-baywheels:1788900668107346898,Bay Wheels,Hudson Ave at 3rd St,37.740589,-122.389089,SF-V30-1
-baywheels:1796350119944825152,Bay Wheels,37th Ave at Ortega St,37.751737,-122.4956,SF-Q4
-baywheels:1796768684962034320,Bay Wheels,Brannan St at Harriet St,37.774256,-122.40185,SF-K27-3
-baywheels:1797852360041415006,Bay Wheels,Delancey St at Brannan St,37.783844,-122.390002,SF-H30-2
-baywheels:1800093756410558978,Bay Wheels,Mabini St at Folsom St,37.782415,-122.4002,SF-H28-2
-baywheels:1800094563864410450,Bay Wheels,South Park St at 2nd St,37.782358,-122.39313,SF-I30-3
-baywheels:180e4d99-3717-4b99-8200-671af652921f,Bay Wheels,Fell St at Stanyan St,37.771951,-122.453705,SF-K15-
-baywheels:1814898016477358476,Bay Wheels,Taylor St at Columbus Ave,37.803307,-122.414898,SF-B24-1
-baywheels:1822622c-b9e0-43fe-8bf9-9f26024aa426,Bay Wheels,8th St at Ringold St,37.77452,-122.409449,SF-J24
-baywheels:1835733187981824398,Bay Wheels,Mason St at Bay St,37.805454,-122.413668,SF-A25-2
-baywheels:1837175508962468214,Bay Wheels,JFK Dr at Great Highway,37.770479,-122.510594,SF-GGP-05
-baywheels:1838251762103669212,Bay Wheels,Pompei Circle at JFK Dr,37.7717,-122.458282,SF-GGP-01
-baywheels:1838252908859937034,Bay Wheels,MLK Jr Dr at 7th Ave,37.766614,-122.464211,SF-GGP-02
-baywheels:1838253785033265540,Bay Wheels,8th Ave at JFK Dr,37.772908,-122.465931,SF-GGP-03
-baywheels:1841972814951361200,Bay Wheels,VIRTUAL STATION: Bowling Green,37.76873,-122.459429,1841972814951361200
-baywheels:1841972814951361202,Bay Wheels,VIRTUAL STATION: Blue Heron Lake,37.770938,-122.477116,1841972814951361202
-baywheels:1841972814951361204,Bay Wheels,VIRTUAL STATION: Chain O' Lakes,37.76782,-122.501868,1841972814951361204
-baywheels:1841972814951361206,Bay Wheels,VIRTUAL STATION: South Lake,37.764869,-122.500498,1841972814951361206
-baywheels:1846835113335406860,Bay Wheels,36th Ave at Spreckels Lake Dr,37.771589,-122.495772,SF-GGP-04
-baywheels:1853888259818405998,Bay Wheels,Alemany Blvd at Ocean Ave,37.723265,-122.437826,SF-Z17
-baywheels:1854258814999361838,Bay Wheels,Crocker-Amazon Playground,37.713185,-122.433405,SF-CC18
-baywheels:1854261997570128336,Bay Wheels,Russia Ave at Madrid St,37.720038,-122.433823,SF-AA18
-baywheels:1854263543758355442,Bay Wheels,Brazil Ave at La Grande Ave,37.72024,-122.425312,SF-AA20
-baywheels:1857579372066731006,Bay Wheels,5th St at Howard St,37.781333,-122.404824,SF-I26
-baywheels:1858693616015893032,Bay Wheels,Anza St at 19th Ave,37.778557,-122.47799,SF-G8-1
-baywheels:1859006602356631814,Bay Wheels,26th Ave at Clement St,37.781758,-122.486029,SF-G6-1
-baywheels:1864948538934258100,Bay Wheels,Balboa Park BART 2,37.720634,-122.447538,SF-AA15-2
-baywheels:1864950509211538346,Bay Wheels,Polk St at Bush St,37.788479,-122.420335,SF-F23-2
-baywheels:1867619298909571302,Bay Wheels,Larkin St at California St,37.790588,-122.418933,SF-F23-3
-baywheels:1874245663682684978,Bay Wheels,Jackson St at Sansome St,37.796725,-122.401658,SF-D27-3
-baywheels:1875048568201626286,Bay Wheels,VIRTUAL STATION: Sloat Blvd at The Great Highway to 46th Ave,37.735322,-122.505319,1875048568201626286
-baywheels:1875048568201626296,Bay Wheels,VIRTUAL STATION: Taraval St at 27th Ave to 25th Ave,37.742668,-122.483427,1875048568201626296
-baywheels:1875048572496593602,Bay Wheels,VIRTUAL STATION: Taraval St at 41st Ave to 40th Ave,37.742062,-122.49877,1875048572496593602
-baywheels:1875048572496593608,Bay Wheels,VIRTUAL STATION: Ocean Avenue East: to Plymouth Ave,37.724407,-122.458769,1875048572496593608
-baywheels:1875048572496593618,Bay Wheels,VIRTUAL STATION: Laguna Honda Hospital,37.748964,-122.457104,1875048572496593618
-baywheels:1875395906711399396,Bay Wheels,VIRTUAL STATION: Forest Hill Muni Station,37.748177,-122.459199,1875395906711399396
-baywheels:1880193325691775420,Bay Wheels,VIRTUAL STATION: Vincente St at Great Hwy,37.738001,-122.506297,1880193325691775420
-baywheels:1880193329986742718,Bay Wheels,VIRTUAL STATION: Taraval St: 41st St to 40th St,37.742093,-122.498529,1880193329986742718
-baywheels:1880193329986742724,Bay Wheels,VIRTUAL STATION: Taraval St at 22nd St,37.743005,-122.479359,1880193329986742724
-baywheels:1880193329986742734,Bay Wheels,VIRTUAL STATION: Ocean Ave West: To Fairfield Way,37.724914,-122.461483,1880193329986742734
-baywheels:1880942617512231608,Bay Wheels,VIRTUAL STATION: Lloyd Lake,37.76995,-122.481653,1880942617512231608
-baywheels:1880942617512231614,Bay Wheels,VIRTUAL STATION: 30th Ave,37.77086,-122.489971,1880942617512231614
-baywheels:1881006687679115446,Bay Wheels,VIRTUAL STATION: Hellman Hollow,37.769925,-122.4846,1881006687679115446
-baywheels:1883861960584512130,Bay Wheels,Buchanan St at Lombard St,37.800494,-122.432759,SF-B20
-baywheels:18fb1a9a-e3ee-4a18-a00d-45c1e0d14d16,Bay Wheels,17th St at Valencia St,37.763333,-122.422055,SF-N22-2
-baywheels:1903579136030360500,Bay Wheels,Fell St at Clayton St,37.772561,-122.448907,SF-K15-2
-baywheels:1924343126095301624,Bay Wheels,Daly City BART,37.707828,-122.468037,DC-DD10
-baywheels:1926579821872118770,Bay Wheels,3rd St at King St,37.777899,-122.391414,SF-J30
-baywheels:1933956295786795104,Bay Wheels,Junipero Serra Blvd at Ocean Ave,37.7314,-122.472202,SF-W9
-baywheels:1933963926881769696,Bay Wheels,West Crissy Field,37.803826,-122.467709,SF-A11
-baywheels:1934799237325410802,Bay Wheels,Lakewood Ave at Ocean Ave,37.726296,-122.464417,SF-Y11
-baywheels:1939935353415397414,Bay Wheels,Cambon Dr at Castelo Ave,37.717686,-122.474318,SF-AA8
-baywheels:1940303648929886926,Bay Wheels,Cortland Ave at Wool St,37.739081,-122.417308,SF-V23
-baywheels:194a64ab-b6b4-4724-bd21-01b4e9cbe629,Bay Wheels,23rd St at Tennessee St,37.755367,-122.388795,SF-Q30
-baywheels:1950404522224152644,Bay Wheels,Great Highway at Judah St,37.760523,-122.509509,SF-N1
-baywheels:1950739878248286808,Bay Wheels,Toland St at Jerrold Ave,37.743869,-122.398875,SF-T27
-baywheels:1953261585830871522,Bay Wheels,Raimondi Park,37.814931,-122.292953,OK-K1
-baywheels:1962925195831102292,Bay Wheels,San Francisco Caltrain Station - 4th St,37.776455,-122.394377,SF-J29-4
-baywheels:1962926259660134428,Bay Wheels,Bay Street Plaza,37.834574,-122.292062,EM-C1-2
-baywheels:1a7a0757-fbbb-497e-b92b-cb0817cab274,Bay Wheels,Evans Ave at Newhall St,37.742075,-122.386602,SF-U30
-baywheels:1af8102a-589a-47ea-97ec-4589b71403aa,Bay Wheels,MacArthur BART,37.828595,-122.266349,OK-F4
-baywheels:1af8f901-8697-4128-b6c8-45c7c7f2c684,Bay Wheels,DeFremery Park,37.812331,-122.285171,OK-K2
-baywheels:1b13a386-c5f4-42cc-bc3b-ded95982e090,Bay Wheels,Powell St BART North,37.786138,-122.405234,SF-G27
-baywheels:1bd76a29-5890-4194-993c-666c09af9993,Bay Wheels,Randall St at Chenery St,37.739833,-122.42575,SF-U21
-baywheels:1c2e5680-719b-4674-9837-092c367594ba,Bay Wheels,Grand Ave at Santa Clara Ave,37.812744,-122.247215,OK-H9-1
-baywheels:1d0da57a-5fe4-48af-b66b-5f380706eb4e,Bay Wheels,Garfield Square,37.750945,-122.412083,SF-R24
-baywheels:1de96988-6dfc-4f97-8570-6d8664b6e88a,Bay Wheels,Pierce St at Haight St,37.771793,-122.433708,SF-K20
-baywheels:1dedc5ae-882d-4bb0-bcfe-33604cc116df,Bay Wheels,45th St at MLK Jr Way,37.833558,-122.267418,OK-E3
-baywheels:1e5323d3-5bd3-4259-a9d4-aec0e09d8f56,Bay Wheels,O'Farrell St at Masonic Ave,37.781131,-122.447374,SF-H16
-baywheels:1eef0966-a6b6-4da1-8726-09989c2eb044,Bay Wheels,47th St at San Pablo Ave,37.83567,-122.281126,EM-C3
-baywheels:2001967611063449800,Bay Wheels,Parque Ninos Unidos,37.75447,-122.41325,SF-Q24
-baywheels:2001967917046139900,Bay Wheels,Great Highway at Taraval St,37.741849,-122.507059,SF-S1
-baywheels:2001968238123600070,Bay Wheels,Quintara St at Great Highway,37.74733,-122.507535,SF-R1
-baywheels:2001968682590958044,Bay Wheels,37th Ave at Rivera St,37.746119,-122.495207,SF-R4
-baywheels:2004547476619383690,Bay Wheels,24th Ave at Quintara St,37.748628,-122.481541,SF-R7
-baywheels:2004548332289237370,Bay Wheels,Vicente St at 26th Ave,37.73893,-122.483148,SF-U7
-baywheels:2009736356508496012,Bay Wheels,Lincoln Blvd at Hoffman St,37.806066,-122.470286,SF-ZZ11
-baywheels:2009737341582717294,Bay Wheels,Crissy Field Overlook,37.80434,-122.469775,SF-A11-2
-baywheels:2029409329559634886,Bay Wheels,Sansome St at Sutter St,37.790548,-122.400605,SF-F28-3
-baywheels:2030541857376983130,Bay Wheels,Byxbee St at Shields St,37.717792,-122.469903,SF-AA9
-baywheels:2031294188952177356,Bay Wheels,Ashton Ave at Holloway Ave,37.72161,-122.462331,SF-Z11
-baywheels:2039028142476895072,Bay Wheels,Mandela Parkway at W Grand Ave,37.815779,-122.289474,OK-K1-2
-baywheels:2051240974562331110,Bay Wheels,Drumm St at Market St,37.79353,-122.396472,SF-E29-4
-baywheels:2051719798880811946,Bay Wheels,Pine St at Market St,37.792459,-122.397925,SF-E28-4
-baywheels:2069128174168179002,Bay Wheels,Brooklyn Basin,37.787441,-122.255555,OK-N10
-baywheels:2072118173388302882,Bay Wheels,Kearny St at Bush St,37.790963,-122.404199,SF-F27-2
-baywheels:2087993940664348782,Bay Wheels,Illinois St at 16th St,37.766676,-122.388184,SF-M30-3
-baywheels:2088720185650487364,Bay Wheels,Powell St at Green St,37.799144,-122.410689,SF-C25-2
-baywheels:2088720413948029938,Bay Wheels,Bush St at Leavenworth St,37.789426,-122.415171,SF-F24
-baywheels:2088720616476988050,Bay Wheels,Sutter St at Taylor St,37.788734,-122.412153,SF-F25
-baywheels:2092447556383093326,Bay Wheels,Willow Park,37.812363,-122.296096,OK-L0
-baywheels:2092453326128186042,Bay Wheels,Lincoln Blvd at Bowley St,37.792067,-122.481209,SF-D8
-baywheels:2092454487860292510,Bay Wheels,26th St at Broadway,37.814824,-122.264246,OK-I6-2
-baywheels:2092455169869189358,Bay Wheels,Second St at Oak St,37.792831,-122.268278,OK-N7
-baywheels:2092455535832312750,Bay Wheels,Piedmont Ave at MacArthur Blvd,37.823143,-122.256951,OK-G6
-baywheels:2103180961104061324,Bay Wheels,Folsom St at 21st St,37.757452,-122.414644,SF-P24-2
-baywheels:2106889672351971476,Bay Wheels,Taylor St at Pacific Ave,37.796209,-122.413369,SF-D25
-baywheels:2109211836628411012,Bay Wheels,China Basin Park,37.775974,-122.387807,SF-K31
-baywheels:2114365359206953814,Bay Wheels,West Portal MUNI,37.740984,-122.465699,SF-T11
-baywheels:2115870347392068466,Bay Wheels,65th St at San Pablo Ave,37.848146,-122.285155,OK-AA3
-baywheels:2115871653062126470,Bay Wheels,Lowell St at Stanford Ave,37.843253,-122.276981,OK-D0
-baywheels:2115872905422813656,Bay Wheels,Brooklyn Ave at Lakeshore Ave,37.805133,-122.250368,OK-J9
-baywheels:2115874355650814804,Bay Wheels,E 18th St at 4th Ave,37.799207,-122.251291,OK-K9-2
-baywheels:2115876786602304360,Bay Wheels,11th Ave at 19th St,37.794566,-122.244428,OK-K11
-baywheels:2127329662747539820,Bay Wheels,Westlake Shopping Center,37.69957,-122.48103,DC-01
-baywheels:2127329851726100852,Bay Wheels,Rio Verde St at Geneva Ave,37.707291,-122.415675,DC-02
-baywheels:2127329986175084730,Bay Wheels,Edgeworth Ave at 91st St,37.690176,-122.474464,DC-03
-baywheels:2127330139488909690,Bay Wheels,Mission St at John Daly Blvd,37.705224,-122.462393,DC-04
-baywheels:2127330451353517020,Bay Wheels,School St at Bruno Ave,37.69343,-122.46573,DC-06
-baywheels:2127330633410148738,Bay Wheels,Westlake Ave at Miriam St,37.699514,-122.465131,DC-07
-baywheels:2127330832283642054,Bay Wheels,Templeton Ave at Mission St,37.707854,-122.454939,DC-08
-baywheels:2136670018923932496,Bay Wheels,Berryessa BART,37.367204,-121.873917,SJ-H16-2
-baywheels:2137004309716253358,Bay Wheels,Webster St at 40th St,37.828764,-122.260759,OK-F5-1
-baywheels:2137006198899091688,Bay Wheels,Fruitvale Ave at MacArthur Blvd,37.800625,-122.216111,OK-H15
-baywheels:2137007208819178192,Bay Wheels,E 21st St at 23rd Ave,37.788561,-122.231581,OK-K14
-baywheels:2142203700417968150,Bay Wheels,Natoma St at 1st St,37.788829,-122.39684,SF-F29-2
-baywheels:2142204404792604718,Bay Wheels,Minna St at 1st St,37.789084,-122.397378,SF-F28-4
-baywheels:2142619474061504532,Bay Wheels,Powell St at Commodore Dr,37.837025,-122.304826,EM-B0
-baywheels:2142620647059377042,Bay Wheels,Vallejo St at 66th St,37.848356,-122.288609,EM-AA2
-baywheels:2142621647923386628,Bay Wheels,Huchiun Park,37.831594,-122.290339,EM-D2-2
-baywheels:2142980153387663364,Bay Wheels,Lakeshore Ave,37.798896,-122.258694,OK-L8-2
-baywheels:2143246348288584696,Bay Wheels,Montgomery St BART,37.78962,-122.400808,SF-F28-2
-baywheels:2161151171646652522,Bay Wheels,MacArthur Blvd at Hopkins Pl,37.798567,-122.208085,OK-H16
-baywheels:2168485416668293162,Bay Wheels,Lynde St at Fruitvale Ave,37.791142,-122.219512,OK-J16
-baywheels:2168486451484285426,Bay Wheels,Magee Ave at MacArthur Blvd,37.793446,-122.199504,OK-I18
-baywheels:2184568182162203508,Bay Wheels,16th Ave at E 21st St,37.793449,-122.239736,OK-K12
-baywheels:2186023252314424608,Bay Wheels,Brookdale Ave at 35th Ave,37.788436,-122.210008,OK-I17
-baywheels:21883e7a-ea31-4cfc-843a-ca8263b39fda,Bay Wheels,Salesforce Transit Center,37.787492,-122.398285,SF-G29-1
-baywheels:2189018761230098634,Bay Wheels,VIRTUAL STATION: Salesforce Transit Center,37.787644,-122.398097,2189018761230098634
-baywheels:2189026831304052314,Bay Wheels,VIRTUAL STATION: Mechanics Monument Plaza,37.791208,-122.399301,2189026831304052314
-baywheels:218e755d-c0d3-4b33-8afc-b4b0e8ab3a41,Bay Wheels,Saint James St at 9th St,37.343208,-121.88439,SJ-L11
-baywheels:2194949114935930774,Bay Wheels,VIRTUAL STATION: Pier 1/2 at The Embarcadero,37.796361,-122.394632,2194949114935930774
-baywheels:2194949114935930776,Bay Wheels,VIRTUAL STATION: Howard St at Beale St,37.790305,-122.393893,2194949114935930776
-baywheels:2194949114935930778,Bay Wheels,VIRTUAL STATION: Bayshore Caltrain,37.708774,-122.401601,2194949114935930778
-baywheels:2204500764299285150,Bay Wheels,VIRTUAL STATION: Salesforce Tower,37.789446,-122.396928,2204500764299285150
-baywheels:2207126171341300784,Bay Wheels,VIRTUAL STATION: Ferry Plaza,37.794365,-122.392955,2207126171341300784
-baywheels:2207126171341300786,Bay Wheels,VIRTUAL STATION: Pier 27,37.804901,-122.402482,2207126171341300786
-baywheels:2207165879735501198,Bay Wheels,Tom Bates Sports Complex,37.877771,-122.308903,BK-A0
-baywheels:2207169922458800964,Bay Wheels,Berkeley Marina,37.864576,-122.312303,BK-D0
-baywheels:2207520553663472890,Bay Wheels,Tenth St at Gilman St,37.88086,-122.29723,BK-A2
-baywheels:2207522012723670392,Bay Wheels,Curtis St at Gilman St,37.881231,-122.290045,BK-A3
-baywheels:2207522891867018436,Bay Wheels,James Kenney Park,37.872682,-122.297148,BK-C2
-baywheels:2207523653401177472,Bay Wheels,Strawberry Creek Park,37.865241,-122.286323,BK-D3
-baywheels:2207524862234330434,Bay Wheels,Josephine St at Sonoma Ave,37.885341,-122.275643,BK-A6
-baywheels:2207525527954261324,Bay Wheels,Grove Park,37.856067,-122.272779,BK-G6
-baywheels:2207526600977425746,Bay Wheels,Hearst Ave at Gayley Rd,37.875411,-122.25728,BK-C10
-baywheels:2207527442247873704,Bay Wheels,Clark Kerr Campus,37.864631,-122.250284,BK-F11
-baywheels:2217058896873392140,Bay Wheels,Kearny St at California St,37.792836,-122.404561,SF-E27-2
-baywheels:2223382723007694206,Bay Wheels,Vallejo St at Stockton St - Two Segments,37.798583,-122.408835,SF-C26-2
-baywheels:2223383405092548562,Bay Wheels,Polk St at Clay St - Two Segments,37.792396,-122.421079,SF-E23-2
-baywheels:2230146385428906858,Bay Wheels,San Francisco Zoo,37.735335,-122.505489,SF-U1
-baywheels:2230147459874709432,Bay Wheels,Main St at Howard St,37.790882,-122.393846,SF-F29-3
-baywheels:2230149960811159412,Bay Wheels,Clay St at Davis St,37.795377,-122.398278,SF-D28-2
-baywheels:2239030482140352648,Bay Wheels,California St at Dwight Way,37.862338,-122.278618,BK-F5
-baywheels:2262000004460752026,Bay Wheels,Jefferson Square Park,37.781334,-122.427167,SF-H21
-baywheels:2264274964225258560,Bay Wheels,VIRTUAL STATION: San Francisco Public Library,37.778809,-122.415888,2264274964225258560
-baywheels:2270244675446288362,Bay Wheels,Page St at Fillmore St - Two Segments,37.773099,-122.430668,SF-K20-2
-baywheels:2270277468874946994,Bay Wheels,Cortland Ave at Gates St - Two Segments,37.738981,-122.414061,SF-V23-2
-baywheels:2270277647933958990,Bay Wheels,Waller St at Clayton St - Two Segments,37.768897,-122.448469,SF-L16
-baywheels:2270278005745859004,Bay Wheels,Columbus Ave at North Point St - Two Segments,37.80609,-122.418531,SF-A24-3
-baywheels:2270282227170840950,Bay Wheels,VIRTUAL STATION: Hardly Strictly 2026,37.766347,-122.493342,2270282227170840950
-baywheels:2275340015448001066,Bay Wheels,Owens St at Gene Friend Way,37.768357,-122.394838,SF-M29
-baywheels:2276813699384591098,Bay Wheels,E 12th St at 2nd Ave,37.797366,-122.25759,OK-L8-1
-baywheels:2279469971628338496,Bay Wheels,Treasure Island Ferry Terminal A,37.816079,-122.371523,TI-A
-baywheels:2279470469844544838,Bay Wheels,Treasure Island Ferry Terminal B,37.81731,-122.372543,TI-B
-baywheels:2279477252243150202,Bay Wheels,Avenue A at Johnson St,37.821336,-122.374374,TI-C
-baywheels:2279477719749340550,Bay Wheels,Island Cove Market,37.82612,-122.37041,TI-D
-baywheels:2279478066292392758,Bay Wheels,Avenue E Playground,37.827414,-122.373723,TI-E
-baywheels:2279478418479711036,Bay Wheels,Gateway Ave at Gateview Court,37.829768,-122.373605,TI-F
-baywheels:2279478765987176628,Bay Wheels,Hilltop Park,37.810064,-122.368482,TI-G
-baywheels:2285780417384430716,Bay Wheels,Steiner St at Waller St - Two Segments,37.771168,-122.432034,SF-K20-3
-baywheels:2285781735171918886,Bay Wheels,Francisco St at Stockton St - Two Segments,37.805043,-122.410318,SF-A26-2
-baywheels:2285783306588484060,Bay Wheels,Jones St at Sacramento St,37.792443,-122.414406,SF-E24
-baywheels:2285786411849839078,Bay Wheels,Laguna St at Union St - Two Segments,37.797581,-122.430491,SF-C20-3
-baywheels:2285788659393770638,Bay Wheels,Union St at Steiner St - Two Segments,37.797019,-122.437252,SF-C19
-baywheels:2285789560060867056,Bay Wheels,Divisadero St at Beach St - Two Segments,37.803591,-122.443557,SF-A17
-baywheels:2285790702284164502,Bay Wheels,Polk St at Filbert St,37.799832,-122.422652,SF-C22-2
-baywheels:2287716218007105648,Bay Wheels,Pierce St at Chestnut St - Two Segments,37.800267,-122.439469,SF-B18
-baywheels:22a9d86b-ba44-4f2f-b167-355f99c7968c,Bay Wheels,7th St at King St,37.771229,-122.400886,SF-L27-2
-baywheels:236c090a-68d6-4e2a-8a93-9d701ec242d9,Bay Wheels,Allyne Park,37.797249,-122.427457,SF-C21
-baywheels:23a2bad4-3ea1-4545-87eb-acbee3efccfc,Bay Wheels,The Embarcadero at Sansome St,37.80477,-122.403234,SF-A27
-baywheels:25e8f173-3c6f-43d5-9806-af1c72f6f3d8,Bay Wheels,Ashby BART,37.852477,-122.270213,BK-H6
-baywheels:270425db-c369-4d4b-b8de-fae86c896a3c,Bay Wheels,West Oakland BART,37.805551,-122.294802,OK-N1
-baywheels:27045384-791c-4519-8087-fce2f7c48a69,Bay Wheels,N Morrison Ave at W Julian St,37.333677,-121.908618,SJ-K6
-baywheels:272f64c8-d2aa-4fe8-8fcd-9853367dc8b8,Bay Wheels,Spruce St at California St,37.786578,-122.453423,SF-F15
-baywheels:2815280a-8263-4537-a944-4fdc32774fde,Bay Wheels,7th Ave at Cabrillo St,37.77512,-122.464998,SF-J12
-baywheels:28844b82-850f-4e02-95c6-59d6076e8516,Bay Wheels,4th St at Mission Bay Blvd S,37.770314,-122.391237,SF-L30-1
-baywheels:28925943-fddd-4f98-86ef-9f8dbd9bc62d,Bay Wheels,26th Ave at International Blvd,37.781123,-122.232991,OK-M14
-baywheels:28988488-fb74-4bbc-9e69-613698b2dd8c,Bay Wheels,Cahill Park,37.329119,-121.904576,SJ-M6
-baywheels:2aa2a8ee-2f2b-4a1a-8c28-f239c1b520b1,Bay Wheels,4th St at Long Bridge St,37.773752,-122.391427,SF-K30-3
-baywheels:2b140c2a-c038-4983-9290-d801db8a13f5,Bay Wheels,Alamo Square,37.777547,-122.433274,SF-J19
-baywheels:2b935f1b-2659-4d82-a348-6a3bb083914d,Bay Wheels,Sutter St at Montgomery St,37.790029,-122.401972,SF-F28-5
-baywheels:2c00d99d-7518-4ecd-ab53-63e7a34034f6,Bay Wheels,Parkmoor Ave at Race St,37.316736,-121.910005,SJ-O4
-baywheels:2c3d0e1d-f278-48df-b887-4723d4bcbefe,Bay Wheels,20th St at Dolores St,37.758238,-122.426094,SF-P21
-baywheels:2c7560e6-62c6-4403-8b97-8016471948b5,Bay Wheels,Julian St at The Alameda,37.332233,-121.912516,SJ-K5
-baywheels:2d63ccd8-6a9a-49de-9404-2ebb9ac3bf59,Bay Wheels,North Point St at Powell St,37.806929,-122.411536,SF-A25
-baywheels:2dbb5c93-f749-47b9-bcad-ce6c3b26ba35,Bay Wheels,Jackson St at 11th St,37.800002,-122.266438,OK-L7
-baywheels:2dfbc387-8432-4ac3-9526-fc79b5046eb8,Bay Wheels,Egbert Ave at Jennings St,37.722601,-122.39227,SF-AA28
-baywheels:2e4f2c49-1201-4d77-ba41-9917293f1eeb,Bay Wheels,Brighton Ave at Ocean Ave,37.723426,-122.455102,SF-Z13
-baywheels:2ed84bed-e42a-4f0d-a059-78a709748616,Bay Wheels,24th St at Chattanooga St,37.751802,-122.426502,SF-Q21-2
-baywheels:2f20969c-74f7-4b6a-8e23-d4d1a31b75f5,Bay Wheels,Division St at Potrero Ave,37.769263,-122.407054,SF-L26
-baywheels:30429aed-9a47-4fd9-87fa-0db835aa8265,Bay Wheels,17th St at Santa Clara St,37.343985,-121.874385,SJ-L13
-baywheels:31146111-fc8f-4107-9087-1a160eefaa54,Bay Wheels,Rockridge BART,37.844113,-122.251852,OK-B4
-baywheels:3144f47a-86f7-40f6-9ff0-5c8120babf6a,Bay Wheels,O'Farrell St at Divisadero St,37.782405,-122.439446,SF-H18
-baywheels:314fd7e5-4335-4b89-ac9d-2c099bc33d9f,Bay Wheels,Folsom St at 15th St,37.767037,-122.415442,SF-M24
-baywheels:316f6785-47aa-4e37-b81b-3cf829bf5120,Bay Wheels,Market St at 40th St,37.830545,-122.273937,OK-G2
-baywheels:31871354-8b20-4566-9044-f70ac57026dc,Bay Wheels,53rd St at Hollis St,37.836182,-122.28718,EM-C2
-baywheels:318b8d9d-cf10-41a5-988a-860a07f0543d,Bay Wheels,Haste St at Telegraph Ave,37.866058,-122.258837,BK-E9-2
-baywheels:31d616be-a4ad-48ec-b8be-c08650a50136,Bay Wheels,Tehama St at 1st St,37.788032,-122.395626,SF-G29-3
-baywheels:3213dcdb-2ba7-46ad-b358-258a34bde9e0,Bay Wheels,Post St at Kearny St,37.788975,-122.403452,SF-F27
-baywheels:32974dc6-2aea-45d3-ae66-06f02f45ecaa,Bay Wheels,Almaden Blvd at San Fernando St,37.331415,-121.8932,SJ-M8-1
-baywheels:34254a87-40e5-462a-804f-20dab65726e4,Bay Wheels,Clay St at Lyon St,37.789279,-122.445069,SF-F17-1
-baywheels:3437ead2-e5e0-4e1c-86cf-d925a96b2260,Bay Wheels,Valencia St at 24th St,37.752428,-122.420628,SF-Q22-2
-baywheels:3494fb75-e57c-491f-a6e7-c2440c3a37e3,Bay Wheels,Berkeley Way at Walnut St,37.873322,-122.267006,BK-C8
-baywheels:35e3bf9b-4c65-4f2b-9d46-32afe9fe82d9,Bay Wheels,Mason St at Halleck St,37.803968,-122.455079,SF-A15
-baywheels:3612155a-0fb2-4e66-8bab-f81979bfe54a,Bay Wheels,Ellis St at Polk St,37.784164,-122.41893,SF-G23
-baywheels:36d93f40-149d-4b0d-ab4c-ea4aad093937,Bay Wheels,Leavenworth St at Broadway,37.796471,-122.416858,SF-D24
-baywheels:36ecea1d-48aa-416b-96d3-7698658759e5,Bay Wheels,Irving St at 21st Ave,37.763527,-122.479492,SF-M8
-baywheels:37283176-b2eb-4577-a6bd-b821e0057bda,Bay Wheels,8th St at Hooper St,37.767257,-122.400329,SF-M27
-baywheels:3794a34d-764a-4af1-80db-1b0e0ce13fed,Bay Wheels,1st St at Younger Ave,37.35503,-121.904436,SJ-G10
-baywheels:37cf6b02-5cb0-4461-bf45-0ae60a1a2fb7,Bay Wheels,18th Ave at California St,37.785111,-122.477667,SF-F9
-baywheels:380aa51b-4c0a-4388-ad78-37edf7338a3e,Bay Wheels,Spear St at Folsom St,37.78963,-122.390335,SF-F30-2
-baywheels:3845994c-9953-44ce-b75b-43d4cb5216e8,Bay Wheels,Ninth St at Parker St,37.858868,-122.291209,BK-F2
-baywheels:38a02670-3056-43fb-8271-20fbf6baa538,Bay Wheels,Church St at Duboce Ave,37.769818,-122.429148,SF-L20
-baywheels:38a24ab3-8b5e-4d6d-804b-d4e89d19601e,Bay Wheels,Townsend St at 5th St,37.775235,-122.397437,SF-K28
-baywheels:38a49a05-7382-4a28-b6b1-b57c6fe99745,Bay Wheels,Eureka Valley Recreation Center,37.759211,-122.436797,SF-O18
-baywheels:393ec80c-da84-4d7a-9452-e77f8de7caf2,Bay Wheels,San Pedro St at Hedding St,37.352601,-121.905733,SJ-H9
-baywheels:394b8db0-00f7-47b8-b85c-a36fd0de8340,Bay Wheels,Turk Blvd at Stanyan St,37.777609,-122.454622,SF-J14
-baywheels:3a415706-d63c-4a35-9b1c-bb9127ddc925,Bay Wheels,Otis St at Brady St,37.772219,-122.419976,SF-K23
-baywheels:3bc86f37-b447-4c09-93bc-d98785d3e49c,Bay Wheels,Fillmore St at Jefferson St,37.805376,-122.437261,SF-A19
-baywheels:3c09035e-28d3-4031-9148-51c08343856b,Bay Wheels,4th St at Harrison St,37.781112,-122.39989,SF-I28
-baywheels:3c12fd1d-c7fc-4570-8fa3-1449c096b818,Bay Wheels,Mercado Way at Sierra Rd,37.371162,-121.881282,SJ-G15
-baywheels:3c2ae472-6b36-42ce-be4d-f99208a7e8b0,Bay Wheels,Webster St at O'Farrell St,37.783521,-122.431158,SF-H20
-baywheels:3ccf483a-ed9f-4327-bf9b-d72b4170ebfc,Bay Wheels,17th St at Dolores St,37.763015,-122.426497,SF-N21
-baywheels:3d923c3c-46ea-4a46-84b7-e95916cdb0bd,Bay Wheels,MLK Jr Way at University Ave,37.871719,-122.273068,BK-C6
-baywheels:3e04af83-e5cb-4472-95b5-1fc9caefa6fb,Bay Wheels,Webster St at 19th St,37.80697,-122.266588,OK-K6
-baywheels:3e870ef6-b3ee-4e56-9d22-156fdb2f8155,Bay Wheels,West St at Brockhurst St,37.822684,-122.272924,OK-H3-2
-baywheels:3ebc4f3f-2941-47cd-a173-83f01a91bf57,Bay Wheels,Autumn Parkway at Coleman Ave,37.341335,-121.903183,SJ-J8
-baywheels:40205ede-0c43-44ab-8c9c-0d8ecd9f854e,Bay Wheels,Channing Way at San Pablo Ave,37.862817,-122.290295,BK-E3
-baywheels:40aad9cb-3190-4190-b73f-95aa661cec18,Bay Wheels,Jackson Playground,37.765058,-122.398995,SF-N28
-baywheels:41b2200f-7915-410b-95c6-084bc4d3dee8,Bay Wheels,Detroit St at Hearst Ave,37.730655,-122.444305,SF-X16
-baywheels:41c6b82b-2e59-4fa2-a7ad-f6cd0bcd9130,Bay Wheels,Stanyan St at Geary Blvd,37.780949,-122.456303,SF-H14
-baywheels:42019e90-fa74-4a77-9051-5dfed81a32de,Bay Wheels,45th St at Manila,37.833294,-122.256224,OK-E5
-baywheels:422ab254-5c2c-4a9c-9368-a49e8dab3ebf,Bay Wheels,Bay Pl at Vernon St,37.81225,-122.260719,OK-I6
-baywheels:42952b44-cb91-43dd-bdbd-34e4f2a39046,Bay Wheels,Mission Bay Kids Park,37.772301,-122.393028,SF-L29
-baywheels:4298a24b-394a-491d-9d8f-df90f381b187,Bay Wheels,Mosswood Park,37.824893,-122.260437,OK-G5
-baywheels:429a3ffa-e0df-4497-b6e9-91e3ccb12c1c,Bay Wheels,Ellsworth St at Russell St,37.857608,-122.261605,BK-G8
-baywheels:434e592c-be93-4300-b76a-98de4cd3326e,Bay Wheels,Steiner St at California St,37.788569,-122.435401,SF-F19
-baywheels:43974bf5-147b-4348-aed6-eb29626cb1cf,Bay Wheels,Bay St at Fillmore St,37.802664,-122.436064,SF-B19
-baywheels:44647200-5fea-47fc-a629-c1884554afb8,Bay Wheels,Font Blvd at Arballo Dr,37.722001,-122.482735,SF-Z6
-baywheels:453a6d0d-31ce-4204-b2e1-2f9532e4b356,Bay Wheels,4th St at San Carlos St,37.3328,-121.88385,SJ-N10-1
-baywheels:45d77294-6643-4ba4-bd8b-2e8c27430dfe,Bay Wheels,Park Ave at Race St,37.326011,-121.912327,SJ-M5
-baywheels:46b4ef45-b06b-40eb-9fdf-9bc8ff104a4f,Bay Wheels,Bestor Art Park,37.323678,-121.874119,SJ-Q11
-baywheels:46f36a3a-f550-4fe0-bfe8-b94fddaf95d8,Bay Wheels,Auzerais Ave at Los Gatos Creek Trail,37.321182,-121.90309,SJ-N6
-baywheels:47894de7-32c7-48ac-aa44-57c8def8a7f3,Bay Wheels,Frida Kahlo Way at Cloud Cir,37.725477,-122.452286,SF-Y14
-baywheels:47f5b0d6-a2db-482c-9680-10759094c4a4,Bay Wheels,Emeryville Town Hall,37.831191,-122.285628,EM-D3
-baywheels:47fcca45-c6c5-4665-9f34-8852ca3c3ae8,Bay Wheels,24th St BART,37.751992,-122.41898,SF-Q23-3
-baywheels:482f48f4-7ed6-4e69-a778-a2aba0f39c80,Bay Wheels,4th St at 16th St,37.767045,-122.390833,SF-M30
-baywheels:48c7a222-5ed0-4b31-b520-4b6bfc5ca54d,Bay Wheels,9th Ave at Geary Blvd,37.781841,-122.467636,SF-G11
-baywheels:48ce0031-e9e2-4336-a60c-d9fd6d6403a2,Bay Wheels,North Point St at Polk St,37.805442,-122.42313,SF-A22
-baywheels:48e675de-7b94-49ff-bb5e-fa146c243599,Bay Wheels,Bushrod Park,37.846516,-122.265304,OK-B2
-baywheels:492edeb7-7c9f-4845-b5cc-442faedb3a56,Bay Wheels,13th St at Webster St,37.802688,-122.269146,OK-L6-2
-baywheels:4938bd2c-37c1-4be9-9ad3-3b3d3d589248,Bay Wheels,34th Ave at Balboa St,37.775681,-122.494064,SF-J5
-baywheels:49754dc9-1925-4020-a599-704c9f064b03,Bay Wheels,11th St at Natoma St,37.773507,-122.41604,SF-K24
-baywheels:4990eb75-f06e-4737-b5e8-03f8f45ffe66,Bay Wheels,S Van Ness Ave at Market St,37.774814,-122.418954,SF-J23-2
-baywheels:49cb42b6-8a2e-4e19-a4b5-0f70c5b45d39,Bay Wheels,8th St at Brannan St,37.771431,-122.405787,SF-K26
-baywheels:4a0d887c-7e9d-4f15-a28b-aeeff05f81b6,Bay Wheels,Beale St at Harrison St,37.787963,-122.391808,SF-G30-1
-baywheels:4a6b5ab4-b2d8-4657-b93f-a71bc7007283,Bay Wheels,San Pablo Park,37.855783,-122.283127,BK-G4
-baywheels:4c05cf62-fcee-4f55-960f-aeccd2b09735,Bay Wheels,10th Ave at E 15th St,37.792714,-122.24878,OK-L11
-baywheels:4c98bff8-3bd8-480e-ac8f-25fa4b09f84e,Bay Wheels,Brannan St at Colin P Kelly Jr St,37.782259,-122.391465,SF-I30-2
-baywheels:4cfebcba-c209-4f34-bcd3-2e6c4cdaee34,Bay Wheels,Sanchez St at 17th St,37.763242,-122.430675,SF-N20-2
-baywheels:4d1990b2-f487-43be-b436-018ad73ab0dd,Bay Wheels,Fulton St at Ashby Ave,37.855492,-122.263561,BK-H8
-baywheels:4d2b40cb-88e2-4371-8532-b1e52e797c8c,Bay Wheels,Harrison St at 17th St,37.763847,-122.413004,SF-N24-2
-baywheels:4e704be5-b76d-44a5-8d05-a9ba3e5ae20e,Bay Wheels,Bird Ave at Willow St,37.311284,-121.896325,SJ-Q5
-baywheels:4f7840d9-aca0-4a53-8664-e9e043d21a72,Bay Wheels,Fulton St at Laguna St,37.778342,-122.426374,SF-I21
-baywheels:4fea6876-e80d-4a29-9966-820ac15cd3b4,Bay Wheels,Doyle St at 59th St,37.841924,-122.288045,EM-A2
-baywheels:50518b51-6910-4f71-bb20-7b0d0fc4f4b7,Bay Wheels,Telegraph Ave at 58th St,37.844493,-122.261351,OK-B3
-baywheels:51c15f4f-80bb-4c55-9675-70c184bb4318,Bay Wheels,Farnam St at Fruitvale Ave,37.778058,-122.2254,OK-M16
-baywheels:51e8e63d-0883-47e0-b280-210e0c990a49,Bay Wheels,10th Ave at Irving St,37.764224,-122.467377,SF-M11
-baywheels:5215d3e4-b85a-4499-a460-1b038f7a2bf1,Bay Wheels,Page St at Scott St,37.772354,-122.435857,SF-K19
-baywheels:5292350c-9e2a-4d8d-bed5-b2738edc1551,Bay Wheels,Lyon St at Fell St,37.773562,-122.442571,SF-K17
-baywheels:534d8e3d-3814-48c9-b25e-1d2b8205fcd9,Bay Wheels,Backesto Park,37.352887,-121.88605,SJ-J12-2
-baywheels:53bea4e6-b907-424c-b519-d286ffb713d8,Bay Wheels,Mission Dolores Park,37.76142,-122.426435,SF-O21
-baywheels:53d1c097-50e3-494d-bddc-bdab49c7c39b,Bay Wheels,San Salvador St at 9th St,37.333955,-121.877349,SJ-N11
-baywheels:54c91186-8493-44d1-ac4f-435350fee797,Bay Wheels,San Francisco Public Library,37.778799,-122.415963,SF-I24
-baywheels:578169a8-b821-427d-934e-0b5329577ea4,Bay Wheels,22nd St at Dolores St,37.754979,-122.425785,SF-Q21-1
-baywheels:578f166a-d83f-4730-b12d-f1384b7b8c44,Bay Wheels,Grove St at Gough St,37.77787,-122.422953,SF-J22-2
-baywheels:57b62dd0-e022-47a7-ad7e-340fbe98188a,Bay Wheels,Alemany Blvd at Silver Ave,37.730174,-122.432896,SF-X19
-baywheels:586dce76-7324-4117-9c58-7ed6d00151bf,Bay Wheels,Washington St at Van Ness Ave,37.79298,-122.423302,SF-E22
-baywheels:59a78eb1-a501-4145-b21f-bc2397898905,Bay Wheels,22nd St at William St,37.339853,-121.863649,SJ-N14
-baywheels:59cb1eda-68ac-43fd-a05a-9250d7f9ace3,Bay Wheels,Lincoln Blvd at Graham St,37.80175,-122.456363,SF-B14
-baywheels:5a895f98-fd79-4db0-b19f-e2d312acf148,Bay Wheels,Funston Ave at Clement St,37.782442,-122.471987,SF-G10-1
-baywheels:5c17e1c8-5d21-4309-afcb-e69da27acf31,Bay Wheels,San Jose City Hall,37.337391,-121.886995,SJ-M10-1
-baywheels:5d2b4506-3169-4f9a-af15-31c78768917a,Bay Wheels,Virginia St at Shattuck Ave,37.876573,-122.269528,BK-B7
-baywheels:5ea1329c-9fe6-4c24-9de7-34967a9fa428,Bay Wheels,59th St at Horton St,37.840945,-122.29136,EM-A1
-baywheels:5f13426c-73f2-4272-a498-f11ff007e8d3,Bay Wheels,College Ave at Taft Ave,37.8418,-122.251535,OK-B5
-baywheels:5f90cd60-c199-4919-a20c-a2e417627b9d,Bay Wheels,Berry St at 4th St,37.775993,-122.393006,SF-K29-1
-baywheels:5fa346e2-1fcf-4abb-8e83-4602ac69cb05,Bay Wheels,Lyon St at Lombard St,37.798198,-122.447414,SF-C16-2
-baywheels:5fdc3d6d-e9c8-47cf-874e-d2f012cfb217,Bay Wheels,Snow Park,37.807813,-122.264496,OK-J6-2
-baywheels:6064907e-3871-4b2c-829b-d01406cee6fb,Bay Wheels,San Antonio Park,37.79014,-122.242373,OK-L12
-baywheels:60e50c5b-b924-4c2d-83bb-c8fe97e6c4c3,Bay Wheels,Grant Ave at Sutter St,37.78971,-122.405484,SF-F26-2
-baywheels:6156f831-ca96-459d-aafe-685420751e4d,Bay Wheels,Howard St at 8th St,37.776513,-122.411306,SF-J25
-baywheels:615bca10-5b2a-4b7e-876c-04c4d3d9e360,Bay Wheels,Precita Park,37.747281,-122.41139,SF-S24
-baywheels:618c724d-9025-470b-8621-4500a9b69773,Bay Wheels,Vine St at Shattuck Ave,37.880222,-122.269592,BK-A7
-baywheels:618f7cf2-3478-4607-9081-71f3a314f56f,Bay Wheels,Polk St at Post St,37.787002,-122.420053,SF-F23
-baywheels:6197f964-9002-4ddb-b4df-70d0bcf25ee9,Bay Wheels,22nd St at Potrero Ave,37.756808,-122.405943,SF-P26
-baywheels:6200707a-ffec-4dde-b142-4df69780264f,Bay Wheels,10th St at Mission St,37.355693,-121.892251,SJ-H12
-baywheels:6327ad76-fdd0-4ea8-a09a-f1bccca719b3,Bay Wheels,The Embarcadero at Steuart St,37.791401,-122.391038,SF-F30-1
-baywheels:63758c7b-dfd9-4548-92a2-28fe8efb2faa,Bay Wheels,Golden Gate Ave at Franklin St,37.780806,-122.421906,SF-I22
-baywheels:63b2136c-c947-473e-977e-8cc0e6347699,Bay Wheels,Webster St at Clay St,37.790803,-122.43259,SF-E20
-baywheels:64ce6633-9ea3-4dc1-b33f-c9d14c523a6a,Bay Wheels,San Francisco City Hall,37.778833,-122.418159,SF-I23-2
-baywheels:664a552b-479c-40c3-b702-6b0b63751ce3,Bay Wheels,Greenwich St at Webster St,37.799208,-122.434122,SF-C20
-baywheels:6732f1f5-616c-46bc-81e6-67c5319b3c73,Bay Wheels,Battery St at Filbert St,37.802055,-122.401715,SF-B28-2
-baywheels:673c88d0-961a-45ff-b394-ac9a33e58d55,Bay Wheels,Jersey St at Church St,37.750923,-122.427566,SF-R20
-baywheels:676591be-48bc-4653-995a-c4536e793135,Bay Wheels,Locust St at Grant St,37.32298,-121.887931,SJ-P8
-baywheels:67b039eb-ea61-46c0-8da5-1f56de4ad9ca,Bay Wheels,Santa Clara St at Almaden Blvd,37.333988,-121.894902,SJ-M9-2
-baywheels:67ed16db-4800-4671-bba4-e8ef52d6d74e,Bay Wheels,Broadway at Coronado Ave,37.835788,-122.251621,OK-D5
-baywheels:68c89d1f-407a-4550-a2b7-ecf0ad7ee422,Bay Wheels,San Carlos St at Meridian Ave,37.323345,-121.913497,SJ-M4
-baywheels:6977a0c8-f59f-4d97-9868-e7b20cc2fdad,Bay Wheels,19th Street BART,37.809369,-122.267951,OK-K5-2
-baywheels:6994e1e6-bb3c-4309-8207-52e6004a7302,Bay Wheels,Newbury Park Dr at King Rd,37.365536,-121.867966,SJ-H17
-baywheels:6ab85eb1-e112-4c57-8a44-110120d68a1d,Bay Wheels,Civic Center BART,37.781074,-122.411738,SF-I25
-baywheels:6b38a901-f4ae-4aef-b958-3b6efe69e9d6,Bay Wheels,Woolsey St at Sacramento St,37.850578,-122.278175,BK-I5
-baywheels:6b89ea9f-180b-4954-8eab-6cfeb2b66027,Bay Wheels,23rd Ave at Foothill Blvd,37.785192,-122.234382,OK-L14
-baywheels:6bcc6da3-b25b-4fea-9c30-3eb88e282574,Bay Wheels,Delmas Ave and San Fernando St,37.330264,-121.897702,SJ-M8-2
-baywheels:6c176d42-fea5-4df1-80eb-66a99cc73a21,Bay Wheels,George St at 1st St,37.347593,-121.899662,SJ-I9
-baywheels:6c4a9d85-6ef7-43fc-82a5-172d1a045539,Bay Wheels,Evans Ave at Mendell St,37.740048,-122.383436,SF-V31
-baywheels:6d0651c2-022b-4e4d-add0-a1bda32e6725,Bay Wheels,Union Square,37.789005,-122.408655,SF-F26
-baywheels:6e52cb4a-6cd5-4d29-ad74-68e3b6aa854f,Bay Wheels,Indiana St at Cesar Chavez St,37.750434,-122.390447,SF-S29
-baywheels:6e7a5099-b2ba-40d4-9a24-29e0ae7dfd4b,Bay Wheels,Potrero del Sol Park,37.75168,-122.40525,SF-R26
-baywheels:7018fb4d-6799-4a20-8ea4-739f789cd096,Bay Wheels,10th St at Fallon St,37.797673,-122.262997,OK-L8
-baywheels:702e67bf-a75e-4352-8b20-425a19c1845c,Bay Wheels,Great Highway at Balboa St,37.775211,-122.511208,SF-H0
-baywheels:70b61cdb-7b5d-4455-84e4-9b9c697b6740,Bay Wheels,El Embarcadero at Grand Ave,37.808715,-122.249251,OK-I9
-baywheels:70cd5518-091f-4331-a80e-53df97db1a81,Bay Wheels,Parker St at Fulton St,37.862464,-122.264791,BK-F8
-baywheels:713e3a3a-c5a6-4f48-a122-c536326bc954,Bay Wheels,Milvia St at Derby St,37.860125,-122.269384,BK-F7
-baywheels:717e6e13-e1b2-4c13-944d-823a556c1635,Bay Wheels,Lakeshore Ave at Trestle Glen Rd,37.811081,-122.243268,OK-H9-2
-baywheels:71944da6-f667-4ca6-ace6-70765d46a529,Bay Wheels,Post St at Baker St,37.783973,-122.442878,SF-G17
-baywheels:71a4bb9f-1cec-4b1e-9534-51e82c9201d0,Bay Wheels,Alemany Blvd at Francis St,37.727395,-122.435474,SF-Y18
-baywheels:71af92f2-0999-4917-b7da-36e122a8f967,Bay Wheels,Arlington St at Roanoke St,37.734966,-122.429772,SF-W19-2
-baywheels:72266876-876c-41a9-a1d7-c4b4306b42c3,Bay Wheels,10th St at University Ave,37.869069,-122.29342,BK-D2
-baywheels:73295cf1-c5e1-41dd-8cd7-eab6512e8a34,Bay Wheels,37th St at West St,37.826696,-122.271797,OK-G3
-baywheels:73fccaab-205c-4b1e-a547-5fb0f2a58056,Bay Wheels,McAllister St at Baker St,37.777388,-122.441952,SF-J17
-baywheels:743f63f9-ee7d-46b9-9b71-2ac8ed0a4a26,Bay Wheels,Montgomery St at Pacific Ave,37.797176,-122.403627,SF-D27-2
-baywheels:748ac5c0-bb8c-4a55-9c56-6c91b2e859e1,Bay Wheels,MacArthur Ave at Fernandez St,37.796593,-122.455688,SF-C14
-baywheels:74e8630e-7e2a-447f-ae87-5c9898c7346a,Bay Wheels,23rd St at Telegraph Ave,37.812581,-122.268573,OK-J5
-baywheels:753e3e72-9498-4eef-a006-be1848cb36b3,Bay Wheels,William St at 10th St,37.332794,-121.875926,SJ-O12
-baywheels:759c388e-ab9b-40c2-ae96-ee5190264916,Bay Wheels,22nd St at Valencia St,37.75528,-122.421137,SF-Q22-1
-baywheels:759daccc-7f53-4b29-ab07-cf2d75a10610,Bay Wheels,Jack London Square,37.796248,-122.279352,OK-N5
-baywheels:75f6691a-df0a-4d7a-8b35-e5ffe33add4f,Bay Wheels,Broadway at Battery St,37.798572,-122.400869,SF-C28-2
-baywheels:7655722c-16c0-4996-9d92-4848ece2fc35,Bay Wheels,2nd Ave at E 18th St,37.800214,-122.25381,OK-K9
-baywheels:76709a87-13a8-4df3-a971-073c79fcf6b0,Bay Wheels,Channing Way at Shattuck Ave,37.865847,-122.267443,BK-E7
-baywheels:7686b58c-88a3-4ca8-a898-d4bcccf520b3,Bay Wheels,Webster St at 2nd St,37.795195,-122.27397,OK-N6
-baywheels:76d741e6-6b22-4d6a-a16f-8dbd7ab51c6f,Bay Wheels,Broadway at 40th St,37.827757,-122.256716,OK-F5
-baywheels:76d7eeec-413a-4940-9bc2-8222d35f8fdc,Bay Wheels,College Ave at Alcatraz Ave,37.851376,-122.252523,BK-I10
-baywheels:77476eaf-b0a1-473b-8e68-9d6a312545b1,Bay Wheels,Marston Campbell Park,37.809824,-122.280192,OK-K3
-baywheels:77948e35-f1c6-4ff9-9d8c-787a16b20a27,Bay Wheels,40th St at Piedmont Ave,37.825785,-122.25347,OK-F6
-baywheels:789f4684-fb14-456b-ad02-87ee28d80ff1,Bay Wheels,Adeline St at 40th St,37.831277,-122.278267,EM-D4
-baywheels:790da352-5aaa-4bb9-8453-e8ec2f78c038,Bay Wheels,Telegraph Ave at Alcatraz Ave,37.850222,-122.260172,OK-A2
-baywheels:7adb5dde-e34a-4964-98d3-f64a940beacb,Bay Wheels,Downtown Berkeley BART,37.870206,-122.268613,BK-D7-1
-baywheels:7ae6ad74-9212-4a2b-bb52-aba03cb533e2,Bay Wheels,Santa Clara St at 7th St,37.339146,-121.884105,SJ-M11-1
-baywheels:7b2083d3-b1bb-4ef3-ba53-bebc831bd0a4,Bay Wheels,Lombard St at Columbus Ave,37.802767,-122.413276,SF-B25
-baywheels:7baa314e-6125-4943-b469-40cd66776104,Bay Wheels,Ellis St at Pierce St,37.781982,-122.43577,SF-H19
-baywheels:7c086aa7-c33f-47e5-ace9-74c40807c409,Bay Wheels,10th St at Empire St,37.349426,-121.887619,SJ-J12-1
-baywheels:7c7ac914-40e5-426d-b9c4-f12b1a556be8,Bay Wheels,The Embarcadero at Vallejo St,37.799953,-122.398525,SF-C28-1
-baywheels:7cec0a12-76ab-4472-b38c-8e8ad02688a5,Bay Wheels,Ninth St at Heinz Ave,37.852998,-122.289446,BK-H3
-baywheels:7d15210b-55fb-4456-8281-781cfa9d5594,Bay Wheels,Waller St at Shrader St,37.768384,-122.451967,SF-L15
-baywheels:7d463937-ff3e-4fb2-802a-f5b7cca1159e,Bay Wheels,Bryant St at 6th St,37.775834,-122.402692,SF-J27
-baywheels:7d59176c-49dd-4b07-a5ab-bcc109974db3,Bay Wheels,23rd St at Taylor St,37.360001,-121.878778,SJ-I14
-baywheels:7d8f4de7-d726-4af2-95b5-33032136239a,Bay Wheels,Empire St at 1st St,37.344882,-121.896965,SJ-J9
-baywheels:7dd926da-25ee-48fd-9de7-ad59a83f94a8,Bay Wheels,Post St at Divisadero St,37.784419,-122.439361,SF-G18
-baywheels:7dfd8e07-81a8-4734-bc70-5e47aadbfa5a,Bay Wheels,9th St at San Fernando St,37.338395,-121.880797,SJ-M11-3
-baywheels:7dfe1c94-5eae-41a7-ad42-3d3f4c7610a3,Bay Wheels,Delano Ave at Oneida Ave,37.722382,-122.44381,SF-Z16
-baywheels:7f44afe0-3e39-41d5-a73d-121395143d81,Bay Wheels,14th Ave at Geary Blvd,37.780364,-122.472809,SF-G10-2
-baywheels:8013d0b6-dd3a-4f9f-9fee-a1e6e21aef90,Bay Wheels,Bryant St at 2nd St,37.783176,-122.393378,SF I29-1
-baywheels:82ad4cff-001f-49a8-88fa-a5a63d64b9a2,Bay Wheels,Divisadero St at Lombard St,37.799175,-122.442729,SF-C18
-baywheels:83b33e8d-bf8c-4a2a-8ee3-942834af27b4,Bay Wheels,Laguna St at Hayes St,37.776247,-122.426203,SF-J21
-baywheels:83f44c93-d153-49b3-a8af-a6b4a7ea85db,Bay Wheels,65th St at Hollis St,37.846784,-122.291376,EM-C1
-baywheels:840ab61e-f6aa-4174-9881-5d57201ce1b9,Bay Wheels,Folsom St at Main St,37.789073,-122.392179,SF-F30-3
-baywheels:84b1ea89-19b6-4f78-92e2-2a161f75e67e,Bay Wheels,Market St at Steuart St,37.794525,-122.39488,SF-E29-2
-baywheels:84dfbc77-fe18-4e2c-9f89-9edb8aeaee2c,Bay Wheels,16th St at Prosper St,37.764285,-122.431804,SF-N20-1
-baywheels:8517bd49-73e1-4b27-8686-d9f38a1f1ec3,Bay Wheels,The Embarcadero at Pier 38,37.782926,-122.387921,SF-H30
-baywheels:86e91819-05c0-4150-ab16-83d8480dc7f4,Bay Wheels,29th St at Tiffany Ave,37.744024,-122.422363,SF-T22
-baywheels:86fae8b7-9d4f-499a-9437-422a07103c57,Bay Wheels,Scott St at Golden Gate Ave,37.779115,-122.436862,SF-I19
-baywheels:87168190-5491-47c8-bb9b-187ddf6052c3,Bay Wheels,Terry Francois Blvd at Warriors Way,37.769095,-122.386333,SF-M30-2
-baywheels:874736bb-35c8-48e8-a4d7-e8e811d418da,Bay Wheels,48th Ave at Cabrillo St,37.772954,-122.509071,SF-J1
-baywheels:874b7cea-2d90-4978-bc49-b9a38b597f81,Bay Wheels,Bancroft Way at Telegraph Ave,37.868911,-122.258786,BK-E9-1
-baywheels:885754e6-88c9-46ed-9376-f1b035a71b54,Bay Wheels,21st St at 5th Ave,37.800459,-122.247459,OK-K10
-baywheels:88fe4d18-7a30-4ffa-8e6d-9c8aa708e30f,Bay Wheels,Ellis St at Leavenworth St,37.784653,-122.414201,SF-G24
-baywheels:891b961d-b674-49be-9579-71f5feb4598d,Bay Wheels,Paseo De San Antonio at 2nd St,37.333798,-121.886943,SJ-M10-3
-baywheels:891d3a5f-05ab-45f2-8427-b74a1ec12d5b,Bay Wheels,Koshland Park,37.773443,-122.427158,SF-K21
-baywheels:8941eac9-fb07-4d76-b623-fae2af79139e,Bay Wheels,5th St at Taylor St,37.350902,-121.895843,SJ-I10
-baywheels:8971b4a0-9868-422f-904c-d4c180fc34ae,Bay Wheels,Anza St at Collins St,37.78068,-122.450012,SF-H15
-baywheels:8a7e7744-c516-46b9-b079-2a6d3afc2383,Bay Wheels,27th St at San Pablo Ave,37.817886,-122.275959,OK-I3
-baywheels:8b2524c3-cc5f-4a3d-97f6-224a540d3ecc,Bay Wheels,Golden Gate Ave at Polk St,37.781361,-122.41853,SF-I23-1
-baywheels:8b4f5169-6d0c-4d43-aa31-d243c5aec7ec,Bay Wheels,Yerba Buena Center for the Arts,37.784872,-122.400876,SF-H27-1
-baywheels:8d2b8bc1-39ed-43c4-83ca-6da147d76bea,Bay Wheels,Mint St at Mission St,37.78228,-122.407313,SF-H26-2
-baywheels:8d63ada7-a461-44c8-999d-4a8a45117e90,Bay Wheels,Madison St at 17th St,37.804037,-122.262409,OK-K7
-baywheels:8dcf7ae3-7e20-4424-b515-b785799c70e9,Bay Wheels,4th St at Gene Friend Way,37.768872,-122.391109,SF-M30-4
-baywheels:8e8eb1c3-1792-46e7-9c03-eb60e4271a52,Bay Wheels,Webster St at Union St,37.797439,-122.433989,SF-C20-2
-baywheels:8f34c934-e51e-4b0f-810c-916618b6cd90,Bay Wheels,Washington St at 8th St,37.800754,-122.274894,OK-M5
-baywheels:8f409200-2adf-4b2d-b675-6befa5adc6e3,Bay Wheels,Horton St at 40th St,37.829705,-122.28761,EM-D2
-baywheels:8fccc336-6544-4c73-a096-282131267f78,Bay Wheels,Almaden Blvd at Balbach St,37.326846,-121.889201,SJ-O9
-baywheels:906d869e-f513-4c60-ab76-15e2ddc68632,Bay Wheels,Franklin Square,37.764544,-122.410349,SF-N25
-baywheels:90e4028e-afee-480f-b327-4e7cc40f6796,Bay Wheels,Howard St at 6th St,37.780265,-122.406644,SF-I26-2
-baywheels:90f3a6f3-b34b-48fa-b162-d7fdffd9637f,Bay Wheels,Balboa Park BART,37.722818,-122.447236,SF-AA15
-baywheels:91ab197f-ceb5-4dbe-b907-532afa8db43b,Bay Wheels,Funston Ave at Fulton St,37.773587,-122.471357,SF-J10
-baywheels:9202aa09-26ee-4220-9281-c66b7bbe7b38,Bay Wheels,Cesar Chavez St at Dolores St,37.747858,-122.424986,SF-S21
-baywheels:92045ce2-112c-4cd9-ae42-39aac4f43e86,Bay Wheels,Market St at 24th St,37.81606,-122.278244,OK-J3
-baywheels:924ea8a9-841d-43b5-99a9-bff7ca8d4b64,Bay Wheels,San Pablo Ave at MLK Jr Way,37.811351,-122.273422,OK-K4
-baywheels:930e63db-726c-4276-b3c3-fc51f32b3ddd,Bay Wheels,North Berkeley BART,37.873856,-122.282988,BK-C5
-baywheels:930fe54f-5572-4900-8910-6041386560bf,Bay Wheels,Market St at Dolores St,37.769244,-122.426964,SF-L21
-baywheels:938f4dc0-e393-47e8-9449-3a82b2445662,Bay Wheels,Skyport Dr at Technology Dr,37.365227,-121.916815,SJ-D9
-baywheels:93d95ded-d49e-43bc-b7fe-6ce556569088,Bay Wheels,Lenfest Rd at Mabury Rd,37.365088,-121.871612,SJ-H16
-baywheels:940751e9-8763-4929-9f03-080b95e35a52,Bay Wheels,Potrero Ave at Mariposa St,37.763281,-122.407377,SF-N26
-baywheels:9477b039-8d61-4917-b03a-43efb7d55c90,Bay Wheels,Jerrold Ave at 3rd St,37.738901,-122.389525,SF-V29
-baywheels:94b81aae-caf3-4ad6-867f-353057ad98d5,Bay Wheels,Buchanan St at North Point St,37.804432,-122.433523,SF-A20
-baywheels:94c877d2-f064-4373-b372-3f8997a07f30,Bay Wheels,South San Jose State,37.320316,-121.870099,SJ-R11
-baywheels:971307f6-5491-4112-beac-6b6960af6c0d,Bay Wheels,Telegraph Ave at 49th St,37.83588,-122.262751,OK-D4
-baywheels:9818c353-b93e-4775-b23c-d602913945ca,Bay Wheels,Clement St at 32nd Ave,37.781722,-122.492844,SF-G5
-baywheels:987bd538-e619-4284-beb8-c13c65fcf38b,Bay Wheels,Front St at California St,37.793096,-122.398836,SF-E28-2
-baywheels:99665404-d98e-472c-9f68-0016be3601db,Bay Wheels,Berkeley Civic Center,37.86906,-122.270556,BK-D7-2
-baywheels:998afb43-2436-4f11-9ed1-380c9abc3e55,Bay Wheels,Emeryville Public Market,37.840521,-122.293528,EM-B1
-baywheels:9a97cfb1-8882-4dfc-a075-2c22d646e457,Bay Wheels,Mississippi St at 17th St,37.764794,-122.39476,SF-N29
-baywheels:9ac7060b-f5d5-4ae4-be01-2571b1419d3f,Bay Wheels,Foothill Blvd at Harrington Ave,37.77993,-122.217728,OK-K17
-baywheels:9b4f6ef0-4568-4f52-8226-ec8432b75802,Bay Wheels,5th Ave at Anza St,37.779488,-122.463142,SF-H12
-baywheels:9cac67a2-9219-455e-b3db-c771311c5b33,Bay Wheels,23rd St at San Bruno Ave,37.754522,-122.404039,SF-Q26
-baywheels:9cb2f8b5-0d32-4a15-a4f1-3990595156de,Bay Wheels,Dover St at 57th St,37.84263,-122.267738,OK-C2
-baywheels:9d47758e-44c7-4a16-a66a-efe7f942e7d1,Bay Wheels,Turk St at Fillmore St,37.78045,-122.431946,SF-I20
-baywheels:9d4c484b-5e48-4115-8f87-e3f19b08c9d4,Bay Wheels,Jennings St at Revere Ave,37.729209,-122.386687,SF-Y30
-baywheels:9d5eb122-9e8b-49db-bf9c-a73c9e88c8d2,Bay Wheels,Oakdale Ave at Phelps St,37.73704,-122.394498,SF-V28
-baywheels:9da2121d-d8a8-464d-a396-cd41c9487bc4,Bay Wheels,Stanford Ave at Hollis St,37.838443,-122.288665,EM-B2
-baywheels:9e3efff1-3d42-46fd-8206-4021277ba6c2,Bay Wheels,Frank H Ogawa Plaza,37.804562,-122.271738,OK-L5
-baywheels:9fae2998-e458-47f8-9c7c-978e01f05330,Bay Wheels,The Embarcadero at Bryant St,37.787332,-122.38811,SF-G30-2
-baywheels:a00d04e6-0159-466a-b3ab-23f9550f418c,Bay Wheels,Cyril Magnin St at Ellis St,37.785876,-122.408923,SF-G26
-baywheels:a0406a84-2708-4727-84bf-9ca96894ef45,Bay Wheels,11th St at Bryant St,37.77003,-122.411726,SF-L25
-baywheels:a0b6621e-016f-4a91-918c-2140bfd9813c,Bay Wheels,Telegraph Ave at 27th St,37.816073,-122.267886,OK-I5
-baywheels:a1e0b4b2-2c5c-4201-a78c-9e8a2152ab4e,Bay Wheels,Powell St BART South,37.783899,-122.408445,SF-H26
-baywheels:a247eef9-7ee3-4827-8ddb-fbd8daca7a0b,Bay Wheels,Genoa St at 55th St,37.839649,-122.271756,OK-D2
-baywheels:a40fc1eb-e8e9-4d41-8f77-71365f0d9064,Bay Wheels,Folsom St at 1st St,37.78711,-122.39485,SF-G29-2
-baywheels:a4176220-2f51-47dd-82c4-342dc97867bd,Bay Wheels,Fulton St at Bancroft Way,37.868135,-122.265937,BK-E8
-baywheels:a4ea165b-5dcf-4b41-ac2d-68718f98b147,Bay Wheels,Derby St at College Ave,37.86176,-122.253677,BK-F10
-baywheels:a5c3e383-f1b0-449f-8ad4-96291f38c636,Bay Wheels,Webster St at Post St,37.785599,-122.431605,SF-G20
-baywheels:a5c8beca-df86-4cac-8229-ac1d7b010401,Bay Wheels,15th St at Valencia St,37.766602,-122.421863,SF-M22-2
-baywheels:a646ab7e-7396-4009-abb8-0b51171325ff,Bay Wheels,Bancroft Way at College Ave,37.869394,-122.25433,BK-D10
-baywheels:a6bfff23-97d9-4a9d-b999-dd85168d8812,Bay Wheels,South Park St at 3rd St,37.78076,-122.394989,SF-I29-2
-baywheels:a6c2bd25-bdaf-4548-baeb-e203cfa52b3e,Bay Wheels,Quesada Ave at 3rd St,37.733301,-122.391525,SF-X29
-baywheels:a7a6f245-fb70-495f-9598-89fa03d120f7,Bay Wheels,Saint Joseph's Ave at Geary Blvd,37.782574,-122.442203,SF-H17
-baywheels:a7da1857-747a-4507-9d8f-2a9f95f0babf,Bay Wheels,San Francisco Caltrain Station - King St,37.776311,-122.394495,SF-J29-3
-baywheels:a81b1594-ce38-4374-b256-3f183c8e12bc,Bay Wheels,Folsom St at 3rd St,37.78383,-122.39887,SF-H28
-baywheels:a845426e-b1fe-4dab-b7a5-b6e581f4d7dc,Bay Wheels,14th St at Mandela Pkwy,37.810743,-122.291415,OK-L1
-baywheels:a96032c0-9ff2-4fbe-8f03-6b3f9816947d,Bay Wheels,Asbury St at The Alameda,37.338022,-121.919478,SJ-I5
-baywheels:a967125a-632a-4423-8ccd-61e9fe92b02f,Bay Wheels,Hospital St at Mariposa St,37.764783,-122.390897,SF-N30
-baywheels:a9c46d92-b21e-489a-b922-3deb4ec1ab35,Bay Wheels,Market St at 10th St,37.776619,-122.417385,SF-J23-1
-baywheels:aa6d4372-55f7-451a-a9ab-a546001fd8f7,Bay Wheels,Folsom St at 19th St,37.760594,-122.414817,SF-O24
-baywheels:aacc087a-f075-4682-a0df-be4c30c4a632,Bay Wheels,Guerrero Park,37.745955,-122.422161,SF-S22-2
-baywheels:ab03623f-6fe9-4e9b-b38b-6e98513082d1,Bay Wheels,Brannan St at 7th St,37.772438,-122.403924,SF-K27-2
-baywheels:ab8cc22e-0f34-4476-bf81-293cbbb2e69c,Bay Wheels,Kerley Dr at Rosemary St,37.360854,-121.906834,SJ-F10
-baywheels:ac5e3053-b3f5-4396-9114-7650b67c7090,Bay Wheels,14th St at Filbert St,37.80875,-122.283282,OK-L3
-baywheels:adda58ee-59a9-4586-8210-da874168a93b,Bay Wheels,Willow St at Vine St,37.31845,-121.883172,SJ-Q9
-baywheels:afa2db8d-61bb-461a-8019-d5cd2aa1ec25,Bay Wheels,Berry St at King St,37.771762,-122.398438,SF-L28
-baywheels:afd6eb75-31a1-4efc-8049-b5617fc2b51f,Bay Wheels,Terry Francois Blvd at Mission Bay Blvd N,37.771767,-122.386689,SF-L31-1
-baywheels:b09fd293-4364-4ce6-9341-0ced58486c5a,Bay Wheels,Bird Ave at Coe Ave,37.315158,-121.897833,SJ-P6
-baywheels:b0f5f6bc-86db-4670-be8d-4112719fbd71,Bay Wheels,34th St at Telegraph Ave,37.822468,-122.265971,OK-H4-3
-baywheels:b15389ba-6c9e-4c5a-bd3b-e4539b8b908c,Bay Wheels,Page St at Masonic Ave,37.771135,-122.445341,SF-K16
-baywheels:b1a957d2-5e0e-4a99-bca3-7f3db21d30eb,Bay Wheels,Broderick St at Oak St,37.773063,-122.439078,SF-K18
-baywheels:b2e9118f-aafb-49fb-b237-4ba08e21f51f,Bay Wheels,San Francisco Ferry Building,37.795392,-122.394203,SF-E29-1
-baywheels:b31a7464-fb7f-4554-a89b-ef8b4c97a367,Bay Wheels,College Ave at Bryant Ave,37.838127,-122.251271,OK-C5
-baywheels:b32262f7-54fe-4ea7-9859-e761407169a5,Bay Wheels,Eucalyptus Dr at 20th Ave,37.731085,-122.476163,SF-W8
-baywheels:b3af6593-57d4-4b9a-ba7a-b2d8051bc6b9,Bay Wheels,20th St at Bryant St,37.759162,-122.410048,SF-O25-2
-baywheels:b3c834af-571f-4fee-808b-ae2a7c018b5c,Bay Wheels,Rhode Island St at 17th St,37.76436,-122.402638,SF-N27
-baywheels:b43472b6-2dfc-451e-a668-abc1a1099b6e,Bay Wheels,Shattuck Ave at Hearst Ave,37.873676,-122.268487,BK-C7
-baywheels:b4717e68-fb91-4e74-819f-4a9580a84ca5,Bay Wheels,62nd St at Claremont Ave,37.849435,-122.252541,OK-A4
-baywheels:b48ebe9a-8d7b-4ac1-b0da-db5978404330,Bay Wheels,Father Alfred E Boeddeker Park,37.784078,-122.411926,SF-H25
-baywheels:b513d838-5423-490c-bf7d-9f20771cf529,Bay Wheels,Arguello Blvd at Geary Blvd,37.781468,-122.458806,SF-G13
-baywheels:b53670c4-7b44-4b35-88da-c8763a8802a2,Bay Wheels,Folsom St at 7th St,37.776561,-122.408037,SF-J26-2
-baywheels:b6190b6b-1f42-4b69-ab79-d6cfa18adea7,Bay Wheels,Jersey St at Castro St,37.75056,-122.43377,SF-R19
-baywheels:b65fc6af-b92c-41c5-8c63-e26cdfa3cda1,Bay Wheels,14th St at Mission St,37.768227,-122.420359,SF-M22-1
-baywheels:b6d76c7a-2082-430b-8403-da5db00becaf,Bay Wheels,N 14th St at E Santa Clara St,37.342663,-121.877292,SJ-L12
-baywheels:b6e253b2-285d-4363-ae46-24e7c221cc08,Bay Wheels,West St at 40th St,37.830223,-122.27095,OK-F3
-baywheels:b8398469-a2ba-4d86-8f5a-07f9883796bd,Bay Wheels,Lakeside Dr at 14th St,37.801319,-122.262642,OK-L7-2
-baywheels:b8c5214e-5d26-47d0-aba5-d62ef145d083,Bay Wheels,Alameda St at Henry Adams St,37.768545,-122.404237,SF-M26-2
-baywheels:b8cadddb-5ca8-43ec-98f3-2276e036950b,Bay Wheels,Gish Rd at 1st St,37.361867,-121.909315,SJ-E10
-baywheels:b96ee0c1-a83b-4f0c-9eae-4592672b3e86,Bay Wheels,Broadway at 30th St,37.819381,-122.261928,OK-H5
-baywheels:ba25987f-399d-49ce-9354-52785e48ea13,Bay Wheels,2nd St at Townsend St,37.780526,-122.390288,SF-I30
-baywheels:ba3699d9-448e-4246-aa88-b7543383af4e,Bay Wheels,McKinnon Ave at 3rd St,37.736296,-122.38997,SF-W29
-baywheels:ba6302c6-3960-48c0-99c7-27936e2d1275,Bay Wheels,Illinois St at Cesar Chavez St,37.750167,-122.386542,SF-S30
-baywheels:bae9be55-04d4-4641-9781-3d1c4b6950f1,Bay Wheels,Saint James Park,37.339301,-121.889937,SJ-L10
-baywheels:bb54f5c8-5578-4167-9599-8e55154de4fd,Bay Wheels,5th St at Virginia St,37.325998,-121.87712,SJ-P10
-baywheels:bd05ae96-7adc-422d-84ea-697cd3b73afc,Bay Wheels,7th St at Empire St,37.347452,-121.890492,SJ-J11
-baywheels:bd217291-f4ad-4e1d-8c13-e27d39a35fef,Bay Wheels,5th St at San Salvador St,37.332039,-121.881766,SJ-N10-3
-baywheels:bd5a77f6-ebbe-496b-9887-069c87c7a423,Bay Wheels,Haste St at College Ave,37.866521,-122.253844,BK-E10
-baywheels:bde0daf3-435d-4e6a-a477-ec9a4b4c17f7,Bay Wheels,Market St at 45th St,37.834174,-122.272968,OK-F2-2
-baywheels:be15716e-f097-437b-8738-1db234d03b5e,Bay Wheels,17th Ave at Geary Blvd,37.78072,-122.476104,SF-G9
-baywheels:bf116a73-3718-46c1-ac14-c295963150ae,Bay Wheels,Market St at Franklin St,37.773793,-122.421239,SF-K22-1
-baywheels:bf463e48-e629-4fed-9e7e-551e5c5a1af7,Bay Wheels,55th St at Telegraph Ave,37.840186,-122.261822,OK-C3
-baywheels:bf7e294f-11cc-4b4a-9a37-036d0dc0f648,Bay Wheels,38th Ave at Balboa St,37.775522,-122.498498,SF-J3
-baywheels:bfb90ed7-6039-4c61-9b13-fb60b1786dde,Bay Wheels,McAllister St at Arguello Blvd,37.775328,-122.458104,SF-J13
-baywheels:c0bc3212-1e26-438b-9ebd-ea1d1c8e92ef,Bay Wheels,Goettingen St at Bacon St,37.726943,-122.4066,SF-Y25
-baywheels:c0d7ba8d-145a-40fc-aa06-f4c06fc49edb,Bay Wheels,Heron's Head Park,37.740322,-122.376784,SF-V32
-baywheels:c0f36b61-82e5-4f63-9a28-1fa11f0149c9,Bay Wheels,Raymond Bernal Jr Memorial Park,37.356834,-121.895936,SJ-H11
-baywheels:c11e189e-080a-40ba-a0a4-98920af4806b,Bay Wheels,1st St at San Carlos St,37.331168,-121.886938,SJ-N10-2
-baywheels:c2169cbb-4ff3-405a-a656-729171b13d47,Bay Wheels,Holloway Ave at Arellano Ave,37.72095,-122.478859,SF-Z7
-baywheels:c3f56bed-65e3-425b-999e-82b3a4f73aeb,Bay Wheels,Shattuck Ave at Telegraph Ave,37.833539,-122.263694,OK-E4
-baywheels:c4c4484d-0e18-44d4-a992-c5d0550ba94d,Bay Wheels,Williams Ave at 3rd St,37.729279,-122.392896,SF-Y29
-baywheels:c52ca98a-70c6-42da-9867-4f35060b5d2e,Bay Wheels,San Fernando St at 4th St,37.335885,-121.88566,SJ-M10-2
-baywheels:c53990d7-f965-40f4-b305-3435e1c95a71,Bay Wheels,23rd St at Santa Clara St,37.34648,-121.86857,SJ-M14
-baywheels:c6fc1429-ff65-428a-920c-f07aacdf51e8,Bay Wheels,Lafayette Park,37.791966,-122.429315,SF-E21
-baywheels:c7879d87-34c8-4b23-9c07-250fb012bd4b,Bay Wheels,30th St at San Jose Ave,37.742314,-122.423181,SF-T21
-baywheels:c8a342d4-3bf7-4619-9ae1-9b382d5440e1,Bay Wheels,Greenwich St at Franklin St,37.800287,-122.425786,SF-B21
-baywheels:c8b190cd-c4a1-4597-bb18-3d9cc786e9cb,Bay Wheels,Euclid Ave at Hearst Ave,37.875321,-122.260155,BK-C9
-baywheels:caadcda3-bbdb-4cc5-825a-7e3d79ea921e,Bay Wheels,San Carlos St at Market St,37.330698,-121.888979,SJ-N9
-baywheels:cae028f4-b136-4297-8f28-559986e3f810,Bay Wheels,Harrison St at 20th St,37.758862,-122.412544,SF-P24
-baywheels:cb20f487-2e7d-4c11-9f19-2b669ff9fd7f,Bay Wheels,Green St at Van Ness Ave,37.797628,-122.423535,SF-C22
-baywheels:cb84be53-d226-47fc-aa81-789c037361d4,Bay Wheels,Grand Ave at Webster St,37.811377,-122.265192,OK-J6-1
-baywheels:cd4b4099-e2f5-4d46-bc1f-ed96d22548cc,Bay Wheels,Shattuck Ave at 55th St,37.840364,-122.264488,OK-D3-1
-baywheels:cd7359fc-6798-48ed-af32-9d5f6cff9ffa,Bay Wheels,18th St at Noe St,37.761047,-122.432642,SF-O19
-baywheels:cdc26b4b-f9dc-4b00-8cf4-1665b5bf8afd,Bay Wheels,16th St Mission BART North,37.764839,-122.420141,SF-N22-1B
-baywheels:ce264eb5-ebfe-4a03-8bd3-e319c32614ec,Bay Wheels,Lake Merritt BART,37.79732,-122.26532,OK-M7
-baywheels:cf1d4581-61da-4ade-97d5-2f856cdb0aad,Bay Wheels,Fruitvale BART,37.775639,-122.22523,OK-N17
-baywheels:cf56994c-cdd6-4586-9f56-eea2f51e81ae,Bay Wheels,Mechanics Monument Plaza,37.7913,-122.399051,SF-F28-1
-baywheels:cf792877-0b6a-4594-b388-8eb06599b549,Bay Wheels,Willow St at Blewett Ave,37.309014,-121.900011,SJ-Q4
-baywheels:cfda2dee-2f6c-400d-a1a7-ba1b2bdc6aee,Bay Wheels,Sonora Ave at 1st St,37.36406,-121.911732,SJ-E9
-baywheels:d006bbb9-ba51-4958-9c4f-cdd78527bfa1,Bay Wheels,Duboce Park,37.769219,-122.434166,SF-L19
-baywheels:d09b983e-bbce-4501-9e3c-7dc0fe605ff3,Bay Wheels,Gennessee St at Monterey Blvd,37.731657,-122.451122,SF-W14
-baywheels:d12ba265-5bfe-4a00-a19a-a7299822bd65,Bay Wheels,Fountain Alley at S 2nd St,37.336188,-121.889277,SJ-M10-4
-baywheels:d1e31ce1-f129-48e0-bfe9-ba2674ed2daa,Bay Wheels,University Ave at Fourth St,37.867743,-122.299738,BK-D1
-baywheels:d28bb0a7-8dc5-49be-86c7-9a3395eed019,Bay Wheels,The Alameda at Bush St,37.331932,-121.904888,SJ-L7-2
-baywheels:d533df76-e03c-4ef3-b928-968aaed45823,Bay Wheels,Grove St at Divisadero St,37.775923,-122.43777,SF-J18
-baywheels:d5eedd49-f998-4b8a-9d1a-22853da216aa,Bay Wheels,Grand Ave at Perkins St,37.808894,-122.25646,OK-I8
-baywheels:d6422284-e433-48c5-bf00-751c299189c8,Bay Wheels,Jackson St at 5th St,37.348759,-121.894798,SJ-J10
-baywheels:d68c980f-e659-4407-8e69-fea3ea84476a,Bay Wheels,Devine St at San Pedro St,37.338671,-121.895644,SJ-L9-2
-baywheels:d6c452d5-88d5-48e2-8028-d46134c2beb8,Bay Wheels,Pierce Ave at Market St,37.327581,-121.884559,SJ-O10
-baywheels:d6ced8f4-977a-441a-86f0-27381b495794,Bay Wheels,16th St Mission BART South,37.764685,-122.419927,SF-N22-1A
-baywheels:d6ebe802-3db6-4106-b3c7-4791c801a91f,Bay Wheels,In Chan Kaajal Park,37.763735,-122.415524,SF-N23
-baywheels:d75591d7-080d-46cb-8ada-0fbe6af676fc,Bay Wheels,Stockton Ave at Lenzen Ave,37.336775,-121.909149,SJ-J6
-baywheels:d79ae08e-a8d2-4aad-9f98-9b20afb8f6e0,Bay Wheels,Tehama St at 2nd St,37.786519,-122.397567,SF-G28-1
-baywheels:d82d9e94-bb62-4001-b6ad-50603199554d,Bay Wheels,Cruise Terminal at Pier 27,37.804648,-122.402087,SF-B28
-baywheels:d87d0852-6abb-428b-86dd-d470c64c8ff7,Bay Wheels,Taylor St at 9th St,37.353062,-121.891937,SJ-I11
-baywheels:d88b1cad-d8e4-4eff-9897-9dabbc43bcbb,Bay Wheels,China Basin St at 3rd St,37.772,-122.38997,SF-K30-2
-baywheels:d8b96e4a-7123-41db-a02c-e4ce48302578,Bay Wheels,McCoppin St at Valencia St,37.77168,-122.422301,SF-K22-2
-baywheels:daac8a55-dd65-4a1e-b0b9-65ec5002c812,Bay Wheels,SAP Center,37.332692,-121.900084,SJ-L7-1
-baywheels:dc2f7685-c3e3-4536-b78b-740479cbb207,Bay Wheels,San Jose Diridon Station,37.329732,-121.901782,SJ-M7-1
-baywheels:dc464713-3263-40bd-a059-af2efd7a4b9a,Bay Wheels,San Carlos St at 11th St,37.336466,-121.876613,SJ-N12-1
-baywheels:dcb5ad16-caa9-4d40-b279-6d36152069a2,Bay Wheels,2nd St at Folsom St,37.785199,-122.396217,SF-H29
-baywheels:dcf29fa9-3304-4f6f-90eb-ef48ada9dbfe,Bay Wheels,52nd St at MLK Jr Way,37.837369,-122.267656,OK-D3-2
-baywheels:dd34aaa2-dd91-4d83-9f92-e8a2f1cc2f93,Bay Wheels,Carl St at Cole St,37.765942,-122.449228,SF-M15
-baywheels:dd3ef1c7-d691-4b1f-a2d2-a9b04363ad49,Bay Wheels,Valencia St at Clinton Park,37.76901,-122.422248,SF-L22
-baywheels:ddc41c7f-69d7-48a9-a992-d0c543fd6f5e,Bay Wheels,4th Ave at E 12th St,37.795913,-122.255547,OK-L9
-baywheels:ddc82a89-0b7e-41a7-ba69-05e3776d13cf,Bay Wheels,6th Ave at E 12th St,37.794396,-122.253842,OK-L10
-baywheels:df2bc9c0-0377-46c8-83ea-ef7ef9dcdb4d,Bay Wheels,32nd St at Adeline St,37.823847,-122.281193,OK-H2
-baywheels:df4b01d6-90bb-4faa-8437-d0391b8d115b,Bay Wheels,7th Ave at Clement St,37.782439,-122.465377,SF-G12
-baywheels:dfaaaa16-03ba-40b5-8360-6ebfc97ea541,Bay Wheels,Lane St at Revere Ave,37.731491,-122.390432,SF-X30
-baywheels:e01b3ae0-0543-484f-9085-bff4af3c174c,Bay Wheels,North Point St at Grant Ave,37.807171,-122.409279,SF-A26
-baywheels:e061c062-a4eb-4a4d-a19c-a6c6e3e03e1d,Bay Wheels,Laurel St at California St,37.786611,-122.450052,SF-F16
-baywheels:e0ae39c6-90d9-4302-8da9-582cdaaa2a60,Bay Wheels,Glen Park BART,37.732813,-122.43414,SF-W19
-baywheels:e1242828-b89b-4d56-a78e-6a34fd7d3c00,Bay Wheels,Brannan St at 4th St,37.777934,-122.396973,SF-J28-2
-baywheels:e2b8752f-c441-4d30-8bcf-f78b378c7c2d,Bay Wheels,Octavia Blvd at Page St,37.774018,-122.423809,SF-J22-1
-baywheels:e4921f52-7a6c-4baa-b057-ddc7051980ca,Bay Wheels,Jefferson St at 14th St,37.805207,-122.275156,OK-L4
-baywheels:e4e5d6b1-a335-41a9-8efe-4c4d9294d6e2,Bay Wheels,Townsend St at 7th St,37.771058,-122.402717,SF-L27
-baywheels:e5741f79-1c88-4f19-8f34-59b4ab198375,Bay Wheels,2100 Powell St,37.839543,-122.298718,EM-B0-2
-baywheels:e5b0aca4-2ce6-49f8-82e8-8eed6e004147,Bay Wheels,Washington St at Kearny St,37.795402,-122.404689,SF-D27
-baywheels:e5b1f228-5347-47fc-a079-c1df0e8668f1,Bay Wheels,Sunol St at San Carlos St,37.323451,-121.905976,SJ-N5
-baywheels:e60d1fa9-6274-4137-9fa2-160a32e29afa,Bay Wheels,Townsend St at 6th St,37.773238,-122.399998,SF-K28-3
-baywheels:e66227f7-bd49-46be-b5ee-ce6518ac9dd4,Bay Wheels,Hubbell St at 16th St,37.766594,-122.398198,SF-M28
-baywheels:e6e22821-4578-4bae-94d8-b1dabf0cd0cd,Bay Wheels,Williams Ave at Apollo St,37.730079,-122.398804,SF-Y27
-baywheels:e70c8987-0178-46f2-941f-1fd0eb306ed9,Bay Wheels,25th Ave at Irving St,37.763443,-122.483554,SF-M7
-baywheels:e7691d93-eed6-4388-b681-00ae0b455d23,Bay Wheels,22nd St Caltrain Station,37.757704,-122.391885,SF-P30
-baywheels:e81efb0f-faee-43dd-b8e0-1e1f0cad61f1,Bay Wheels,Metro Dr at Technology Dr,37.367678,-121.918794,SJ-C9
-baywheels:e82e7160-d8fb-452b-8f27-c0f75926d080,Bay Wheels,Commercial St at Montgomery St,37.794246,-122.402855,SF-E27
-baywheels:e8bf72d0-c2cc-4e22-b678-4e715c2bd9ff,Bay Wheels,Divisadero St at Clay St,37.789588,-122.440683,SF-E18
-baywheels:e98999ee-5c3d-48b8-8735-baf6518ad915,Bay Wheels,Grove St at Masonic Ave,37.774804,-122.446649,SF-J16
-baywheels:e9b45d4b-900e-4d9f-bb75-74dcea012859,Bay Wheels,Isabella St at San Pablo Ave,37.814988,-122.274844,OK-J4
-baywheels:ea11aa7f-c070-46a4-a074-70604340efa2,Bay Wheels,San Francisco Caltrain Station - Townsend St,37.776598,-122.395282,SF-J29
-baywheels:ea2a009b-6a83-4b81-ba35-c175c492f4f4,Bay Wheels,Delmas Ave at Virginia St,37.319988,-121.89322,SJ-P7
-baywheels:ea3a94b3-f37e-4d32-afaf-e8bc1f89342f,Bay Wheels,Funston Ave at Irving St,37.763934,-122.470651,SF-M10
-baywheels:ea511b7f-eae4-4ee8-9bba-ee7445e5133a,Bay Wheels,19th St at William St,37.338468,-121.866521,SJ-N14-2
-baywheels:ea88423e-8147-4d3e-a51f-22430d3d728c,Bay Wheels,Foothill Blvd at Fruitvale Ave,37.783757,-122.222603,OK-L16
-baywheels:eb283c26-5d6b-4da4-a2ac-f0bfe3329856,Bay Wheels,Columbia Ave at Bird Ave,37.324126,-121.89972,SJ-N7
-baywheels:ec02b98c-1713-4033-9466-47146c77d476,Bay Wheels,London St at Geneva Ave,37.716161,-122.440106,SF-BB17
-baywheels:ec61cf51-8375-4959-9f51-b225e317abb7,Bay Wheels,Frederick St at Arguello Blvd,37.765783,-122.457637,SF-M13
-baywheels:ed1bf0f9-aa06-4f57-8cd6-5775ff3c29f0,Bay Wheels,Clay St at Battery St,37.795001,-122.39997,SF-E28
-baywheels:ed438146-1615-45c6-bf54-07e2de0adcf1,Bay Wheels,Jackson St at Polk St,37.79416,-122.421568,SF-E23
-baywheels:ed707a89-a68d-4921-a4cb-16c268e45a5b,Bay Wheels,San Fernando St at 7th St,37.337122,-121.883215,SJ-M11-2
-baywheels:ef04d469-63f4-464a-946f-056da6318051,Bay Wheels,Oregon St at Adeline St,37.857567,-122.267558,BK-G7
-baywheels:f0083331-9bf8-407f-bba2-ab00c8968db9,Bay Wheels,Arguello Blvd at Edward St,37.778487,-122.458645,SF-H13
-baywheels:f1987d85-0da3-4a03-b947-8c6c72947f32,Bay Wheels,Telegraph Ave at Carleton St,37.86232,-122.258801,BK-F9
-baywheels:f1ee54eb-4abe-4158-9c82-53bcc640fc77,Bay Wheels,Telegraph Ave at 19th St,37.808702,-122.269927,OK-K5-1
-baywheels:f24186f7-5c85-4be8-8328-55de576a88db,Bay Wheels,Carroll Ave at 3rd St,37.725372,-122.393954,SF-Z28
-baywheels:f2c2ba49-25e1-4493-8565-5df5af66e153,Bay Wheels,Parker Ave at McAllister St,37.776101,-122.453093,SF-J15
-baywheels:f33b866f-ce2e-4d48-9b2a-cf566ba59039,Bay Wheels,Russell St at College Ave,37.858473,-122.253253,BK-G10
-baywheels:f3db9065-9d34-451e-ae8e-930612f8b8d7,Bay Wheels,MacArthur Blvd at Telegraph Ave,37.826286,-122.2651,OK-G4
-baywheels:f3e171b4-04b0-418f-9d82-e62f4df245d8,Bay Wheels,Harrison St at 14th St,37.768807,-122.413498,SF-L24-2
-baywheels:f503bee7-b169-43c4-a1ef-5b3ddd859a7a,Bay Wheels,Judson Ave at Gennessee St,37.728296,-122.451713,SF-X14
-baywheels:f518d262-a592-4b3d-b026-b9215bea13d0,Bay Wheels,Chestnut St at Van Ness Ave,37.8023,-122.424413,SF-B22
-baywheels:f630e61e-56b0-4f69-a91b-2e85b44dfcb7,Bay Wheels,Telegraph Ave at Ashby Ave,37.855956,-122.259795,BK-H9
-baywheels:f665c653-569b-4a5d-b80d-67f2e4191f77,Bay Wheels,Brockhurst St at San Pablo Ave,37.823523,-122.277188,OK-H2-2
-baywheels:f6aa360a-a056-4e50-ad1d-f67a35501595,Bay Wheels,SFSU Park East,37.725603,-122.476561,SF-Y8
-baywheels:f82dccaa-6309-4a54-a405-fe94412f71d6,Bay Wheels,Addison St at California St,37.869727,-122.279389,BK-D5
-baywheels:f8b56cb7-cb70-4097-99c4-446fc29600c9,Bay Wheels,19th St at Mission St,37.760278,-122.419074,SF-O23
-baywheels:f8f12028-2117-4737-9a03-04548ad95e82,Bay Wheels,23rd Ave at Clement St,37.781929,-122.482786,SF-G7
-baywheels:fa0488df-ff17-42f1-9250-5a2bef70072b,Bay Wheels,Illinois St at 20th St,37.760343,-122.387449,SF-O30-2
-baywheels:fa33d61b-8ba5-4c23-9603-8d9ebf167d5d,Bay Wheels,Dolores St at 15th St,37.7661,-122.426659,SF-M21
-baywheels:fa83f661-540e-4720-9323-824c6529b796,Bay Wheels,San Pedro Square,37.336802,-121.89409,SJ-L9
-baywheels:faad71bc-21e3-4ce1-8b84-63f782a91d1b,Bay Wheels,Davis St at Jackson St,37.79728,-122.398436,SF-D28
-baywheels:fb24c862-b4cf-45e1-9008-4812aa8370fd,Bay Wheels,19th St at Florida St,37.760447,-122.410807,SF-O25-1
-baywheels:fb39d594-8fdb-440e-80c5-8a544b339007,Bay Wheels,Powell St at Columbus Ave,37.800496,-122.410887,SF-C25
-baywheels:fb66d43b-6d13-411c-ac2d-e26fbca0b0f2,Bay Wheels,Valencia St at Duncan St,37.746909,-122.420097,SF-S22-1
-baywheels:fbf5768b-ac38-4841-9d94-e56a907dc5d6,Bay Wheels,Haight St at Lyon St,37.770519,-122.442326,SF-K17-2
-baywheels:fd89514c-f878-4cd5-8113-8e5beead44de,Bay Wheels,Harmon St at Adeline St,37.849735,-122.270582,BK-I6
-baywheels:fdbfa7f9-d3eb-4c9d-ab6c-0e3300da314e,Bay Wheels,15th St at Potrero Ave,37.767079,-122.407359,SF-M26
-baywheels:fde4cecd-7497-4bdb-a452-0e1a755e7759,Bay Wheels,Webster St at Grove St,37.777053,-122.429558,SF-J20
-baywheels:fed768af-80bd-4567-9a94-df9b7e369433,Bay Wheels,Balboa Park,37.724893,-122.443238,SF-Y16
-baywheels:ffbf423a-2c1b-447a-a47d-9c1fddd152be,Bay Wheels,Miles Ave at Cavour St,37.8388,-122.258732,OK-C4
-caltrain:22nd_street,Caltrain,22nd Street Station,37.756972,-122.392492,22nd_street
-caltrain:bayshore,Caltrain,Bayshore Station,37.70766,-122.401665,bayshore
-caltrain:belmont,Caltrain,Belmont Station,37.52133,-122.2763,belmont
-caltrain:blossom_hill,Caltrain,Blossom Hill Caltrain Station,37.252606,-121.797907,blossom_hill
-caltrain:broadway,Caltrain,Broadway Station,37.58726,-122.362,broadway
-caltrain:burlingame,Caltrain,Burlingame Station,37.57985,-122.34418,burlingame
-caltrain:california_ave,Caltrain,California Avenue Station,37.428834,-122.14113,california_ave
-caltrain:capitol,Caltrain,Capitol Caltrain Station,37.284016,-121.841899,capitol
-caltrain:college_park,Caltrain,College Park Station,37.34289,-121.91565,college_park
-caltrain:gilroy,Caltrain,Gilroy Station,37.004466,-121.566727,gilroy
-caltrain:hayward_park,Caltrain,Hayward Park Station,37.553161,-122.309494,hayward_park
-caltrain:hillsdale,Caltrain,Hillsdale Station,37.542392678,-122.301612061,hillsdale
-caltrain:lawrence,Caltrain,Lawrence Station,37.3707,-121.9969,lawrence
-caltrain:menlo_park,Caltrain,Menlo Park Station,37.4548,-122.18245,menlo_park
-caltrain:morgan_hill,Caltrain,Morgan Hill Station,37.129644,-121.650558,morgan_hill
-caltrain:mountain_view,Caltrain,Mountain View Station,37.395067,-122.07722,mountain_view
-caltrain:palo_alto,Caltrain,Palo Alto Station,37.44322,-122.16429,palo_alto
-caltrain:place_MLBR,Caltrain,Millbrae,37.5999,-122.38675,place_MLBR
-caltrain:redwood_city,Caltrain,Redwood City Station,37.485865,-122.2315,redwood_city
-caltrain:san_antonio,Caltrain,San Antonio Station,37.407239431,-122.107115562,san_antonio
-caltrain:san_bruno,Caltrain,San Bruno Caltrain Station,37.630460335,-122.411709042,san_bruno
-caltrain:san_carlos,Caltrain,San Carlos Station,37.508033,-122.2602,san_carlos
-caltrain:san_francisco,Caltrain,San Francisco Caltrain Station,37.776404,-122.394911,san_francisco
-caltrain:san_martin,Caltrain,San Martin Station,37.085984,-121.61048,san_martin
-caltrain:san_mateo,Caltrain,San Mateo Station,37.56824,-122.3239,san_mateo
-caltrain:santa_clara,Caltrain,Santa Clara Caltrain Station,37.353384,-121.936465,santa_clara
-caltrain:sj_diridon,Caltrain,San Jose Diridon Station,37.329694,-121.903208,sj_diridon
-caltrain:south_sf,Caltrain,South San Francisco Caltrain Station,37.655941416,-122.404979006,south_sf
-caltrain:sunnyvale,Caltrain,Sunnyvale Station,37.378934,-122.0315,sunnyvale
-caltrain:tamien,Caltrain,Tamien Caltrain Station,37.31269,-121.8847,tamien
-ggferry:AIFT,Golden Gate Ferry,Angel Island Ferry Landing,37.868518,-122.434917,AIFT
-ggferry:LFT,Golden Gate Ferry,Larkspur Ferry Terminal,37.944712,-122.508355,LFT
-ggferry:SFFT,Golden Gate Ferry,San Francisco Ferry Building,37.79653,-122.393757,SFFT
-ggferry:SFT,Golden Gate Ferry,Sausalito Ferry Landing,37.856161,-122.477546,SFT
-ggferry:TFT,Golden Gate Ferry,Tiburon Ferry Landing,37.87292,-122.456157,TFT
-sfbayferry:7201,SF Bay Ferry,San Francisco Ferry Building,37.79476,-122.3922,7201
-sfbayferry:7205,SF Bay Ferry,South San Francisco Ferry Terminal,37.662676,-122.377245,7205
-sfbayferry:7206,SF Bay Ferry,Harbor Bay Ferry Terminal,37.7366,-122.25692,7206
-sfbayferry:7207,SF Bay Ferry,Alameda Seaplane Lagoon Ferry Terminal,37.77717,-122.29832,7207
-sfbayferry:7208,SF Bay Ferry,Main Street Alameda Ferry Terminal,37.79076,-122.29398,7208
-sfbayferry:7209,SF Bay Ferry,Oakland Ferry Terminal,37.79509,-122.27976,7209
-sfbayferry:7211,SF Bay Ferry,Richmond Ferry Terminal,37.90951,-122.35925,7211
-sfbayferry:7212,SF Bay Ferry,Vallejo Ferry Terminal,38.10012,-122.26263,7212
-sfbayferry:7213,SF Bay Ferry,Mare Island Ferry Terminal,38.10127,-122.26949,7213
-sfbayferry:7215,SF Bay Ferry,Oakland Jack London Square Water Shuttle Dock,37.79417,-122.27773,7215
-sfbayferry:7216,SF Bay Ferry,Alameda Bohol Circle Immigrant Park Dock,37.79195,-122.27845,7216
-tiferry:terminal,Treasure Island Ferry,Treasure Island Ferry Terminal,37.816741,-122.372215,terminal
+station_id,system,name,lat,lon,source_id,active
+bart:12TH,BART,12th Street / Oakland City Center,37.803482,-122.27163,12TH,1
+bart:16TH,BART,16th Street / Mission,37.765173,-122.419704,16TH,1
+bart:19TH,BART,19th Street Oakland,37.808078,-122.268758,19TH,1
+bart:24TH,BART,24th Street / Mission,37.752419,-122.418468,24TH,1
+bart:ANTC,BART,Antioch,37.995373,-121.780346,ANTC,1
+bart:ASHB,BART,Ashby,37.853072,-122.269771,ASHB,1
+bart:BALB,BART,Balboa Park,37.721747,-122.447457,BALB,1
+bart:BAYF,BART,Bay Fair,37.696908,-122.126446,BAYF,1
+bart:BERY,BART,Berryessa / North San Jose,37.368473,-121.874681,BERY,1
+bart:CAST,BART,Castro Valley,37.690737,-122.075601,CAST,1
+bart:CIVC,BART,Civic Center / UN Plaza,37.779408,-122.413826,CIVC,1
+bart:COLM,BART,Colma,37.684635,-122.466157,COLM,1
+bart:COLS,BART,Coliseum,37.753576,-122.196716,COLS,1
+bart:CONC,BART,Concord,37.973757,-122.029072,CONC,1
+bart:DALY,BART,Daly City,37.706259,-122.468908,DALY,1
+bart:DBRK,BART,Downtown Berkeley,37.87011,-122.268109,DBRK,1
+bart:DELN,BART,El Cerrito Del Norte,37.925184,-122.316892,DELN,1
+bart:DUBL,BART,Dublin / Pleasanton,37.701646,-121.899229,DUBL,1
+bart:EMBR,BART,Embarcadero,37.792762,-122.397037,EMBR,1
+bart:FRMT,BART,Fremont,37.55748,-121.976619,FRMT,1
+bart:FTVL,BART,Fruitvale,37.774841,-122.224081,FTVL,1
+bart:GLEN,BART,Glen Park,37.733235,-122.433515,GLEN,1
+bart:HAYW,BART,Hayward,37.669699,-122.086958,HAYW,1
+bart:LAFY,BART,Lafayette,37.893183,-122.12462,LAFY,1
+bart:LAKE,BART,Lake Merritt,37.797322,-122.265247,LAKE,1
+bart:MCAR,BART,MacArthur,37.828803,-122.267105,MCAR,1
+bart:MLBR,BART,Millbrae,37.600237,-122.386757,MLBR,1
+bart:MLPT,BART,Milpitas,37.410277,-121.891081,MLPT,1
+bart:MONT,BART,Montgomery Street,37.789173,-122.401587,MONT,1
+bart:NBRK,BART,North Berkeley,37.874005,-122.283523,NBRK,1
+bart:NCON,BART,North Concord / Martinez,38.003383,-122.024512,NCON,1
+bart:OAKL,BART,Oakland International Airport,37.713256,-122.212237,OAKL,1
+bart:ORIN,BART,Orinda,37.878481,-122.183667,ORIN,1
+bart:PCTR,BART,Pittsburg Center,38.016847,-121.889062,PCTR,1
+bart:PHIL,BART,Pleasant Hill / Contra Costa Centre,37.928434,-122.055971,PHIL,1
+bart:PITT,BART,Pittsburg / Bay Point,38.01891,-121.944236,PITT,1
+bart:PLZA,BART,El Cerrito Plaza,37.90261,-122.29892,PLZA,1
+bart:POWL,BART,Powell Street,37.784606,-122.407331,POWL,1
+bart:RICH,BART,Richmond,37.936758,-122.353047,RICH,1
+bart:ROCK,BART,Rockridge,37.844755,-122.251235,ROCK,1
+bart:SANL,BART,San Leandro,37.721784,-122.16074,SANL,1
+bart:SBRN,BART,San Bruno,37.63773,-122.416326,SBRN,1
+bart:SFIA,BART,San Francisco International Airport,37.616091,-122.391954,SFIA,1
+bart:SHAY,BART,South Hayward,37.63434,-122.057182,SHAY,1
+bart:SSAN,BART,South San Francisco,37.664462,-122.444211,SSAN,1
+bart:UCTY,BART,Union City,37.590735,-122.017248,UCTY,1
+bart:WARM,BART,Warm Springs / South Fremont,37.502285,-121.939395,WARM,1
+bart:WCRK,BART,Walnut Creek,37.905791,-122.067327,WCRK,1
+bart:WDUB,BART,West Dublin / Pleasanton,37.699721,-121.928277,WDUB,1
+bart:WOAK,BART,West Oakland,37.804888,-122.295151,WOAK,1
+baywheels:003d58af-e449-4800-aa6d-eb1bba8ad68d,Bay Wheels,SFSU Park West,37.726266,-122.479462,SF-Y7,1
+baywheels:03eb8b17-d20f-400c-a98a-dcbc947228af,Bay Wheels,Victoria Manalo Draves Park,37.777604,-122.406215,SF-J26,1
+baywheels:04059da9-ebad-42e8-928b-14e5e3edf26f,Bay Wheels,Alcatraz Ave at Shattuck Ave,37.849595,-122.265569,OK-B1,1
+baywheels:04678a3e-1ec0-4493-a3cc-b92e74ab40ec,Bay Wheels,Folsom St at 13th St,37.770282,-122.415458,SF-L24,1
+baywheels:07303af0-cf6e-46f2-bf9c-9ebb61f21adc,Bay Wheels,Broadway at Kearny St,37.798014,-122.40595,SF-C26-1,1
+baywheels:08302771-1d45-4ec8-be85-7359fc89edd4,Bay Wheels,Raymond Kimbell Playground,37.783813,-122.434559,SF-G19,1
+baywheels:083eaf2a-4d3f-4d83-986a-98f67f7f22b4,Bay Wheels,Beale St at Howard St,37.789786,-122.393993,SF-F29,1
+baywheels:08a1a4d2-e83a-4911-8743-41006698f4da,Bay Wheels,21st St at Valencia St,37.75688,-122.420907,SF-P22,1
+baywheels:08f875e7-d696-4a4d-9656-43f07a953de4,Bay Wheels,Fifth St at Delaware St,37.870407,-122.299676,BK-C1,1
+baywheels:09a8c4ba-29d9-43bd-a457-34e8f741d673,Bay Wheels,7th Ave at Irving St,37.763434,-122.464063,SF-M12,1
+baywheels:09c20e68-4f8c-4723-ae8f-bac3dd927848,Bay Wheels,Franklin St at 9th St,37.800516,-122.27208,OK-M6,1
+baywheels:0a8d57e4-f30f-4aa8-8409-4712e9869de0,Bay Wheels,7th Ave at Lawton St,37.75871,-122.463748,SF-O12,1
+baywheels:0b596735-1b55-4aaa-8421-2ac1a39267b1,Bay Wheels,Esprit Park,37.761634,-122.390648,SF-O30,1
+baywheels:0b81b2ae-d9bf-4b66-b5e0-687205d4bc12,Bay Wheels,West St at University Ave,37.869967,-122.286533,BK-D4,1
+baywheels:0c9cb910-8442-4df6-a997-704d817583ab,Bay Wheels,Sanchez St at 15th St,37.766219,-122.43106,SF-M20,1
+baywheels:0c9f99fe-9f18-4489-bf50-c744a7288819,Bay Wheels,Torney Ave at Lincoln Blvd,37.799676,-122.452599,SF-B15,1
+baywheels:0cf3890c-4fde-49f7-9daa-7f2842695119,Bay Wheels,Palm St at Willow St,37.317298,-121.884995,SJ-Q8,1
+baywheels:0d48fc9e-6798-46f0-bbb6-67a168800e0b,Bay Wheels,Julian St at 6th St,37.342997,-121.888889,SJ-K11,1
+baywheels:0d6a9101-5b40-4fdf-9315-e494af1baf7b,Bay Wheels,Bond St at High St,37.774153,-122.212398,OK-L19,1
+baywheels:0d730ac1-7ce6-45cf-aca6-b412ea46709d,Bay Wheels,Mission St at 1st St,37.350964,-121.902016,SJ-H10,1
+baywheels:0f9b43c7-8f21-4604-a8b0-05b0d76668b4,Bay Wheels,Scott St at California St,37.788048,-122.438812,SF-F18,1
+baywheels:0fc2ae3f-b5ac-493b-bd93-8300b601f9db,Bay Wheels,29th St at Church St,37.743684,-122.426806,SF-T20,1
+baywheels:0fd9a51c-67ac-4048-b531-bff644b82f47,Bay Wheels,Oak St at 1st St,37.322125,-121.88109,SJ-P9,1
+baywheels:10334650-998e-4022-a883-2c3110edeb40,Bay Wheels,MLK Jr Way at 27th St,37.81735,-122.271479,OK-I4,1
+baywheels:10c593a0-39c8-45ec-bbf6-fd7fbdf30cb5,Bay Wheels,Franklin St at 13th St,37.80303,-122.270496,OK-L6,1
+baywheels:11547c9b-2e36-4fc5-9e81-9d5817ae35dc,Bay Wheels,Jones St at Post St,37.787327,-122.413278,SF-G25,1
+baywheels:13d36dad-f238-426c-9525-ec73552fa0b0,Bay Wheels,Ryland Park,37.342725,-121.895617,SJ-K9,1
+baywheels:13f59664-7cdd-451c-b4bb-1e8d660164c8,Bay Wheels,Folsom St at 5th St,37.780738,-122.402728,SF-I27,1
+baywheels:14750571-71a2-4c2f-8a6a-8f344866eebe,Bay Wheels,Auzerais Ave at Lincoln Ave,37.320969,-121.908296,SJ-N5-2,1
+baywheels:14f62ff9-1893-4379-8fe4-db578da909ee,Bay Wheels,Park Ave at Laurel Grove Ln,37.326282,-121.904911,SJ-M6-2,1
+baywheels:16fbff76-56d1-4e2b-b735-ec21b8cd3181,Bay Wheels,Folsom St at 9th St,37.773717,-122.411647,SF-K25,1
+baywheels:16fea24d-ec2c-4e37-8f63-fc9f793de2cf,Bay Wheels,Mission St at Beale St,37.791247,-122.395566,SF-E29-3,1
+baywheels:1716540857410079456,Bay Wheels,Howard St at Grace St,37.774479,-122.413914,SF-K24-3,1
+baywheels:175541bb-0ac6-42ba-bb50-071317d1237b,Bay Wheels,Masonic Ave at Turk St,37.779047,-122.447291,SF-I16,1
+baywheels:1771130117010765886,Bay Wheels,10th St at Chestnut St,37.806355,-122.286019,OK-M3,1
+baywheels:1773375070792356796,Bay Wheels,21st Ave at Noriega St,37.754305,-122.478593,SF-P8,1
+baywheels:1773477490441269908,Bay Wheels,26th Ave at Noriega St,37.75404,-122.48404,SF-P7,1
+baywheels:1774487681060536806,Bay Wheels,30th Ave at Noriega St,37.753929,-122.488344,SF-P6,1
+baywheels:1774489540781376334,Bay Wheels,36th Ave at Irving St,37.762899,-122.495389,SF-M4,1
+baywheels:1776721445096440270,Bay Wheels,36th Ave at Kirkham St,37.7589,-122.495129,SF-N4,1
+baywheels:1776724971264590054,Bay Wheels,41st Ave at Irving St,37.762649,-122.500778,SF-M3,1
+baywheels:1779272240211880856,Bay Wheels,Irving St at 17th Ave,37.763721,-122.475374,SF-M9-2,1
+baywheels:1779288244570497764,Bay Wheels,La Playa St at Lincoln Way,37.763874,-122.509526,SF-M1,1
+baywheels:1781564836591126776,Bay Wheels,45th Ave at Noriega St,37.752809,-122.504261,SF-P2,1
+baywheels:1782266301159479792,Bay Wheels,43rd Ave at Lawton St,37.757,-122.502551,SF-O2,1
+baywheels:1784515760723857816,Bay Wheels,Great Highway at Noriega St,37.753005,-122.50854,SF-P1,1
+baywheels:1784516117206143850,Bay Wheels,Ortega St at 40th Ave,37.751472,-122.498558,SF-Q3,1
+baywheels:1784517040624111938,Bay Wheels,Francisco St at Columbus Ave,37.804454,-122.415794,SF-A24-2,1
+baywheels:1788900668107346898,Bay Wheels,Hudson Ave at 3rd St,37.740589,-122.389089,SF-V30-1,1
+baywheels:1796350119944825152,Bay Wheels,37th Ave at Ortega St,37.751737,-122.4956,SF-Q4,1
+baywheels:1796768684962034320,Bay Wheels,Brannan St at Harriet St,37.774256,-122.40185,SF-K27-3,1
+baywheels:1797852360041415006,Bay Wheels,Delancey St at Brannan St,37.783844,-122.390002,SF-H30-2,1
+baywheels:1800093756410558978,Bay Wheels,Mabini St at Folsom St,37.782415,-122.4002,SF-H28-2,1
+baywheels:1800094563864410450,Bay Wheels,South Park St at 2nd St,37.782358,-122.39313,SF-I30-3,1
+baywheels:180e4d99-3717-4b99-8200-671af652921f,Bay Wheels,Fell St at Stanyan St,37.771951,-122.453705,SF-K15-,1
+baywheels:1814898016477358476,Bay Wheels,Taylor St at Columbus Ave,37.803307,-122.414898,SF-B24-1,1
+baywheels:1822622c-b9e0-43fe-8bf9-9f26024aa426,Bay Wheels,8th St at Ringold St,37.77452,-122.409449,SF-J24,1
+baywheels:1835733187981824398,Bay Wheels,Mason St at Bay St,37.805454,-122.413668,SF-A25-2,1
+baywheels:1837175508962468214,Bay Wheels,JFK Dr at Great Highway,37.770479,-122.510594,SF-GGP-05,1
+baywheels:1838251762103669212,Bay Wheels,Pompei Circle at JFK Dr,37.7717,-122.458282,SF-GGP-01,1
+baywheels:1838252908859937034,Bay Wheels,MLK Jr Dr at 7th Ave,37.766614,-122.464211,SF-GGP-02,1
+baywheels:1838253785033265540,Bay Wheels,8th Ave at JFK Dr,37.772908,-122.465931,SF-GGP-03,1
+baywheels:1841972814951361200,Bay Wheels,VIRTUAL STATION: Bowling Green,37.76873,-122.459429,1841972814951361200,1
+baywheels:1841972814951361202,Bay Wheels,VIRTUAL STATION: Blue Heron Lake,37.770938,-122.477116,1841972814951361202,1
+baywheels:1841972814951361204,Bay Wheels,VIRTUAL STATION: Chain O' Lakes,37.76782,-122.501868,1841972814951361204,1
+baywheels:1841972814951361206,Bay Wheels,VIRTUAL STATION: South Lake,37.764869,-122.500498,1841972814951361206,1
+baywheels:1846835113335406860,Bay Wheels,36th Ave at Spreckels Lake Dr,37.771589,-122.495772,SF-GGP-04,1
+baywheels:1853888259818405998,Bay Wheels,Alemany Blvd at Ocean Ave,37.723265,-122.437826,SF-Z17,1
+baywheels:1854258814999361838,Bay Wheels,Crocker-Amazon Playground,37.713185,-122.433405,SF-CC18,1
+baywheels:1854261997570128336,Bay Wheels,Russia Ave at Madrid St,37.720038,-122.433823,SF-AA18,1
+baywheels:1854263543758355442,Bay Wheels,Brazil Ave at La Grande Ave,37.72024,-122.425312,SF-AA20,1
+baywheels:1857579372066731006,Bay Wheels,5th St at Howard St,37.781333,-122.404824,SF-I26,1
+baywheels:1858693616015893032,Bay Wheels,Anza St at 19th Ave,37.778557,-122.47799,SF-G8-1,1
+baywheels:1859006602356631814,Bay Wheels,26th Ave at Clement St,37.781758,-122.486029,SF-G6-1,1
+baywheels:1864948538934258100,Bay Wheels,Balboa Park BART 2,37.720634,-122.447538,SF-AA15-2,1
+baywheels:1864950509211538346,Bay Wheels,Polk St at Bush St,37.788479,-122.420335,SF-F23-2,1
+baywheels:1867619298909571302,Bay Wheels,Larkin St at California St,37.790588,-122.418933,SF-F23-3,1
+baywheels:1874245663682684978,Bay Wheels,Jackson St at Sansome St,37.796725,-122.401658,SF-D27-3,1
+baywheels:1875048568201626286,Bay Wheels,VIRTUAL STATION: Sloat Blvd at The Great Highway to 46th Ave,37.735322,-122.505319,1875048568201626286,1
+baywheels:1875048568201626296,Bay Wheels,VIRTUAL STATION: Taraval St at 27th Ave to 25th Ave,37.742668,-122.483427,1875048568201626296,1
+baywheels:1875048572496593602,Bay Wheels,VIRTUAL STATION: Taraval St at 41st Ave to 40th Ave,37.742062,-122.49877,1875048572496593602,1
+baywheels:1875048572496593608,Bay Wheels,VIRTUAL STATION: Ocean Avenue East: to Plymouth Ave,37.724407,-122.458769,1875048572496593608,1
+baywheels:1875048572496593618,Bay Wheels,VIRTUAL STATION: Laguna Honda Hospital,37.748964,-122.457104,1875048572496593618,1
+baywheels:1875395906711399396,Bay Wheels,VIRTUAL STATION: Forest Hill Muni Station,37.748177,-122.459199,1875395906711399396,1
+baywheels:1880193325691775420,Bay Wheels,VIRTUAL STATION: Vincente St at Great Hwy,37.738001,-122.506297,1880193325691775420,1
+baywheels:1880193329986742718,Bay Wheels,VIRTUAL STATION: Taraval St: 41st St to 40th St,37.742093,-122.498529,1880193329986742718,1
+baywheels:1880193329986742724,Bay Wheels,VIRTUAL STATION: Taraval St at 22nd St,37.743005,-122.479359,1880193329986742724,1
+baywheels:1880193329986742734,Bay Wheels,VIRTUAL STATION: Ocean Ave West: To Fairfield Way,37.724914,-122.461483,1880193329986742734,1
+baywheels:1880942617512231608,Bay Wheels,VIRTUAL STATION: Lloyd Lake,37.76995,-122.481653,1880942617512231608,1
+baywheels:1880942617512231614,Bay Wheels,VIRTUAL STATION: 30th Ave,37.77086,-122.489971,1880942617512231614,1
+baywheels:1881006687679115446,Bay Wheels,VIRTUAL STATION: Hellman Hollow,37.769925,-122.4846,1881006687679115446,1
+baywheels:1883861960584512130,Bay Wheels,Buchanan St at Lombard St,37.800494,-122.432759,SF-B20,1
+baywheels:18fb1a9a-e3ee-4a18-a00d-45c1e0d14d16,Bay Wheels,17th St at Valencia St,37.763333,-122.422055,SF-N22-2,1
+baywheels:1903579136030360500,Bay Wheels,Fell St at Clayton St,37.772561,-122.448907,SF-K15-2,1
+baywheels:1924343126095301624,Bay Wheels,Daly City BART,37.707828,-122.468037,DC-DD10,1
+baywheels:1926579821872118770,Bay Wheels,3rd St at King St,37.777899,-122.391414,SF-J30,1
+baywheels:1933956295786795104,Bay Wheels,Junipero Serra Blvd at Ocean Ave,37.7314,-122.472202,SF-W9,1
+baywheels:1933963926881769696,Bay Wheels,West Crissy Field,37.803826,-122.467709,SF-A11,1
+baywheels:1934799237325410802,Bay Wheels,Lakewood Ave at Ocean Ave,37.726296,-122.464417,SF-Y11,1
+baywheels:1939935353415397414,Bay Wheels,Cambon Dr at Castelo Ave,37.717686,-122.474318,SF-AA8,1
+baywheels:1940303648929886926,Bay Wheels,Cortland Ave at Wool St,37.739081,-122.417308,SF-V23,1
+baywheels:194a64ab-b6b4-4724-bd21-01b4e9cbe629,Bay Wheels,23rd St at Tennessee St,37.755367,-122.388795,SF-Q30,1
+baywheels:1950404522224152644,Bay Wheels,Great Highway at Judah St,37.760523,-122.509509,SF-N1,1
+baywheels:1950739878248286808,Bay Wheels,Toland St at Jerrold Ave,37.743869,-122.398875,SF-T27,1
+baywheels:1953261585830871522,Bay Wheels,Raimondi Park,37.814931,-122.292953,OK-K1,1
+baywheels:1962925195831102292,Bay Wheels,San Francisco Caltrain Station - 4th St,37.776455,-122.394377,SF-J29-4,1
+baywheels:1962926259660134428,Bay Wheels,Bay Street Plaza,37.834574,-122.292062,EM-C1-2,1
+baywheels:1a7a0757-fbbb-497e-b92b-cb0817cab274,Bay Wheels,Evans Ave at Newhall St,37.742075,-122.386602,SF-U30,1
+baywheels:1af8102a-589a-47ea-97ec-4589b71403aa,Bay Wheels,MacArthur BART,37.828595,-122.266349,OK-F4,1
+baywheels:1af8f901-8697-4128-b6c8-45c7c7f2c684,Bay Wheels,DeFremery Park,37.812331,-122.285171,OK-K2,1
+baywheels:1b13a386-c5f4-42cc-bc3b-ded95982e090,Bay Wheels,Powell St BART North,37.786138,-122.405234,SF-G27,1
+baywheels:1bd76a29-5890-4194-993c-666c09af9993,Bay Wheels,Randall St at Chenery St,37.739833,-122.42575,SF-U21,1
+baywheels:1c2e5680-719b-4674-9837-092c367594ba,Bay Wheels,Grand Ave at Santa Clara Ave,37.812744,-122.247215,OK-H9-1,1
+baywheels:1d0da57a-5fe4-48af-b66b-5f380706eb4e,Bay Wheels,Garfield Square,37.750945,-122.412083,SF-R24,1
+baywheels:1de96988-6dfc-4f97-8570-6d8664b6e88a,Bay Wheels,Pierce St at Haight St,37.771793,-122.433708,SF-K20,1
+baywheels:1dedc5ae-882d-4bb0-bcfe-33604cc116df,Bay Wheels,45th St at MLK Jr Way,37.833558,-122.267418,OK-E3,1
+baywheels:1e5323d3-5bd3-4259-a9d4-aec0e09d8f56,Bay Wheels,O'Farrell St at Masonic Ave,37.781131,-122.447374,SF-H16,1
+baywheels:1eef0966-a6b6-4da1-8726-09989c2eb044,Bay Wheels,47th St at San Pablo Ave,37.83567,-122.281126,EM-C3,1
+baywheels:2001967611063449800,Bay Wheels,Parque Ninos Unidos,37.75447,-122.41325,SF-Q24,1
+baywheels:2001967917046139900,Bay Wheels,Great Highway at Taraval St,37.741849,-122.507059,SF-S1,1
+baywheels:2001968238123600070,Bay Wheels,Quintara St at Great Highway,37.74733,-122.507535,SF-R1,1
+baywheels:2001968682590958044,Bay Wheels,37th Ave at Rivera St,37.746119,-122.495207,SF-R4,1
+baywheels:2004547476619383690,Bay Wheels,24th Ave at Quintara St,37.748628,-122.481541,SF-R7,1
+baywheels:2004548332289237370,Bay Wheels,Vicente St at 26th Ave,37.73893,-122.483148,SF-U7,1
+baywheels:2009736356508496012,Bay Wheels,Lincoln Blvd at Hoffman St,37.806066,-122.470286,SF-ZZ11,1
+baywheels:2009737341582717294,Bay Wheels,Crissy Field Overlook,37.80434,-122.469775,SF-A11-2,1
+baywheels:2029409329559634886,Bay Wheels,Sansome St at Sutter St,37.790548,-122.400605,SF-F28-3,1
+baywheels:2030541857376983130,Bay Wheels,Byxbee St at Shields St,37.717792,-122.469903,SF-AA9,1
+baywheels:2031294188952177356,Bay Wheels,Ashton Ave at Holloway Ave,37.72161,-122.462331,SF-Z11,1
+baywheels:2039028142476895072,Bay Wheels,Mandela Parkway at W Grand Ave,37.815779,-122.289474,OK-K1-2,1
+baywheels:2051240974562331110,Bay Wheels,Drumm St at Market St,37.79353,-122.396472,SF-E29-4,1
+baywheels:2051719798880811946,Bay Wheels,Pine St at Market St,37.792459,-122.397925,SF-E28-4,1
+baywheels:2069128174168179002,Bay Wheels,Brooklyn Basin,37.787441,-122.255555,OK-N10,1
+baywheels:2072118173388302882,Bay Wheels,Kearny St at Bush St,37.790963,-122.404199,SF-F27-2,1
+baywheels:2087993940664348782,Bay Wheels,Illinois St at 16th St,37.766676,-122.388184,SF-M30-3,1
+baywheels:2088720185650487364,Bay Wheels,Powell St at Green St,37.799144,-122.410689,SF-C25-2,1
+baywheels:2088720413948029938,Bay Wheels,Bush St at Leavenworth St,37.789426,-122.415171,SF-F24,1
+baywheels:2088720616476988050,Bay Wheels,Sutter St at Taylor St,37.788734,-122.412153,SF-F25,1
+baywheels:2092447556383093326,Bay Wheels,Willow Park,37.812363,-122.296096,OK-L0,1
+baywheels:2092453326128186042,Bay Wheels,Lincoln Blvd at Bowley St,37.792067,-122.481209,SF-D8,1
+baywheels:2092454487860292510,Bay Wheels,26th St at Broadway,37.814824,-122.264246,OK-I6-2,1
+baywheels:2092455169869189358,Bay Wheels,Second St at Oak St,37.792831,-122.268278,OK-N7,1
+baywheels:2092455535832312750,Bay Wheels,Piedmont Ave at MacArthur Blvd,37.823143,-122.256951,OK-G6,1
+baywheels:2103180961104061324,Bay Wheels,Folsom St at 21st St,37.757452,-122.414644,SF-P24-2,1
+baywheels:2106889672351971476,Bay Wheels,Taylor St at Pacific Ave,37.796209,-122.413369,SF-D25,1
+baywheels:2109211836628411012,Bay Wheels,China Basin Park,37.775974,-122.387807,SF-K31,1
+baywheels:2114365359206953814,Bay Wheels,West Portal MUNI,37.740984,-122.465699,SF-T11,1
+baywheels:2115870347392068466,Bay Wheels,65th St at San Pablo Ave,37.848146,-122.285155,OK-AA3,1
+baywheels:2115871653062126470,Bay Wheels,Lowell St at Stanford Ave,37.843253,-122.276981,OK-D0,1
+baywheels:2115872905422813656,Bay Wheels,Brooklyn Ave at Lakeshore Ave,37.805133,-122.250368,OK-J9,1
+baywheels:2115874355650814804,Bay Wheels,E 18th St at 4th Ave,37.799207,-122.251291,OK-K9-2,1
+baywheels:2115876786602304360,Bay Wheels,11th Ave at 19th St,37.794566,-122.244428,OK-K11,1
+baywheels:2127329662747539820,Bay Wheels,Westlake Shopping Center,37.69957,-122.48103,DC-01,1
+baywheels:2127329851726100852,Bay Wheels,Rio Verde St at Geneva Ave,37.707291,-122.415675,DC-02,1
+baywheels:2127329986175084730,Bay Wheels,Edgeworth Ave at 91st St,37.690176,-122.474464,DC-03,1
+baywheels:2127330139488909690,Bay Wheels,Mission St at John Daly Blvd,37.705224,-122.462393,DC-04,1
+baywheels:2127330451353517020,Bay Wheels,School St at Bruno Ave,37.69343,-122.46573,DC-06,1
+baywheels:2127330633410148738,Bay Wheels,Westlake Ave at Miriam St,37.699514,-122.465131,DC-07,1
+baywheels:2127330832283642054,Bay Wheels,Templeton Ave at Mission St,37.707854,-122.454939,DC-08,1
+baywheels:2136670018923932496,Bay Wheels,Berryessa BART,37.367204,-121.873917,SJ-H16-2,1
+baywheels:2137004309716253358,Bay Wheels,Webster St at 40th St,37.828764,-122.260759,OK-F5-1,1
+baywheels:2137006198899091688,Bay Wheels,Fruitvale Ave at MacArthur Blvd,37.800625,-122.216111,OK-H15,1
+baywheels:2137007208819178192,Bay Wheels,E 21st St at 23rd Ave,37.788561,-122.231581,OK-K14,1
+baywheels:2142203700417968150,Bay Wheels,Natoma St at 1st St,37.788829,-122.39684,SF-F29-2,1
+baywheels:2142204404792604718,Bay Wheels,Minna St at 1st St,37.789084,-122.397378,SF-F28-4,1
+baywheels:2142619474061504532,Bay Wheels,Powell St at Commodore Dr,37.837025,-122.304826,EM-B0,1
+baywheels:2142620647059377042,Bay Wheels,Vallejo St at 66th St,37.848356,-122.288609,EM-AA2,1
+baywheels:2142621647923386628,Bay Wheels,Huchiun Park,37.831594,-122.290339,EM-D2-2,1
+baywheels:2142980153387663364,Bay Wheels,Lakeshore Ave,37.798896,-122.258694,OK-L8-2,1
+baywheels:2143246348288584696,Bay Wheels,Montgomery St BART,37.78962,-122.400808,SF-F28-2,1
+baywheels:2161151171646652522,Bay Wheels,MacArthur Blvd at Hopkins Pl,37.798567,-122.208085,OK-H16,1
+baywheels:2168485416668293162,Bay Wheels,Lynde St at Fruitvale Ave,37.791142,-122.219512,OK-J16,1
+baywheels:2168486451484285426,Bay Wheels,Magee Ave at MacArthur Blvd,37.793446,-122.199504,OK-I18,1
+baywheels:2184568182162203508,Bay Wheels,16th Ave at E 21st St,37.793449,-122.239736,OK-K12,1
+baywheels:2186023252314424608,Bay Wheels,Brookdale Ave at 35th Ave,37.788436,-122.210008,OK-I17,1
+baywheels:21883e7a-ea31-4cfc-843a-ca8263b39fda,Bay Wheels,Salesforce Transit Center,37.787492,-122.398285,SF-G29-1,1
+baywheels:2189018761230098634,Bay Wheels,VIRTUAL STATION: Salesforce Transit Center,37.787644,-122.398097,2189018761230098634,1
+baywheels:2189026831304052314,Bay Wheels,VIRTUAL STATION: Mechanics Monument Plaza,37.791208,-122.399301,2189026831304052314,1
+baywheels:218e755d-c0d3-4b33-8afc-b4b0e8ab3a41,Bay Wheels,Saint James St at 9th St,37.343208,-121.88439,SJ-L11,1
+baywheels:2194949114935930774,Bay Wheels,VIRTUAL STATION: Pier 1/2 at The Embarcadero,37.796361,-122.394632,2194949114935930774,1
+baywheels:2194949114935930776,Bay Wheels,VIRTUAL STATION: Howard St at Beale St,37.790305,-122.393893,2194949114935930776,1
+baywheels:2194949114935930778,Bay Wheels,VIRTUAL STATION: Bayshore Caltrain,37.708774,-122.401601,2194949114935930778,1
+baywheels:2204500764299285150,Bay Wheels,VIRTUAL STATION: Salesforce Tower,37.789446,-122.396928,2204500764299285150,1
+baywheels:2207126171341300784,Bay Wheels,VIRTUAL STATION: Ferry Plaza,37.794365,-122.392955,2207126171341300784,1
+baywheels:2207126171341300786,Bay Wheels,VIRTUAL STATION: Pier 27,37.804901,-122.402482,2207126171341300786,1
+baywheels:2207165879735501198,Bay Wheels,Tom Bates Sports Complex,37.877771,-122.308903,BK-A0,1
+baywheels:2207169922458800964,Bay Wheels,Berkeley Marina,37.864576,-122.312303,BK-D0,1
+baywheels:2207520553663472890,Bay Wheels,Tenth St at Gilman St,37.88086,-122.29723,BK-A2,1
+baywheels:2207522012723670392,Bay Wheels,Curtis St at Gilman St,37.881231,-122.290045,BK-A3,1
+baywheels:2207522891867018436,Bay Wheels,James Kenney Park,37.872682,-122.297148,BK-C2,1
+baywheels:2207523653401177472,Bay Wheels,Strawberry Creek Park,37.865241,-122.286323,BK-D3,1
+baywheels:2207524862234330434,Bay Wheels,Josephine St at Sonoma Ave,37.885341,-122.275643,BK-A6,1
+baywheels:2207525527954261324,Bay Wheels,Grove Park,37.856067,-122.272779,BK-G6,1
+baywheels:2207526600977425746,Bay Wheels,Hearst Ave at Gayley Rd,37.875411,-122.25728,BK-C10,1
+baywheels:2207527442247873704,Bay Wheels,Clark Kerr Campus,37.864631,-122.250284,BK-F11,1
+baywheels:2217058896873392140,Bay Wheels,Kearny St at California St,37.792836,-122.404561,SF-E27-2,1
+baywheels:2223382723007694206,Bay Wheels,Vallejo St at Stockton St - Two Segments,37.798583,-122.408835,SF-C26-2,1
+baywheels:2223383405092548562,Bay Wheels,Polk St at Clay St - Two Segments,37.792396,-122.421079,SF-E23-2,1
+baywheels:2230146385428906858,Bay Wheels,San Francisco Zoo,37.735335,-122.505489,SF-U1,1
+baywheels:2230147459874709432,Bay Wheels,Main St at Howard St,37.790882,-122.393846,SF-F29-3,1
+baywheels:2230149960811159412,Bay Wheels,Clay St at Davis St,37.795377,-122.398278,SF-D28-2,1
+baywheels:2239030482140352648,Bay Wheels,California St at Dwight Way,37.862338,-122.278618,BK-F5,1
+baywheels:2262000004460752026,Bay Wheels,Jefferson Square Park,37.781334,-122.427167,SF-H21,1
+baywheels:2264274964225258560,Bay Wheels,VIRTUAL STATION: San Francisco Public Library,37.778809,-122.415888,2264274964225258560,1
+baywheels:2270244675446288362,Bay Wheels,Page St at Fillmore St - Two Segments,37.773099,-122.430668,SF-K20-2,1
+baywheels:2270277468874946994,Bay Wheels,Cortland Ave at Gates St - Two Segments,37.738981,-122.414061,SF-V23-2,1
+baywheels:2270277647933958990,Bay Wheels,Waller St at Clayton St - Two Segments,37.768897,-122.448469,SF-L16,1
+baywheels:2270278005745859004,Bay Wheels,Columbus Ave at North Point St - Two Segments,37.80609,-122.418531,SF-A24-3,1
+baywheels:2270282227170840950,Bay Wheels,VIRTUAL STATION: Hardly Strictly 2026,37.766347,-122.493342,2270282227170840950,1
+baywheels:2275340015448001066,Bay Wheels,Owens St at Gene Friend Way,37.768357,-122.394838,SF-M29,1
+baywheels:2276813699384591098,Bay Wheels,E 12th St at 2nd Ave,37.797366,-122.25759,OK-L8-1,1
+baywheels:2279469971628338496,Bay Wheels,Treasure Island Ferry Terminal A,37.816079,-122.371523,TI-A,1
+baywheels:2279470469844544838,Bay Wheels,Treasure Island Ferry Terminal B,37.81731,-122.372543,TI-B,1
+baywheels:2279477252243150202,Bay Wheels,Avenue A at Johnson St,37.821336,-122.374374,TI-C,1
+baywheels:2279477719749340550,Bay Wheels,Island Cove Market,37.82612,-122.37041,TI-D,1
+baywheels:2279478066292392758,Bay Wheels,Avenue E Playground,37.827414,-122.373723,TI-E,1
+baywheels:2279478418479711036,Bay Wheels,Gateway Ave at Gateview Court,37.829768,-122.373605,TI-F,1
+baywheels:2279478765987176628,Bay Wheels,Hilltop Park,37.810064,-122.368482,TI-G,1
+baywheels:2285780417384430716,Bay Wheels,Steiner St at Waller St - Two Segments,37.771168,-122.432034,SF-K20-3,1
+baywheels:2285781735171918886,Bay Wheels,Francisco St at Stockton St - Two Segments,37.805043,-122.410318,SF-A26-2,1
+baywheels:2285783306588484060,Bay Wheels,Jones St at Sacramento St,37.792443,-122.414406,SF-E24,1
+baywheels:2285786411849839078,Bay Wheels,Laguna St at Union St - Two Segments,37.797581,-122.430491,SF-C20-3,1
+baywheels:2285788659393770638,Bay Wheels,Union St at Steiner St - Two Segments,37.797019,-122.437252,SF-C19,1
+baywheels:2285789560060867056,Bay Wheels,Divisadero St at Beach St - Two Segments,37.803591,-122.443557,SF-A17,1
+baywheels:2285790702284164502,Bay Wheels,Polk St at Filbert St,37.799832,-122.422652,SF-C22-2,1
+baywheels:2287716218007105648,Bay Wheels,Pierce St at Chestnut St - Two Segments,37.800267,-122.439469,SF-B18,1
+baywheels:22a9d86b-ba44-4f2f-b167-355f99c7968c,Bay Wheels,7th St at King St,37.771229,-122.400886,SF-L27-2,1
+baywheels:236c090a-68d6-4e2a-8a93-9d701ec242d9,Bay Wheels,Allyne Park,37.797249,-122.427457,SF-C21,1
+baywheels:23a2bad4-3ea1-4545-87eb-acbee3efccfc,Bay Wheels,The Embarcadero at Sansome St,37.80477,-122.403234,SF-A27,1
+baywheels:25e8f173-3c6f-43d5-9806-af1c72f6f3d8,Bay Wheels,Ashby BART,37.852477,-122.270213,BK-H6,1
+baywheels:270425db-c369-4d4b-b8de-fae86c896a3c,Bay Wheels,West Oakland BART,37.805551,-122.294802,OK-N1,1
+baywheels:27045384-791c-4519-8087-fce2f7c48a69,Bay Wheels,N Morrison Ave at W Julian St,37.333677,-121.908618,SJ-K6,1
+baywheels:272f64c8-d2aa-4fe8-8fcd-9853367dc8b8,Bay Wheels,Spruce St at California St,37.786578,-122.453423,SF-F15,1
+baywheels:2815280a-8263-4537-a944-4fdc32774fde,Bay Wheels,7th Ave at Cabrillo St,37.77512,-122.464998,SF-J12,1
+baywheels:28844b82-850f-4e02-95c6-59d6076e8516,Bay Wheels,4th St at Mission Bay Blvd S,37.770314,-122.391237,SF-L30-1,1
+baywheels:28925943-fddd-4f98-86ef-9f8dbd9bc62d,Bay Wheels,26th Ave at International Blvd,37.781123,-122.232991,OK-M14,1
+baywheels:28988488-fb74-4bbc-9e69-613698b2dd8c,Bay Wheels,Cahill Park,37.329119,-121.904576,SJ-M6,1
+baywheels:2aa2a8ee-2f2b-4a1a-8c28-f239c1b520b1,Bay Wheels,4th St at Long Bridge St,37.773752,-122.391427,SF-K30-3,1
+baywheels:2b140c2a-c038-4983-9290-d801db8a13f5,Bay Wheels,Alamo Square,37.777547,-122.433274,SF-J19,1
+baywheels:2b935f1b-2659-4d82-a348-6a3bb083914d,Bay Wheels,Sutter St at Montgomery St,37.790029,-122.401972,SF-F28-5,1
+baywheels:2c00d99d-7518-4ecd-ab53-63e7a34034f6,Bay Wheels,Parkmoor Ave at Race St,37.316736,-121.910005,SJ-O4,1
+baywheels:2c3d0e1d-f278-48df-b887-4723d4bcbefe,Bay Wheels,20th St at Dolores St,37.758238,-122.426094,SF-P21,1
+baywheels:2c7560e6-62c6-4403-8b97-8016471948b5,Bay Wheels,Julian St at The Alameda,37.332233,-121.912516,SJ-K5,1
+baywheels:2d63ccd8-6a9a-49de-9404-2ebb9ac3bf59,Bay Wheels,North Point St at Powell St,37.806929,-122.411536,SF-A25,1
+baywheels:2dbb5c93-f749-47b9-bcad-ce6c3b26ba35,Bay Wheels,Jackson St at 11th St,37.800002,-122.266438,OK-L7,1
+baywheels:2dfbc387-8432-4ac3-9526-fc79b5046eb8,Bay Wheels,Egbert Ave at Jennings St,37.722601,-122.39227,SF-AA28,1
+baywheels:2e4f2c49-1201-4d77-ba41-9917293f1eeb,Bay Wheels,Brighton Ave at Ocean Ave,37.723426,-122.455102,SF-Z13,1
+baywheels:2ed84bed-e42a-4f0d-a059-78a709748616,Bay Wheels,24th St at Chattanooga St,37.751802,-122.426502,SF-Q21-2,1
+baywheels:2f20969c-74f7-4b6a-8e23-d4d1a31b75f5,Bay Wheels,Division St at Potrero Ave,37.769263,-122.407054,SF-L26,1
+baywheels:30429aed-9a47-4fd9-87fa-0db835aa8265,Bay Wheels,17th St at Santa Clara St,37.343985,-121.874385,SJ-L13,1
+baywheels:31146111-fc8f-4107-9087-1a160eefaa54,Bay Wheels,Rockridge BART,37.844113,-122.251852,OK-B4,1
+baywheels:3144f47a-86f7-40f6-9ff0-5c8120babf6a,Bay Wheels,O'Farrell St at Divisadero St,37.782405,-122.439446,SF-H18,1
+baywheels:314fd7e5-4335-4b89-ac9d-2c099bc33d9f,Bay Wheels,Folsom St at 15th St,37.767037,-122.415442,SF-M24,1
+baywheels:316f6785-47aa-4e37-b81b-3cf829bf5120,Bay Wheels,Market St at 40th St,37.830545,-122.273937,OK-G2,1
+baywheels:31871354-8b20-4566-9044-f70ac57026dc,Bay Wheels,53rd St at Hollis St,37.836182,-122.28718,EM-C2,1
+baywheels:318b8d9d-cf10-41a5-988a-860a07f0543d,Bay Wheels,Haste St at Telegraph Ave,37.866058,-122.258837,BK-E9-2,1
+baywheels:31d616be-a4ad-48ec-b8be-c08650a50136,Bay Wheels,Tehama St at 1st St,37.788032,-122.395626,SF-G29-3,1
+baywheels:3213dcdb-2ba7-46ad-b358-258a34bde9e0,Bay Wheels,Post St at Kearny St,37.788975,-122.403452,SF-F27,1
+baywheels:32974dc6-2aea-45d3-ae66-06f02f45ecaa,Bay Wheels,Almaden Blvd at San Fernando St,37.331415,-121.8932,SJ-M8-1,1
+baywheels:34254a87-40e5-462a-804f-20dab65726e4,Bay Wheels,Clay St at Lyon St,37.789279,-122.445069,SF-F17-1,1
+baywheels:3437ead2-e5e0-4e1c-86cf-d925a96b2260,Bay Wheels,Valencia St at 24th St,37.752428,-122.420628,SF-Q22-2,1
+baywheels:3494fb75-e57c-491f-a6e7-c2440c3a37e3,Bay Wheels,Berkeley Way at Walnut St,37.873322,-122.267006,BK-C8,1
+baywheels:35e3bf9b-4c65-4f2b-9d46-32afe9fe82d9,Bay Wheels,Mason St at Halleck St,37.803968,-122.455079,SF-A15,1
+baywheels:3612155a-0fb2-4e66-8bab-f81979bfe54a,Bay Wheels,Ellis St at Polk St,37.784164,-122.41893,SF-G23,1
+baywheels:36d93f40-149d-4b0d-ab4c-ea4aad093937,Bay Wheels,Leavenworth St at Broadway,37.796471,-122.416858,SF-D24,1
+baywheels:36ecea1d-48aa-416b-96d3-7698658759e5,Bay Wheels,Irving St at 21st Ave,37.763527,-122.479492,SF-M8,1
+baywheels:37283176-b2eb-4577-a6bd-b821e0057bda,Bay Wheels,8th St at Hooper St,37.767257,-122.400329,SF-M27,1
+baywheels:3794a34d-764a-4af1-80db-1b0e0ce13fed,Bay Wheels,1st St at Younger Ave,37.35503,-121.904436,SJ-G10,1
+baywheels:37cf6b02-5cb0-4461-bf45-0ae60a1a2fb7,Bay Wheels,18th Ave at California St,37.785111,-122.477667,SF-F9,1
+baywheels:380aa51b-4c0a-4388-ad78-37edf7338a3e,Bay Wheels,Spear St at Folsom St,37.78963,-122.390335,SF-F30-2,1
+baywheels:3845994c-9953-44ce-b75b-43d4cb5216e8,Bay Wheels,Ninth St at Parker St,37.858868,-122.291209,BK-F2,1
+baywheels:38a02670-3056-43fb-8271-20fbf6baa538,Bay Wheels,Church St at Duboce Ave,37.769818,-122.429148,SF-L20,1
+baywheels:38a24ab3-8b5e-4d6d-804b-d4e89d19601e,Bay Wheels,Townsend St at 5th St,37.775235,-122.397437,SF-K28,1
+baywheels:38a49a05-7382-4a28-b6b1-b57c6fe99745,Bay Wheels,Eureka Valley Recreation Center,37.759211,-122.436797,SF-O18,1
+baywheels:393ec80c-da84-4d7a-9452-e77f8de7caf2,Bay Wheels,San Pedro St at Hedding St,37.352601,-121.905733,SJ-H9,1
+baywheels:394b8db0-00f7-47b8-b85c-a36fd0de8340,Bay Wheels,Turk Blvd at Stanyan St,37.777609,-122.454622,SF-J14,1
+baywheels:3a415706-d63c-4a35-9b1c-bb9127ddc925,Bay Wheels,Otis St at Brady St,37.772219,-122.419976,SF-K23,1
+baywheels:3bc86f37-b447-4c09-93bc-d98785d3e49c,Bay Wheels,Fillmore St at Jefferson St,37.805376,-122.437261,SF-A19,1
+baywheels:3c09035e-28d3-4031-9148-51c08343856b,Bay Wheels,4th St at Harrison St,37.781112,-122.39989,SF-I28,1
+baywheels:3c12fd1d-c7fc-4570-8fa3-1449c096b818,Bay Wheels,Mercado Way at Sierra Rd,37.371162,-121.881282,SJ-G15,1
+baywheels:3c2ae472-6b36-42ce-be4d-f99208a7e8b0,Bay Wheels,Webster St at O'Farrell St,37.783521,-122.431158,SF-H20,1
+baywheels:3ccf483a-ed9f-4327-bf9b-d72b4170ebfc,Bay Wheels,17th St at Dolores St,37.763015,-122.426497,SF-N21,1
+baywheels:3d923c3c-46ea-4a46-84b7-e95916cdb0bd,Bay Wheels,MLK Jr Way at University Ave,37.871719,-122.273068,BK-C6,1
+baywheels:3e04af83-e5cb-4472-95b5-1fc9caefa6fb,Bay Wheels,Webster St at 19th St,37.80697,-122.266588,OK-K6,1
+baywheels:3e870ef6-b3ee-4e56-9d22-156fdb2f8155,Bay Wheels,West St at Brockhurst St,37.822684,-122.272924,OK-H3-2,1
+baywheels:3ebc4f3f-2941-47cd-a173-83f01a91bf57,Bay Wheels,Autumn Parkway at Coleman Ave,37.341335,-121.903183,SJ-J8,1
+baywheels:40205ede-0c43-44ab-8c9c-0d8ecd9f854e,Bay Wheels,Channing Way at San Pablo Ave,37.862817,-122.290295,BK-E3,1
+baywheels:40aad9cb-3190-4190-b73f-95aa661cec18,Bay Wheels,Jackson Playground,37.765058,-122.398995,SF-N28,1
+baywheels:41b2200f-7915-410b-95c6-084bc4d3dee8,Bay Wheels,Detroit St at Hearst Ave,37.730655,-122.444305,SF-X16,1
+baywheels:41c6b82b-2e59-4fa2-a7ad-f6cd0bcd9130,Bay Wheels,Stanyan St at Geary Blvd,37.780949,-122.456303,SF-H14,1
+baywheels:42019e90-fa74-4a77-9051-5dfed81a32de,Bay Wheels,45th St at Manila,37.833294,-122.256224,OK-E5,1
+baywheels:422ab254-5c2c-4a9c-9368-a49e8dab3ebf,Bay Wheels,Bay Pl at Vernon St,37.81225,-122.260719,OK-I6,1
+baywheels:42952b44-cb91-43dd-bdbd-34e4f2a39046,Bay Wheels,Mission Bay Kids Park,37.772301,-122.393028,SF-L29,1
+baywheels:4298a24b-394a-491d-9d8f-df90f381b187,Bay Wheels,Mosswood Park,37.824893,-122.260437,OK-G5,1
+baywheels:429a3ffa-e0df-4497-b6e9-91e3ccb12c1c,Bay Wheels,Ellsworth St at Russell St,37.857608,-122.261605,BK-G8,1
+baywheels:434e592c-be93-4300-b76a-98de4cd3326e,Bay Wheels,Steiner St at California St,37.788569,-122.435401,SF-F19,1
+baywheels:43974bf5-147b-4348-aed6-eb29626cb1cf,Bay Wheels,Bay St at Fillmore St,37.802664,-122.436064,SF-B19,1
+baywheels:44647200-5fea-47fc-a629-c1884554afb8,Bay Wheels,Font Blvd at Arballo Dr,37.722001,-122.482735,SF-Z6,1
+baywheels:453a6d0d-31ce-4204-b2e1-2f9532e4b356,Bay Wheels,4th St at San Carlos St,37.3328,-121.88385,SJ-N10-1,1
+baywheels:45d77294-6643-4ba4-bd8b-2e8c27430dfe,Bay Wheels,Park Ave at Race St,37.326011,-121.912327,SJ-M5,1
+baywheels:46b4ef45-b06b-40eb-9fdf-9bc8ff104a4f,Bay Wheels,Bestor Art Park,37.323678,-121.874119,SJ-Q11,1
+baywheels:46f36a3a-f550-4fe0-bfe8-b94fddaf95d8,Bay Wheels,Auzerais Ave at Los Gatos Creek Trail,37.321182,-121.90309,SJ-N6,1
+baywheels:47894de7-32c7-48ac-aa44-57c8def8a7f3,Bay Wheels,Frida Kahlo Way at Cloud Cir,37.725477,-122.452286,SF-Y14,1
+baywheels:47f5b0d6-a2db-482c-9680-10759094c4a4,Bay Wheels,Emeryville Town Hall,37.831191,-122.285628,EM-D3,1
+baywheels:47fcca45-c6c5-4665-9f34-8852ca3c3ae8,Bay Wheels,24th St BART,37.751992,-122.41898,SF-Q23-3,1
+baywheels:482f48f4-7ed6-4e69-a778-a2aba0f39c80,Bay Wheels,4th St at 16th St,37.767045,-122.390833,SF-M30,1
+baywheels:48c7a222-5ed0-4b31-b520-4b6bfc5ca54d,Bay Wheels,9th Ave at Geary Blvd,37.781841,-122.467636,SF-G11,1
+baywheels:48ce0031-e9e2-4336-a60c-d9fd6d6403a2,Bay Wheels,North Point St at Polk St,37.805442,-122.42313,SF-A22,1
+baywheels:48e675de-7b94-49ff-bb5e-fa146c243599,Bay Wheels,Bushrod Park,37.846516,-122.265304,OK-B2,1
+baywheels:492edeb7-7c9f-4845-b5cc-442faedb3a56,Bay Wheels,13th St at Webster St,37.802688,-122.269146,OK-L6-2,1
+baywheels:4938bd2c-37c1-4be9-9ad3-3b3d3d589248,Bay Wheels,34th Ave at Balboa St,37.775681,-122.494064,SF-J5,1
+baywheels:49754dc9-1925-4020-a599-704c9f064b03,Bay Wheels,11th St at Natoma St,37.773507,-122.41604,SF-K24,1
+baywheels:4990eb75-f06e-4737-b5e8-03f8f45ffe66,Bay Wheels,S Van Ness Ave at Market St,37.774814,-122.418954,SF-J23-2,1
+baywheels:49cb42b6-8a2e-4e19-a4b5-0f70c5b45d39,Bay Wheels,8th St at Brannan St,37.771431,-122.405787,SF-K26,1
+baywheels:4a0d887c-7e9d-4f15-a28b-aeeff05f81b6,Bay Wheels,Beale St at Harrison St,37.787963,-122.391808,SF-G30-1,1
+baywheels:4a6b5ab4-b2d8-4657-b93f-a71bc7007283,Bay Wheels,San Pablo Park,37.855783,-122.283127,BK-G4,1
+baywheels:4c05cf62-fcee-4f55-960f-aeccd2b09735,Bay Wheels,10th Ave at E 15th St,37.792714,-122.24878,OK-L11,1
+baywheels:4c98bff8-3bd8-480e-ac8f-25fa4b09f84e,Bay Wheels,Brannan St at Colin P Kelly Jr St,37.782259,-122.391465,SF-I30-2,1
+baywheels:4cfebcba-c209-4f34-bcd3-2e6c4cdaee34,Bay Wheels,Sanchez St at 17th St,37.763242,-122.430675,SF-N20-2,1
+baywheels:4d1990b2-f487-43be-b436-018ad73ab0dd,Bay Wheels,Fulton St at Ashby Ave,37.855492,-122.263561,BK-H8,1
+baywheels:4d2b40cb-88e2-4371-8532-b1e52e797c8c,Bay Wheels,Harrison St at 17th St,37.763847,-122.413004,SF-N24-2,1
+baywheels:4e704be5-b76d-44a5-8d05-a9ba3e5ae20e,Bay Wheels,Bird Ave at Willow St,37.311284,-121.896325,SJ-Q5,1
+baywheels:4f7840d9-aca0-4a53-8664-e9e043d21a72,Bay Wheels,Fulton St at Laguna St,37.778342,-122.426374,SF-I21,1
+baywheels:4fea6876-e80d-4a29-9966-820ac15cd3b4,Bay Wheels,Doyle St at 59th St,37.841924,-122.288045,EM-A2,1
+baywheels:50518b51-6910-4f71-bb20-7b0d0fc4f4b7,Bay Wheels,Telegraph Ave at 58th St,37.844493,-122.261351,OK-B3,1
+baywheels:51c15f4f-80bb-4c55-9675-70c184bb4318,Bay Wheels,Farnam St at Fruitvale Ave,37.778058,-122.2254,OK-M16,1
+baywheels:51e8e63d-0883-47e0-b280-210e0c990a49,Bay Wheels,10th Ave at Irving St,37.764224,-122.467377,SF-M11,1
+baywheels:5215d3e4-b85a-4499-a460-1b038f7a2bf1,Bay Wheels,Page St at Scott St,37.772354,-122.435857,SF-K19,1
+baywheels:5292350c-9e2a-4d8d-bed5-b2738edc1551,Bay Wheels,Lyon St at Fell St,37.773562,-122.442571,SF-K17,1
+baywheels:534d8e3d-3814-48c9-b25e-1d2b8205fcd9,Bay Wheels,Backesto Park,37.352887,-121.88605,SJ-J12-2,1
+baywheels:53bea4e6-b907-424c-b519-d286ffb713d8,Bay Wheels,Mission Dolores Park,37.76142,-122.426435,SF-O21,1
+baywheels:53d1c097-50e3-494d-bddc-bdab49c7c39b,Bay Wheels,San Salvador St at 9th St,37.333955,-121.877349,SJ-N11,1
+baywheels:54c91186-8493-44d1-ac4f-435350fee797,Bay Wheels,San Francisco Public Library,37.778799,-122.415963,SF-I24,1
+baywheels:578169a8-b821-427d-934e-0b5329577ea4,Bay Wheels,22nd St at Dolores St,37.754979,-122.425785,SF-Q21-1,1
+baywheels:578f166a-d83f-4730-b12d-f1384b7b8c44,Bay Wheels,Grove St at Gough St,37.77787,-122.422953,SF-J22-2,1
+baywheels:57b62dd0-e022-47a7-ad7e-340fbe98188a,Bay Wheels,Alemany Blvd at Silver Ave,37.730174,-122.432896,SF-X19,1
+baywheels:586dce76-7324-4117-9c58-7ed6d00151bf,Bay Wheels,Washington St at Van Ness Ave,37.79298,-122.423302,SF-E22,1
+baywheels:59a78eb1-a501-4145-b21f-bc2397898905,Bay Wheels,22nd St at William St,37.339853,-121.863649,SJ-N14,1
+baywheels:59cb1eda-68ac-43fd-a05a-9250d7f9ace3,Bay Wheels,Lincoln Blvd at Graham St,37.80175,-122.456363,SF-B14,1
+baywheels:5a895f98-fd79-4db0-b19f-e2d312acf148,Bay Wheels,Funston Ave at Clement St,37.782442,-122.471987,SF-G10-1,1
+baywheels:5c17e1c8-5d21-4309-afcb-e69da27acf31,Bay Wheels,San Jose City Hall,37.337391,-121.886995,SJ-M10-1,1
+baywheels:5d2b4506-3169-4f9a-af15-31c78768917a,Bay Wheels,Virginia St at Shattuck Ave,37.876573,-122.269528,BK-B7,1
+baywheels:5ea1329c-9fe6-4c24-9de7-34967a9fa428,Bay Wheels,59th St at Horton St,37.840945,-122.29136,EM-A1,1
+baywheels:5f13426c-73f2-4272-a498-f11ff007e8d3,Bay Wheels,College Ave at Taft Ave,37.8418,-122.251535,OK-B5,1
+baywheels:5f90cd60-c199-4919-a20c-a2e417627b9d,Bay Wheels,Berry St at 4th St,37.775993,-122.393006,SF-K29-1,1
+baywheels:5fa346e2-1fcf-4abb-8e83-4602ac69cb05,Bay Wheels,Lyon St at Lombard St,37.798198,-122.447414,SF-C16-2,1
+baywheels:5fdc3d6d-e9c8-47cf-874e-d2f012cfb217,Bay Wheels,Snow Park,37.807813,-122.264496,OK-J6-2,1
+baywheels:6064907e-3871-4b2c-829b-d01406cee6fb,Bay Wheels,San Antonio Park,37.79014,-122.242373,OK-L12,1
+baywheels:60e50c5b-b924-4c2d-83bb-c8fe97e6c4c3,Bay Wheels,Grant Ave at Sutter St,37.78971,-122.405484,SF-F26-2,1
+baywheels:6156f831-ca96-459d-aafe-685420751e4d,Bay Wheels,Howard St at 8th St,37.776513,-122.411306,SF-J25,1
+baywheels:615bca10-5b2a-4b7e-876c-04c4d3d9e360,Bay Wheels,Precita Park,37.747281,-122.41139,SF-S24,1
+baywheels:618c724d-9025-470b-8621-4500a9b69773,Bay Wheels,Vine St at Shattuck Ave,37.880222,-122.269592,BK-A7,1
+baywheels:618f7cf2-3478-4607-9081-71f3a314f56f,Bay Wheels,Polk St at Post St,37.787002,-122.420053,SF-F23,1
+baywheels:6197f964-9002-4ddb-b4df-70d0bcf25ee9,Bay Wheels,22nd St at Potrero Ave,37.756808,-122.405943,SF-P26,1
+baywheels:6200707a-ffec-4dde-b142-4df69780264f,Bay Wheels,10th St at Mission St,37.355693,-121.892251,SJ-H12,1
+baywheels:6327ad76-fdd0-4ea8-a09a-f1bccca719b3,Bay Wheels,The Embarcadero at Steuart St,37.791401,-122.391038,SF-F30-1,1
+baywheels:63758c7b-dfd9-4548-92a2-28fe8efb2faa,Bay Wheels,Golden Gate Ave at Franklin St,37.780806,-122.421906,SF-I22,1
+baywheels:63b2136c-c947-473e-977e-8cc0e6347699,Bay Wheels,Webster St at Clay St,37.790803,-122.43259,SF-E20,1
+baywheels:64ce6633-9ea3-4dc1-b33f-c9d14c523a6a,Bay Wheels,San Francisco City Hall,37.778833,-122.418159,SF-I23-2,1
+baywheels:664a552b-479c-40c3-b702-6b0b63751ce3,Bay Wheels,Greenwich St at Webster St,37.799208,-122.434122,SF-C20,1
+baywheels:6732f1f5-616c-46bc-81e6-67c5319b3c73,Bay Wheels,Battery St at Filbert St,37.802055,-122.401715,SF-B28-2,1
+baywheels:673c88d0-961a-45ff-b394-ac9a33e58d55,Bay Wheels,Jersey St at Church St,37.750923,-122.427566,SF-R20,1
+baywheels:676591be-48bc-4653-995a-c4536e793135,Bay Wheels,Locust St at Grant St,37.32298,-121.887931,SJ-P8,1
+baywheels:67b039eb-ea61-46c0-8da5-1f56de4ad9ca,Bay Wheels,Santa Clara St at Almaden Blvd,37.333988,-121.894902,SJ-M9-2,1
+baywheels:67ed16db-4800-4671-bba4-e8ef52d6d74e,Bay Wheels,Broadway at Coronado Ave,37.835788,-122.251621,OK-D5,1
+baywheels:68c89d1f-407a-4550-a2b7-ecf0ad7ee422,Bay Wheels,San Carlos St at Meridian Ave,37.323345,-121.913497,SJ-M4,1
+baywheels:6977a0c8-f59f-4d97-9868-e7b20cc2fdad,Bay Wheels,19th Street BART,37.809369,-122.267951,OK-K5-2,1
+baywheels:6994e1e6-bb3c-4309-8207-52e6004a7302,Bay Wheels,Newbury Park Dr at King Rd,37.365536,-121.867966,SJ-H17,1
+baywheels:6ab85eb1-e112-4c57-8a44-110120d68a1d,Bay Wheels,Civic Center BART,37.781074,-122.411738,SF-I25,1
+baywheels:6b38a901-f4ae-4aef-b958-3b6efe69e9d6,Bay Wheels,Woolsey St at Sacramento St,37.850578,-122.278175,BK-I5,1
+baywheels:6b89ea9f-180b-4954-8eab-6cfeb2b66027,Bay Wheels,23rd Ave at Foothill Blvd,37.785192,-122.234382,OK-L14,1
+baywheels:6bcc6da3-b25b-4fea-9c30-3eb88e282574,Bay Wheels,Delmas Ave and San Fernando St,37.330264,-121.897702,SJ-M8-2,1
+baywheels:6c176d42-fea5-4df1-80eb-66a99cc73a21,Bay Wheels,George St at 1st St,37.347593,-121.899662,SJ-I9,1
+baywheels:6c4a9d85-6ef7-43fc-82a5-172d1a045539,Bay Wheels,Evans Ave at Mendell St,37.740048,-122.383436,SF-V31,1
+baywheels:6d0651c2-022b-4e4d-add0-a1bda32e6725,Bay Wheels,Union Square,37.789005,-122.408655,SF-F26,1
+baywheels:6e52cb4a-6cd5-4d29-ad74-68e3b6aa854f,Bay Wheels,Indiana St at Cesar Chavez St,37.750434,-122.390447,SF-S29,1
+baywheels:6e7a5099-b2ba-40d4-9a24-29e0ae7dfd4b,Bay Wheels,Potrero del Sol Park,37.75168,-122.40525,SF-R26,1
+baywheels:7018fb4d-6799-4a20-8ea4-739f789cd096,Bay Wheels,10th St at Fallon St,37.797673,-122.262997,OK-L8,1
+baywheels:702e67bf-a75e-4352-8b20-425a19c1845c,Bay Wheels,Great Highway at Balboa St,37.775211,-122.511208,SF-H0,1
+baywheels:70b61cdb-7b5d-4455-84e4-9b9c697b6740,Bay Wheels,El Embarcadero at Grand Ave,37.808715,-122.249251,OK-I9,1
+baywheels:70cd5518-091f-4331-a80e-53df97db1a81,Bay Wheels,Parker St at Fulton St,37.862464,-122.264791,BK-F8,1
+baywheels:713e3a3a-c5a6-4f48-a122-c536326bc954,Bay Wheels,Milvia St at Derby St,37.860125,-122.269384,BK-F7,1
+baywheels:717e6e13-e1b2-4c13-944d-823a556c1635,Bay Wheels,Lakeshore Ave at Trestle Glen Rd,37.811081,-122.243268,OK-H9-2,1
+baywheels:71944da6-f667-4ca6-ace6-70765d46a529,Bay Wheels,Post St at Baker St,37.783973,-122.442878,SF-G17,1
+baywheels:71a4bb9f-1cec-4b1e-9534-51e82c9201d0,Bay Wheels,Alemany Blvd at Francis St,37.727395,-122.435474,SF-Y18,1
+baywheels:71af92f2-0999-4917-b7da-36e122a8f967,Bay Wheels,Arlington St at Roanoke St,37.734966,-122.429772,SF-W19-2,1
+baywheels:72266876-876c-41a9-a1d7-c4b4306b42c3,Bay Wheels,10th St at University Ave,37.869069,-122.29342,BK-D2,1
+baywheels:73295cf1-c5e1-41dd-8cd7-eab6512e8a34,Bay Wheels,37th St at West St,37.826696,-122.271797,OK-G3,1
+baywheels:73fccaab-205c-4b1e-a547-5fb0f2a58056,Bay Wheels,McAllister St at Baker St,37.777388,-122.441952,SF-J17,1
+baywheels:743f63f9-ee7d-46b9-9b71-2ac8ed0a4a26,Bay Wheels,Montgomery St at Pacific Ave,37.797176,-122.403627,SF-D27-2,1
+baywheels:748ac5c0-bb8c-4a55-9c56-6c91b2e859e1,Bay Wheels,MacArthur Ave at Fernandez St,37.796593,-122.455688,SF-C14,1
+baywheels:74e8630e-7e2a-447f-ae87-5c9898c7346a,Bay Wheels,23rd St at Telegraph Ave,37.812581,-122.268573,OK-J5,1
+baywheels:753e3e72-9498-4eef-a006-be1848cb36b3,Bay Wheels,William St at 10th St,37.332794,-121.875926,SJ-O12,1
+baywheels:759c388e-ab9b-40c2-ae96-ee5190264916,Bay Wheels,22nd St at Valencia St,37.75528,-122.421137,SF-Q22-1,1
+baywheels:759daccc-7f53-4b29-ab07-cf2d75a10610,Bay Wheels,Jack London Square,37.796248,-122.279352,OK-N5,1
+baywheels:75f6691a-df0a-4d7a-8b35-e5ffe33add4f,Bay Wheels,Broadway at Battery St,37.798572,-122.400869,SF-C28-2,1
+baywheels:7655722c-16c0-4996-9d92-4848ece2fc35,Bay Wheels,2nd Ave at E 18th St,37.800214,-122.25381,OK-K9,1
+baywheels:76709a87-13a8-4df3-a971-073c79fcf6b0,Bay Wheels,Channing Way at Shattuck Ave,37.865847,-122.267443,BK-E7,1
+baywheels:7686b58c-88a3-4ca8-a898-d4bcccf520b3,Bay Wheels,Webster St at 2nd St,37.795195,-122.27397,OK-N6,1
+baywheels:76d741e6-6b22-4d6a-a16f-8dbd7ab51c6f,Bay Wheels,Broadway at 40th St,37.827757,-122.256716,OK-F5,1
+baywheels:76d7eeec-413a-4940-9bc2-8222d35f8fdc,Bay Wheels,College Ave at Alcatraz Ave,37.851376,-122.252523,BK-I10,1
+baywheels:77476eaf-b0a1-473b-8e68-9d6a312545b1,Bay Wheels,Marston Campbell Park,37.809824,-122.280192,OK-K3,1
+baywheels:77948e35-f1c6-4ff9-9d8c-787a16b20a27,Bay Wheels,40th St at Piedmont Ave,37.825785,-122.25347,OK-F6,1
+baywheels:789f4684-fb14-456b-ad02-87ee28d80ff1,Bay Wheels,Adeline St at 40th St,37.831277,-122.278267,EM-D4,1
+baywheels:790da352-5aaa-4bb9-8453-e8ec2f78c038,Bay Wheels,Telegraph Ave at Alcatraz Ave,37.850222,-122.260172,OK-A2,1
+baywheels:7adb5dde-e34a-4964-98d3-f64a940beacb,Bay Wheels,Downtown Berkeley BART,37.870206,-122.268613,BK-D7-1,1
+baywheels:7ae6ad74-9212-4a2b-bb52-aba03cb533e2,Bay Wheels,Santa Clara St at 7th St,37.339146,-121.884105,SJ-M11-1,1
+baywheels:7b2083d3-b1bb-4ef3-ba53-bebc831bd0a4,Bay Wheels,Lombard St at Columbus Ave,37.802767,-122.413276,SF-B25,1
+baywheels:7baa314e-6125-4943-b469-40cd66776104,Bay Wheels,Ellis St at Pierce St,37.781982,-122.43577,SF-H19,1
+baywheels:7c086aa7-c33f-47e5-ace9-74c40807c409,Bay Wheels,10th St at Empire St,37.349426,-121.887619,SJ-J12-1,1
+baywheels:7c7ac914-40e5-426d-b9c4-f12b1a556be8,Bay Wheels,The Embarcadero at Vallejo St,37.799953,-122.398525,SF-C28-1,1
+baywheels:7cec0a12-76ab-4472-b38c-8e8ad02688a5,Bay Wheels,Ninth St at Heinz Ave,37.852998,-122.289446,BK-H3,1
+baywheels:7d15210b-55fb-4456-8281-781cfa9d5594,Bay Wheels,Waller St at Shrader St,37.768384,-122.451967,SF-L15,1
+baywheels:7d463937-ff3e-4fb2-802a-f5b7cca1159e,Bay Wheels,Bryant St at 6th St,37.775834,-122.402692,SF-J27,1
+baywheels:7d59176c-49dd-4b07-a5ab-bcc109974db3,Bay Wheels,23rd St at Taylor St,37.360001,-121.878778,SJ-I14,1
+baywheels:7d8f4de7-d726-4af2-95b5-33032136239a,Bay Wheels,Empire St at 1st St,37.344882,-121.896965,SJ-J9,1
+baywheels:7dd926da-25ee-48fd-9de7-ad59a83f94a8,Bay Wheels,Post St at Divisadero St,37.784419,-122.439361,SF-G18,1
+baywheels:7dfd8e07-81a8-4734-bc70-5e47aadbfa5a,Bay Wheels,9th St at San Fernando St,37.338395,-121.880797,SJ-M11-3,1
+baywheels:7dfe1c94-5eae-41a7-ad42-3d3f4c7610a3,Bay Wheels,Delano Ave at Oneida Ave,37.722382,-122.44381,SF-Z16,1
+baywheels:7f44afe0-3e39-41d5-a73d-121395143d81,Bay Wheels,14th Ave at Geary Blvd,37.780364,-122.472809,SF-G10-2,1
+baywheels:8013d0b6-dd3a-4f9f-9fee-a1e6e21aef90,Bay Wheels,Bryant St at 2nd St,37.783176,-122.393378,SF I29-1,1
+baywheels:82ad4cff-001f-49a8-88fa-a5a63d64b9a2,Bay Wheels,Divisadero St at Lombard St,37.799175,-122.442729,SF-C18,1
+baywheels:83b33e8d-bf8c-4a2a-8ee3-942834af27b4,Bay Wheels,Laguna St at Hayes St,37.776247,-122.426203,SF-J21,1
+baywheels:83f44c93-d153-49b3-a8af-a6b4a7ea85db,Bay Wheels,65th St at Hollis St,37.846784,-122.291376,EM-C1,1
+baywheels:840ab61e-f6aa-4174-9881-5d57201ce1b9,Bay Wheels,Folsom St at Main St,37.789073,-122.392179,SF-F30-3,1
+baywheels:84b1ea89-19b6-4f78-92e2-2a161f75e67e,Bay Wheels,Market St at Steuart St,37.794525,-122.39488,SF-E29-2,1
+baywheels:84dfbc77-fe18-4e2c-9f89-9edb8aeaee2c,Bay Wheels,16th St at Prosper St,37.764285,-122.431804,SF-N20-1,1
+baywheels:8517bd49-73e1-4b27-8686-d9f38a1f1ec3,Bay Wheels,The Embarcadero at Pier 38,37.782926,-122.387921,SF-H30,1
+baywheels:86e91819-05c0-4150-ab16-83d8480dc7f4,Bay Wheels,29th St at Tiffany Ave,37.744024,-122.422363,SF-T22,1
+baywheels:86fae8b7-9d4f-499a-9437-422a07103c57,Bay Wheels,Scott St at Golden Gate Ave,37.779115,-122.436862,SF-I19,1
+baywheels:87168190-5491-47c8-bb9b-187ddf6052c3,Bay Wheels,Terry Francois Blvd at Warriors Way,37.769095,-122.386333,SF-M30-2,1
+baywheels:874736bb-35c8-48e8-a4d7-e8e811d418da,Bay Wheels,48th Ave at Cabrillo St,37.772954,-122.509071,SF-J1,1
+baywheels:874b7cea-2d90-4978-bc49-b9a38b597f81,Bay Wheels,Bancroft Way at Telegraph Ave,37.868911,-122.258786,BK-E9-1,1
+baywheels:885754e6-88c9-46ed-9376-f1b035a71b54,Bay Wheels,21st St at 5th Ave,37.800459,-122.247459,OK-K10,1
+baywheels:88fe4d18-7a30-4ffa-8e6d-9c8aa708e30f,Bay Wheels,Ellis St at Leavenworth St,37.784653,-122.414201,SF-G24,1
+baywheels:891b961d-b674-49be-9579-71f5feb4598d,Bay Wheels,Paseo De San Antonio at 2nd St,37.333798,-121.886943,SJ-M10-3,1
+baywheels:891d3a5f-05ab-45f2-8427-b74a1ec12d5b,Bay Wheels,Koshland Park,37.773443,-122.427158,SF-K21,1
+baywheels:8941eac9-fb07-4d76-b623-fae2af79139e,Bay Wheels,5th St at Taylor St,37.350902,-121.895843,SJ-I10,1
+baywheels:8971b4a0-9868-422f-904c-d4c180fc34ae,Bay Wheels,Anza St at Collins St,37.78068,-122.450012,SF-H15,1
+baywheels:8a7e7744-c516-46b9-b079-2a6d3afc2383,Bay Wheels,27th St at San Pablo Ave,37.817886,-122.275959,OK-I3,1
+baywheels:8b2524c3-cc5f-4a3d-97f6-224a540d3ecc,Bay Wheels,Golden Gate Ave at Polk St,37.781361,-122.41853,SF-I23-1,1
+baywheels:8b4f5169-6d0c-4d43-aa31-d243c5aec7ec,Bay Wheels,Yerba Buena Center for the Arts,37.784872,-122.400876,SF-H27-1,1
+baywheels:8d2b8bc1-39ed-43c4-83ca-6da147d76bea,Bay Wheels,Mint St at Mission St,37.78228,-122.407313,SF-H26-2,1
+baywheels:8d63ada7-a461-44c8-999d-4a8a45117e90,Bay Wheels,Madison St at 17th St,37.804037,-122.262409,OK-K7,1
+baywheels:8dcf7ae3-7e20-4424-b515-b785799c70e9,Bay Wheels,4th St at Gene Friend Way,37.768872,-122.391109,SF-M30-4,1
+baywheels:8e8eb1c3-1792-46e7-9c03-eb60e4271a52,Bay Wheels,Webster St at Union St,37.797439,-122.433989,SF-C20-2,1
+baywheels:8f34c934-e51e-4b0f-810c-916618b6cd90,Bay Wheels,Washington St at 8th St,37.800754,-122.274894,OK-M5,1
+baywheels:8f409200-2adf-4b2d-b675-6befa5adc6e3,Bay Wheels,Horton St at 40th St,37.829705,-122.28761,EM-D2,1
+baywheels:8fccc336-6544-4c73-a096-282131267f78,Bay Wheels,Almaden Blvd at Balbach St,37.326846,-121.889201,SJ-O9,1
+baywheels:906d869e-f513-4c60-ab76-15e2ddc68632,Bay Wheels,Franklin Square,37.764544,-122.410349,SF-N25,1
+baywheels:90e4028e-afee-480f-b327-4e7cc40f6796,Bay Wheels,Howard St at 6th St,37.780265,-122.406644,SF-I26-2,1
+baywheels:90f3a6f3-b34b-48fa-b162-d7fdffd9637f,Bay Wheels,Balboa Park BART,37.722818,-122.447236,SF-AA15,1
+baywheels:91ab197f-ceb5-4dbe-b907-532afa8db43b,Bay Wheels,Funston Ave at Fulton St,37.773587,-122.471357,SF-J10,1
+baywheels:9202aa09-26ee-4220-9281-c66b7bbe7b38,Bay Wheels,Cesar Chavez St at Dolores St,37.747858,-122.424986,SF-S21,1
+baywheels:92045ce2-112c-4cd9-ae42-39aac4f43e86,Bay Wheels,Market St at 24th St,37.81606,-122.278244,OK-J3,1
+baywheels:924ea8a9-841d-43b5-99a9-bff7ca8d4b64,Bay Wheels,San Pablo Ave at MLK Jr Way,37.811351,-122.273422,OK-K4,1
+baywheels:930e63db-726c-4276-b3c3-fc51f32b3ddd,Bay Wheels,North Berkeley BART,37.873856,-122.282988,BK-C5,1
+baywheels:930fe54f-5572-4900-8910-6041386560bf,Bay Wheels,Market St at Dolores St,37.769244,-122.426964,SF-L21,1
+baywheels:938f4dc0-e393-47e8-9449-3a82b2445662,Bay Wheels,Skyport Dr at Technology Dr,37.365227,-121.916815,SJ-D9,1
+baywheels:93d95ded-d49e-43bc-b7fe-6ce556569088,Bay Wheels,Lenfest Rd at Mabury Rd,37.365088,-121.871612,SJ-H16,1
+baywheels:940751e9-8763-4929-9f03-080b95e35a52,Bay Wheels,Potrero Ave at Mariposa St,37.763281,-122.407377,SF-N26,1
+baywheels:9477b039-8d61-4917-b03a-43efb7d55c90,Bay Wheels,Jerrold Ave at 3rd St,37.738901,-122.389525,SF-V29,1
+baywheels:94b81aae-caf3-4ad6-867f-353057ad98d5,Bay Wheels,Buchanan St at North Point St,37.804432,-122.433523,SF-A20,1
+baywheels:94c877d2-f064-4373-b372-3f8997a07f30,Bay Wheels,South San Jose State,37.320316,-121.870099,SJ-R11,1
+baywheels:971307f6-5491-4112-beac-6b6960af6c0d,Bay Wheels,Telegraph Ave at 49th St,37.83588,-122.262751,OK-D4,1
+baywheels:9818c353-b93e-4775-b23c-d602913945ca,Bay Wheels,Clement St at 32nd Ave,37.781722,-122.492844,SF-G5,1
+baywheels:987bd538-e619-4284-beb8-c13c65fcf38b,Bay Wheels,Front St at California St,37.793096,-122.398836,SF-E28-2,1
+baywheels:99665404-d98e-472c-9f68-0016be3601db,Bay Wheels,Berkeley Civic Center,37.86906,-122.270556,BK-D7-2,1
+baywheels:998afb43-2436-4f11-9ed1-380c9abc3e55,Bay Wheels,Emeryville Public Market,37.840521,-122.293528,EM-B1,1
+baywheels:9a97cfb1-8882-4dfc-a075-2c22d646e457,Bay Wheels,Mississippi St at 17th St,37.764794,-122.39476,SF-N29,1
+baywheels:9ac7060b-f5d5-4ae4-be01-2571b1419d3f,Bay Wheels,Foothill Blvd at Harrington Ave,37.77993,-122.217728,OK-K17,1
+baywheels:9b4f6ef0-4568-4f52-8226-ec8432b75802,Bay Wheels,5th Ave at Anza St,37.779488,-122.463142,SF-H12,1
+baywheels:9cac67a2-9219-455e-b3db-c771311c5b33,Bay Wheels,23rd St at San Bruno Ave,37.754522,-122.404039,SF-Q26,1
+baywheels:9cb2f8b5-0d32-4a15-a4f1-3990595156de,Bay Wheels,Dover St at 57th St,37.84263,-122.267738,OK-C2,1
+baywheels:9d47758e-44c7-4a16-a66a-efe7f942e7d1,Bay Wheels,Turk St at Fillmore St,37.78045,-122.431946,SF-I20,1
+baywheels:9d4c484b-5e48-4115-8f87-e3f19b08c9d4,Bay Wheels,Jennings St at Revere Ave,37.729209,-122.386687,SF-Y30,1
+baywheels:9d5eb122-9e8b-49db-bf9c-a73c9e88c8d2,Bay Wheels,Oakdale Ave at Phelps St,37.73704,-122.394498,SF-V28,1
+baywheels:9da2121d-d8a8-464d-a396-cd41c9487bc4,Bay Wheels,Stanford Ave at Hollis St,37.838443,-122.288665,EM-B2,1
+baywheels:9e3efff1-3d42-46fd-8206-4021277ba6c2,Bay Wheels,Frank H Ogawa Plaza,37.804562,-122.271738,OK-L5,1
+baywheels:9fae2998-e458-47f8-9c7c-978e01f05330,Bay Wheels,The Embarcadero at Bryant St,37.787332,-122.38811,SF-G30-2,1
+baywheels:a00d04e6-0159-466a-b3ab-23f9550f418c,Bay Wheels,Cyril Magnin St at Ellis St,37.785876,-122.408923,SF-G26,1
+baywheels:a0406a84-2708-4727-84bf-9ca96894ef45,Bay Wheels,11th St at Bryant St,37.77003,-122.411726,SF-L25,1
+baywheels:a0b6621e-016f-4a91-918c-2140bfd9813c,Bay Wheels,Telegraph Ave at 27th St,37.816073,-122.267886,OK-I5,1
+baywheels:a1e0b4b2-2c5c-4201-a78c-9e8a2152ab4e,Bay Wheels,Powell St BART South,37.783899,-122.408445,SF-H26,1
+baywheels:a247eef9-7ee3-4827-8ddb-fbd8daca7a0b,Bay Wheels,Genoa St at 55th St,37.839649,-122.271756,OK-D2,1
+baywheels:a40fc1eb-e8e9-4d41-8f77-71365f0d9064,Bay Wheels,Folsom St at 1st St,37.78711,-122.39485,SF-G29-2,1
+baywheels:a4176220-2f51-47dd-82c4-342dc97867bd,Bay Wheels,Fulton St at Bancroft Way,37.868135,-122.265937,BK-E8,1
+baywheels:a4ea165b-5dcf-4b41-ac2d-68718f98b147,Bay Wheels,Derby St at College Ave,37.86176,-122.253677,BK-F10,1
+baywheels:a5c3e383-f1b0-449f-8ad4-96291f38c636,Bay Wheels,Webster St at Post St,37.785599,-122.431605,SF-G20,1
+baywheels:a5c8beca-df86-4cac-8229-ac1d7b010401,Bay Wheels,15th St at Valencia St,37.766602,-122.421863,SF-M22-2,1
+baywheels:a646ab7e-7396-4009-abb8-0b51171325ff,Bay Wheels,Bancroft Way at College Ave,37.869394,-122.25433,BK-D10,1
+baywheels:a6bfff23-97d9-4a9d-b999-dd85168d8812,Bay Wheels,South Park St at 3rd St,37.78076,-122.394989,SF-I29-2,1
+baywheels:a6c2bd25-bdaf-4548-baeb-e203cfa52b3e,Bay Wheels,Quesada Ave at 3rd St,37.733301,-122.391525,SF-X29,1
+baywheels:a7a6f245-fb70-495f-9598-89fa03d120f7,Bay Wheels,Saint Joseph's Ave at Geary Blvd,37.782574,-122.442203,SF-H17,1
+baywheels:a7da1857-747a-4507-9d8f-2a9f95f0babf,Bay Wheels,San Francisco Caltrain Station - King St,37.776311,-122.394495,SF-J29-3,1
+baywheels:a81b1594-ce38-4374-b256-3f183c8e12bc,Bay Wheels,Folsom St at 3rd St,37.78383,-122.39887,SF-H28,1
+baywheels:a845426e-b1fe-4dab-b7a5-b6e581f4d7dc,Bay Wheels,14th St at Mandela Pkwy,37.810743,-122.291415,OK-L1,1
+baywheels:a96032c0-9ff2-4fbe-8f03-6b3f9816947d,Bay Wheels,Asbury St at The Alameda,37.338022,-121.919478,SJ-I5,1
+baywheels:a967125a-632a-4423-8ccd-61e9fe92b02f,Bay Wheels,Hospital St at Mariposa St,37.764783,-122.390897,SF-N30,1
+baywheels:a9c46d92-b21e-489a-b922-3deb4ec1ab35,Bay Wheels,Market St at 10th St,37.776619,-122.417385,SF-J23-1,1
+baywheels:aa6d4372-55f7-451a-a9ab-a546001fd8f7,Bay Wheels,Folsom St at 19th St,37.760594,-122.414817,SF-O24,1
+baywheels:aacc087a-f075-4682-a0df-be4c30c4a632,Bay Wheels,Guerrero Park,37.745955,-122.422161,SF-S22-2,1
+baywheels:ab03623f-6fe9-4e9b-b38b-6e98513082d1,Bay Wheels,Brannan St at 7th St,37.772438,-122.403924,SF-K27-2,1
+baywheels:ab8cc22e-0f34-4476-bf81-293cbbb2e69c,Bay Wheels,Kerley Dr at Rosemary St,37.360854,-121.906834,SJ-F10,1
+baywheels:ac5e3053-b3f5-4396-9114-7650b67c7090,Bay Wheels,14th St at Filbert St,37.80875,-122.283282,OK-L3,1
+baywheels:adda58ee-59a9-4586-8210-da874168a93b,Bay Wheels,Willow St at Vine St,37.31845,-121.883172,SJ-Q9,1
+baywheels:afa2db8d-61bb-461a-8019-d5cd2aa1ec25,Bay Wheels,Berry St at King St,37.771762,-122.398438,SF-L28,1
+baywheels:afd6eb75-31a1-4efc-8049-b5617fc2b51f,Bay Wheels,Terry Francois Blvd at Mission Bay Blvd N,37.771767,-122.386689,SF-L31-1,1
+baywheels:b09fd293-4364-4ce6-9341-0ced58486c5a,Bay Wheels,Bird Ave at Coe Ave,37.315158,-121.897833,SJ-P6,1
+baywheels:b0f5f6bc-86db-4670-be8d-4112719fbd71,Bay Wheels,34th St at Telegraph Ave,37.822468,-122.265971,OK-H4-3,1
+baywheels:b15389ba-6c9e-4c5a-bd3b-e4539b8b908c,Bay Wheels,Page St at Masonic Ave,37.771135,-122.445341,SF-K16,1
+baywheels:b1a957d2-5e0e-4a99-bca3-7f3db21d30eb,Bay Wheels,Broderick St at Oak St,37.773063,-122.439078,SF-K18,1
+baywheels:b2e9118f-aafb-49fb-b237-4ba08e21f51f,Bay Wheels,San Francisco Ferry Building,37.795392,-122.394203,SF-E29-1,1
+baywheels:b31a7464-fb7f-4554-a89b-ef8b4c97a367,Bay Wheels,College Ave at Bryant Ave,37.838127,-122.251271,OK-C5,1
+baywheels:b32262f7-54fe-4ea7-9859-e761407169a5,Bay Wheels,Eucalyptus Dr at 20th Ave,37.731085,-122.476163,SF-W8,1
+baywheels:b3af6593-57d4-4b9a-ba7a-b2d8051bc6b9,Bay Wheels,20th St at Bryant St,37.759162,-122.410048,SF-O25-2,1
+baywheels:b3c834af-571f-4fee-808b-ae2a7c018b5c,Bay Wheels,Rhode Island St at 17th St,37.76436,-122.402638,SF-N27,1
+baywheels:b43472b6-2dfc-451e-a668-abc1a1099b6e,Bay Wheels,Shattuck Ave at Hearst Ave,37.873676,-122.268487,BK-C7,1
+baywheels:b4717e68-fb91-4e74-819f-4a9580a84ca5,Bay Wheels,62nd St at Claremont Ave,37.849435,-122.252541,OK-A4,1
+baywheels:b48ebe9a-8d7b-4ac1-b0da-db5978404330,Bay Wheels,Father Alfred E Boeddeker Park,37.784078,-122.411926,SF-H25,1
+baywheels:b513d838-5423-490c-bf7d-9f20771cf529,Bay Wheels,Arguello Blvd at Geary Blvd,37.781468,-122.458806,SF-G13,1
+baywheels:b53670c4-7b44-4b35-88da-c8763a8802a2,Bay Wheels,Folsom St at 7th St,37.776561,-122.408037,SF-J26-2,1
+baywheels:b6190b6b-1f42-4b69-ab79-d6cfa18adea7,Bay Wheels,Jersey St at Castro St,37.75056,-122.43377,SF-R19,1
+baywheels:b65fc6af-b92c-41c5-8c63-e26cdfa3cda1,Bay Wheels,14th St at Mission St,37.768227,-122.420359,SF-M22-1,1
+baywheels:b6d76c7a-2082-430b-8403-da5db00becaf,Bay Wheels,N 14th St at E Santa Clara St,37.342663,-121.877292,SJ-L12,1
+baywheels:b6e253b2-285d-4363-ae46-24e7c221cc08,Bay Wheels,West St at 40th St,37.830223,-122.27095,OK-F3,1
+baywheels:b8398469-a2ba-4d86-8f5a-07f9883796bd,Bay Wheels,Lakeside Dr at 14th St,37.801319,-122.262642,OK-L7-2,1
+baywheels:b8c5214e-5d26-47d0-aba5-d62ef145d083,Bay Wheels,Alameda St at Henry Adams St,37.768545,-122.404237,SF-M26-2,1
+baywheels:b8cadddb-5ca8-43ec-98f3-2276e036950b,Bay Wheels,Gish Rd at 1st St,37.361867,-121.909315,SJ-E10,1
+baywheels:b96ee0c1-a83b-4f0c-9eae-4592672b3e86,Bay Wheels,Broadway at 30th St,37.819381,-122.261928,OK-H5,1
+baywheels:ba25987f-399d-49ce-9354-52785e48ea13,Bay Wheels,2nd St at Townsend St,37.780526,-122.390288,SF-I30,1
+baywheels:ba3699d9-448e-4246-aa88-b7543383af4e,Bay Wheels,McKinnon Ave at 3rd St,37.736296,-122.38997,SF-W29,1
+baywheels:ba6302c6-3960-48c0-99c7-27936e2d1275,Bay Wheels,Illinois St at Cesar Chavez St,37.750167,-122.386542,SF-S30,1
+baywheels:bae9be55-04d4-4641-9781-3d1c4b6950f1,Bay Wheels,Saint James Park,37.339301,-121.889937,SJ-L10,1
+baywheels:bb54f5c8-5578-4167-9599-8e55154de4fd,Bay Wheels,5th St at Virginia St,37.325998,-121.87712,SJ-P10,1
+baywheels:bd05ae96-7adc-422d-84ea-697cd3b73afc,Bay Wheels,7th St at Empire St,37.347452,-121.890492,SJ-J11,1
+baywheels:bd217291-f4ad-4e1d-8c13-e27d39a35fef,Bay Wheels,5th St at San Salvador St,37.332039,-121.881766,SJ-N10-3,1
+baywheels:bd5a77f6-ebbe-496b-9887-069c87c7a423,Bay Wheels,Haste St at College Ave,37.866521,-122.253844,BK-E10,1
+baywheels:bde0daf3-435d-4e6a-a477-ec9a4b4c17f7,Bay Wheels,Market St at 45th St,37.834174,-122.272968,OK-F2-2,1
+baywheels:be15716e-f097-437b-8738-1db234d03b5e,Bay Wheels,17th Ave at Geary Blvd,37.78072,-122.476104,SF-G9,1
+baywheels:bf116a73-3718-46c1-ac14-c295963150ae,Bay Wheels,Market St at Franklin St,37.773793,-122.421239,SF-K22-1,1
+baywheels:bf463e48-e629-4fed-9e7e-551e5c5a1af7,Bay Wheels,55th St at Telegraph Ave,37.840186,-122.261822,OK-C3,1
+baywheels:bf7e294f-11cc-4b4a-9a37-036d0dc0f648,Bay Wheels,38th Ave at Balboa St,37.775522,-122.498498,SF-J3,1
+baywheels:bfb90ed7-6039-4c61-9b13-fb60b1786dde,Bay Wheels,McAllister St at Arguello Blvd,37.775328,-122.458104,SF-J13,1
+baywheels:c0bc3212-1e26-438b-9ebd-ea1d1c8e92ef,Bay Wheels,Goettingen St at Bacon St,37.726943,-122.4066,SF-Y25,1
+baywheels:c0d7ba8d-145a-40fc-aa06-f4c06fc49edb,Bay Wheels,Heron's Head Park,37.740322,-122.376784,SF-V32,1
+baywheels:c0f36b61-82e5-4f63-9a28-1fa11f0149c9,Bay Wheels,Raymond Bernal Jr Memorial Park,37.356834,-121.895936,SJ-H11,1
+baywheels:c11e189e-080a-40ba-a0a4-98920af4806b,Bay Wheels,1st St at San Carlos St,37.331168,-121.886938,SJ-N10-2,1
+baywheels:c2169cbb-4ff3-405a-a656-729171b13d47,Bay Wheels,Holloway Ave at Arellano Ave,37.72095,-122.478859,SF-Z7,1
+baywheels:c3f56bed-65e3-425b-999e-82b3a4f73aeb,Bay Wheels,Shattuck Ave at Telegraph Ave,37.833539,-122.263694,OK-E4,1
+baywheels:c4c4484d-0e18-44d4-a992-c5d0550ba94d,Bay Wheels,Williams Ave at 3rd St,37.729279,-122.392896,SF-Y29,1
+baywheels:c52ca98a-70c6-42da-9867-4f35060b5d2e,Bay Wheels,San Fernando St at 4th St,37.335885,-121.88566,SJ-M10-2,1
+baywheels:c53990d7-f965-40f4-b305-3435e1c95a71,Bay Wheels,23rd St at Santa Clara St,37.34648,-121.86857,SJ-M14,1
+baywheels:c6fc1429-ff65-428a-920c-f07aacdf51e8,Bay Wheels,Lafayette Park,37.791966,-122.429315,SF-E21,1
+baywheels:c7879d87-34c8-4b23-9c07-250fb012bd4b,Bay Wheels,30th St at San Jose Ave,37.742314,-122.423181,SF-T21,1
+baywheels:c8a342d4-3bf7-4619-9ae1-9b382d5440e1,Bay Wheels,Greenwich St at Franklin St,37.800287,-122.425786,SF-B21,1
+baywheels:c8b190cd-c4a1-4597-bb18-3d9cc786e9cb,Bay Wheels,Euclid Ave at Hearst Ave,37.875321,-122.260155,BK-C9,1
+baywheels:caadcda3-bbdb-4cc5-825a-7e3d79ea921e,Bay Wheels,San Carlos St at Market St,37.330698,-121.888979,SJ-N9,1
+baywheels:cae028f4-b136-4297-8f28-559986e3f810,Bay Wheels,Harrison St at 20th St,37.758862,-122.412544,SF-P24,1
+baywheels:cb20f487-2e7d-4c11-9f19-2b669ff9fd7f,Bay Wheels,Green St at Van Ness Ave,37.797628,-122.423535,SF-C22,1
+baywheels:cb84be53-d226-47fc-aa81-789c037361d4,Bay Wheels,Grand Ave at Webster St,37.811377,-122.265192,OK-J6-1,1
+baywheels:cd4b4099-e2f5-4d46-bc1f-ed96d22548cc,Bay Wheels,Shattuck Ave at 55th St,37.840364,-122.264488,OK-D3-1,1
+baywheels:cd7359fc-6798-48ed-af32-9d5f6cff9ffa,Bay Wheels,18th St at Noe St,37.761047,-122.432642,SF-O19,1
+baywheels:cdc26b4b-f9dc-4b00-8cf4-1665b5bf8afd,Bay Wheels,16th St Mission BART North,37.764839,-122.420141,SF-N22-1B,1
+baywheels:ce264eb5-ebfe-4a03-8bd3-e319c32614ec,Bay Wheels,Lake Merritt BART,37.79732,-122.26532,OK-M7,1
+baywheels:cf1d4581-61da-4ade-97d5-2f856cdb0aad,Bay Wheels,Fruitvale BART,37.775639,-122.22523,OK-N17,1
+baywheels:cf56994c-cdd6-4586-9f56-eea2f51e81ae,Bay Wheels,Mechanics Monument Plaza,37.7913,-122.399051,SF-F28-1,1
+baywheels:cf792877-0b6a-4594-b388-8eb06599b549,Bay Wheels,Willow St at Blewett Ave,37.309014,-121.900011,SJ-Q4,1
+baywheels:cfda2dee-2f6c-400d-a1a7-ba1b2bdc6aee,Bay Wheels,Sonora Ave at 1st St,37.36406,-121.911732,SJ-E9,1
+baywheels:d006bbb9-ba51-4958-9c4f-cdd78527bfa1,Bay Wheels,Duboce Park,37.769219,-122.434166,SF-L19,1
+baywheels:d09b983e-bbce-4501-9e3c-7dc0fe605ff3,Bay Wheels,Gennessee St at Monterey Blvd,37.731657,-122.451122,SF-W14,1
+baywheels:d12ba265-5bfe-4a00-a19a-a7299822bd65,Bay Wheels,Fountain Alley at S 2nd St,37.336188,-121.889277,SJ-M10-4,1
+baywheels:d1e31ce1-f129-48e0-bfe9-ba2674ed2daa,Bay Wheels,University Ave at Fourth St,37.867743,-122.299738,BK-D1,1
+baywheels:d28bb0a7-8dc5-49be-86c7-9a3395eed019,Bay Wheels,The Alameda at Bush St,37.331932,-121.904888,SJ-L7-2,1
+baywheels:d533df76-e03c-4ef3-b928-968aaed45823,Bay Wheels,Grove St at Divisadero St,37.775923,-122.43777,SF-J18,1
+baywheels:d5eedd49-f998-4b8a-9d1a-22853da216aa,Bay Wheels,Grand Ave at Perkins St,37.808894,-122.25646,OK-I8,1
+baywheels:d6422284-e433-48c5-bf00-751c299189c8,Bay Wheels,Jackson St at 5th St,37.348759,-121.894798,SJ-J10,1
+baywheels:d68c980f-e659-4407-8e69-fea3ea84476a,Bay Wheels,Devine St at San Pedro St,37.338671,-121.895644,SJ-L9-2,1
+baywheels:d6c452d5-88d5-48e2-8028-d46134c2beb8,Bay Wheels,Pierce Ave at Market St,37.327581,-121.884559,SJ-O10,1
+baywheels:d6ced8f4-977a-441a-86f0-27381b495794,Bay Wheels,16th St Mission BART South,37.764685,-122.419927,SF-N22-1A,1
+baywheels:d6ebe802-3db6-4106-b3c7-4791c801a91f,Bay Wheels,In Chan Kaajal Park,37.763735,-122.415524,SF-N23,1
+baywheels:d75591d7-080d-46cb-8ada-0fbe6af676fc,Bay Wheels,Stockton Ave at Lenzen Ave,37.336775,-121.909149,SJ-J6,1
+baywheels:d79ae08e-a8d2-4aad-9f98-9b20afb8f6e0,Bay Wheels,Tehama St at 2nd St,37.786519,-122.397567,SF-G28-1,1
+baywheels:d82d9e94-bb62-4001-b6ad-50603199554d,Bay Wheels,Cruise Terminal at Pier 27,37.804648,-122.402087,SF-B28,1
+baywheels:d87d0852-6abb-428b-86dd-d470c64c8ff7,Bay Wheels,Taylor St at 9th St,37.353062,-121.891937,SJ-I11,1
+baywheels:d88b1cad-d8e4-4eff-9897-9dabbc43bcbb,Bay Wheels,China Basin St at 3rd St,37.772,-122.38997,SF-K30-2,1
+baywheels:d8b96e4a-7123-41db-a02c-e4ce48302578,Bay Wheels,McCoppin St at Valencia St,37.77168,-122.422301,SF-K22-2,1
+baywheels:daac8a55-dd65-4a1e-b0b9-65ec5002c812,Bay Wheels,SAP Center,37.332692,-121.900084,SJ-L7-1,1
+baywheels:dc2f7685-c3e3-4536-b78b-740479cbb207,Bay Wheels,San Jose Diridon Station,37.329732,-121.901782,SJ-M7-1,1
+baywheels:dc464713-3263-40bd-a059-af2efd7a4b9a,Bay Wheels,San Carlos St at 11th St,37.336466,-121.876613,SJ-N12-1,1
+baywheels:dcb5ad16-caa9-4d40-b279-6d36152069a2,Bay Wheels,2nd St at Folsom St,37.785199,-122.396217,SF-H29,1
+baywheels:dcf29fa9-3304-4f6f-90eb-ef48ada9dbfe,Bay Wheels,52nd St at MLK Jr Way,37.837369,-122.267656,OK-D3-2,1
+baywheels:dd34aaa2-dd91-4d83-9f92-e8a2f1cc2f93,Bay Wheels,Carl St at Cole St,37.765942,-122.449228,SF-M15,1
+baywheels:dd3ef1c7-d691-4b1f-a2d2-a9b04363ad49,Bay Wheels,Valencia St at Clinton Park,37.76901,-122.422248,SF-L22,1
+baywheels:ddc41c7f-69d7-48a9-a992-d0c543fd6f5e,Bay Wheels,4th Ave at E 12th St,37.795913,-122.255547,OK-L9,1
+baywheels:ddc82a89-0b7e-41a7-ba69-05e3776d13cf,Bay Wheels,6th Ave at E 12th St,37.794396,-122.253842,OK-L10,1
+baywheels:df2bc9c0-0377-46c8-83ea-ef7ef9dcdb4d,Bay Wheels,32nd St at Adeline St,37.823847,-122.281193,OK-H2,1
+baywheels:df4b01d6-90bb-4faa-8437-d0391b8d115b,Bay Wheels,7th Ave at Clement St,37.782439,-122.465377,SF-G12,1
+baywheels:dfaaaa16-03ba-40b5-8360-6ebfc97ea541,Bay Wheels,Lane St at Revere Ave,37.731491,-122.390432,SF-X30,1
+baywheels:e01b3ae0-0543-484f-9085-bff4af3c174c,Bay Wheels,North Point St at Grant Ave,37.807171,-122.409279,SF-A26,1
+baywheels:e061c062-a4eb-4a4d-a19c-a6c6e3e03e1d,Bay Wheels,Laurel St at California St,37.786611,-122.450052,SF-F16,1
+baywheels:e0ae39c6-90d9-4302-8da9-582cdaaa2a60,Bay Wheels,Glen Park BART,37.732813,-122.43414,SF-W19,1
+baywheels:e1242828-b89b-4d56-a78e-6a34fd7d3c00,Bay Wheels,Brannan St at 4th St,37.777934,-122.396973,SF-J28-2,1
+baywheels:e2b8752f-c441-4d30-8bcf-f78b378c7c2d,Bay Wheels,Octavia Blvd at Page St,37.774018,-122.423809,SF-J22-1,1
+baywheels:e4921f52-7a6c-4baa-b057-ddc7051980ca,Bay Wheels,Jefferson St at 14th St,37.805207,-122.275156,OK-L4,1
+baywheels:e4e5d6b1-a335-41a9-8efe-4c4d9294d6e2,Bay Wheels,Townsend St at 7th St,37.771058,-122.402717,SF-L27,1
+baywheels:e5741f79-1c88-4f19-8f34-59b4ab198375,Bay Wheels,2100 Powell St,37.839543,-122.298718,EM-B0-2,1
+baywheels:e5b0aca4-2ce6-49f8-82e8-8eed6e004147,Bay Wheels,Washington St at Kearny St,37.795402,-122.404689,SF-D27,1
+baywheels:e5b1f228-5347-47fc-a079-c1df0e8668f1,Bay Wheels,Sunol St at San Carlos St,37.323451,-121.905976,SJ-N5,1
+baywheels:e60d1fa9-6274-4137-9fa2-160a32e29afa,Bay Wheels,Townsend St at 6th St,37.773238,-122.399998,SF-K28-3,1
+baywheels:e66227f7-bd49-46be-b5ee-ce6518ac9dd4,Bay Wheels,Hubbell St at 16th St,37.766594,-122.398198,SF-M28,1
+baywheels:e6e22821-4578-4bae-94d8-b1dabf0cd0cd,Bay Wheels,Williams Ave at Apollo St,37.730079,-122.398804,SF-Y27,1
+baywheels:e70c8987-0178-46f2-941f-1fd0eb306ed9,Bay Wheels,25th Ave at Irving St,37.763443,-122.483554,SF-M7,1
+baywheels:e7691d93-eed6-4388-b681-00ae0b455d23,Bay Wheels,22nd St Caltrain Station,37.757704,-122.391885,SF-P30,1
+baywheels:e81efb0f-faee-43dd-b8e0-1e1f0cad61f1,Bay Wheels,Metro Dr at Technology Dr,37.367678,-121.918794,SJ-C9,1
+baywheels:e82e7160-d8fb-452b-8f27-c0f75926d080,Bay Wheels,Commercial St at Montgomery St,37.794246,-122.402855,SF-E27,1
+baywheels:e8bf72d0-c2cc-4e22-b678-4e715c2bd9ff,Bay Wheels,Divisadero St at Clay St,37.789588,-122.440683,SF-E18,1
+baywheels:e98999ee-5c3d-48b8-8735-baf6518ad915,Bay Wheels,Grove St at Masonic Ave,37.774804,-122.446649,SF-J16,1
+baywheels:e9b45d4b-900e-4d9f-bb75-74dcea012859,Bay Wheels,Isabella St at San Pablo Ave,37.814988,-122.274844,OK-J4,1
+baywheels:ea11aa7f-c070-46a4-a074-70604340efa2,Bay Wheels,San Francisco Caltrain Station - Townsend St,37.776598,-122.395282,SF-J29,1
+baywheels:ea2a009b-6a83-4b81-ba35-c175c492f4f4,Bay Wheels,Delmas Ave at Virginia St,37.319988,-121.89322,SJ-P7,1
+baywheels:ea3a94b3-f37e-4d32-afaf-e8bc1f89342f,Bay Wheels,Funston Ave at Irving St,37.763934,-122.470651,SF-M10,1
+baywheels:ea511b7f-eae4-4ee8-9bba-ee7445e5133a,Bay Wheels,19th St at William St,37.338468,-121.866521,SJ-N14-2,1
+baywheels:ea88423e-8147-4d3e-a51f-22430d3d728c,Bay Wheels,Foothill Blvd at Fruitvale Ave,37.783757,-122.222603,OK-L16,1
+baywheels:eb283c26-5d6b-4da4-a2ac-f0bfe3329856,Bay Wheels,Columbia Ave at Bird Ave,37.324126,-121.89972,SJ-N7,1
+baywheels:ec02b98c-1713-4033-9466-47146c77d476,Bay Wheels,London St at Geneva Ave,37.716161,-122.440106,SF-BB17,1
+baywheels:ec61cf51-8375-4959-9f51-b225e317abb7,Bay Wheels,Frederick St at Arguello Blvd,37.765783,-122.457637,SF-M13,1
+baywheels:ed1bf0f9-aa06-4f57-8cd6-5775ff3c29f0,Bay Wheels,Clay St at Battery St,37.795001,-122.39997,SF-E28,1
+baywheels:ed438146-1615-45c6-bf54-07e2de0adcf1,Bay Wheels,Jackson St at Polk St,37.79416,-122.421568,SF-E23,1
+baywheels:ed707a89-a68d-4921-a4cb-16c268e45a5b,Bay Wheels,San Fernando St at 7th St,37.337122,-121.883215,SJ-M11-2,1
+baywheels:ef04d469-63f4-464a-946f-056da6318051,Bay Wheels,Oregon St at Adeline St,37.857567,-122.267558,BK-G7,1
+baywheels:f0083331-9bf8-407f-bba2-ab00c8968db9,Bay Wheels,Arguello Blvd at Edward St,37.778487,-122.458645,SF-H13,1
+baywheels:f1987d85-0da3-4a03-b947-8c6c72947f32,Bay Wheels,Telegraph Ave at Carleton St,37.86232,-122.258801,BK-F9,1
+baywheels:f1ee54eb-4abe-4158-9c82-53bcc640fc77,Bay Wheels,Telegraph Ave at 19th St,37.808702,-122.269927,OK-K5-1,1
+baywheels:f24186f7-5c85-4be8-8328-55de576a88db,Bay Wheels,Carroll Ave at 3rd St,37.725372,-122.393954,SF-Z28,1
+baywheels:f2c2ba49-25e1-4493-8565-5df5af66e153,Bay Wheels,Parker Ave at McAllister St,37.776101,-122.453093,SF-J15,1
+baywheels:f33b866f-ce2e-4d48-9b2a-cf566ba59039,Bay Wheels,Russell St at College Ave,37.858473,-122.253253,BK-G10,1
+baywheels:f3db9065-9d34-451e-ae8e-930612f8b8d7,Bay Wheels,MacArthur Blvd at Telegraph Ave,37.826286,-122.2651,OK-G4,1
+baywheels:f3e171b4-04b0-418f-9d82-e62f4df245d8,Bay Wheels,Harrison St at 14th St,37.768807,-122.413498,SF-L24-2,1
+baywheels:f503bee7-b169-43c4-a1ef-5b3ddd859a7a,Bay Wheels,Judson Ave at Gennessee St,37.728296,-122.451713,SF-X14,1
+baywheels:f518d262-a592-4b3d-b026-b9215bea13d0,Bay Wheels,Chestnut St at Van Ness Ave,37.8023,-122.424413,SF-B22,1
+baywheels:f630e61e-56b0-4f69-a91b-2e85b44dfcb7,Bay Wheels,Telegraph Ave at Ashby Ave,37.855956,-122.259795,BK-H9,1
+baywheels:f665c653-569b-4a5d-b80d-67f2e4191f77,Bay Wheels,Brockhurst St at San Pablo Ave,37.823523,-122.277188,OK-H2-2,1
+baywheels:f6aa360a-a056-4e50-ad1d-f67a35501595,Bay Wheels,SFSU Park East,37.725603,-122.476561,SF-Y8,1
+baywheels:f82dccaa-6309-4a54-a405-fe94412f71d6,Bay Wheels,Addison St at California St,37.869727,-122.279389,BK-D5,1
+baywheels:f8b56cb7-cb70-4097-99c4-446fc29600c9,Bay Wheels,19th St at Mission St,37.760278,-122.419074,SF-O23,1
+baywheels:f8f12028-2117-4737-9a03-04548ad95e82,Bay Wheels,23rd Ave at Clement St,37.781929,-122.482786,SF-G7,1
+baywheels:fa0488df-ff17-42f1-9250-5a2bef70072b,Bay Wheels,Illinois St at 20th St,37.760343,-122.387449,SF-O30-2,1
+baywheels:fa33d61b-8ba5-4c23-9603-8d9ebf167d5d,Bay Wheels,Dolores St at 15th St,37.7661,-122.426659,SF-M21,1
+baywheels:fa83f661-540e-4720-9323-824c6529b796,Bay Wheels,San Pedro Square,37.336802,-121.89409,SJ-L9,1
+baywheels:faad71bc-21e3-4ce1-8b84-63f782a91d1b,Bay Wheels,Davis St at Jackson St,37.79728,-122.398436,SF-D28,1
+baywheels:fb24c862-b4cf-45e1-9008-4812aa8370fd,Bay Wheels,19th St at Florida St,37.760447,-122.410807,SF-O25-1,1
+baywheels:fb39d594-8fdb-440e-80c5-8a544b339007,Bay Wheels,Powell St at Columbus Ave,37.800496,-122.410887,SF-C25,1
+baywheels:fb66d43b-6d13-411c-ac2d-e26fbca0b0f2,Bay Wheels,Valencia St at Duncan St,37.746909,-122.420097,SF-S22-1,1
+baywheels:fbf5768b-ac38-4841-9d94-e56a907dc5d6,Bay Wheels,Haight St at Lyon St,37.770519,-122.442326,SF-K17-2,1
+baywheels:fd89514c-f878-4cd5-8113-8e5beead44de,Bay Wheels,Harmon St at Adeline St,37.849735,-122.270582,BK-I6,1
+baywheels:fdbfa7f9-d3eb-4c9d-ab6c-0e3300da314e,Bay Wheels,15th St at Potrero Ave,37.767079,-122.407359,SF-M26,1
+baywheels:fde4cecd-7497-4bdb-a452-0e1a755e7759,Bay Wheels,Webster St at Grove St,37.777053,-122.429558,SF-J20,1
+baywheels:fed768af-80bd-4567-9a94-df9b7e369433,Bay Wheels,Balboa Park,37.724893,-122.443238,SF-Y16,1
+baywheels:ffbf423a-2c1b-447a-a47d-9c1fddd152be,Bay Wheels,Miles Ave at Cavour St,37.8388,-122.258732,OK-C4,1
+caltrain:22nd_street,Caltrain,22nd Street Station,37.756972,-122.392492,22nd_street,1
+caltrain:bayshore,Caltrain,Bayshore Station,37.70766,-122.401665,bayshore,1
+caltrain:belmont,Caltrain,Belmont Station,37.52133,-122.2763,belmont,1
+caltrain:blossom_hill,Caltrain,Blossom Hill Caltrain Station,37.252606,-121.797907,blossom_hill,1
+caltrain:broadway,Caltrain,Broadway Station,37.58726,-122.362,broadway,1
+caltrain:burlingame,Caltrain,Burlingame Station,37.57985,-122.34418,burlingame,1
+caltrain:california_ave,Caltrain,California Avenue Station,37.428834,-122.14113,california_ave,1
+caltrain:capitol,Caltrain,Capitol Caltrain Station,37.284016,-121.841899,capitol,1
+caltrain:college_park,Caltrain,College Park Station,37.34289,-121.91565,college_park,1
+caltrain:gilroy,Caltrain,Gilroy Station,37.004466,-121.566727,gilroy,1
+caltrain:hayward_park,Caltrain,Hayward Park Station,37.553161,-122.309494,hayward_park,1
+caltrain:hillsdale,Caltrain,Hillsdale Station,37.542392678,-122.301612061,hillsdale,1
+caltrain:lawrence,Caltrain,Lawrence Station,37.3707,-121.9969,lawrence,1
+caltrain:menlo_park,Caltrain,Menlo Park Station,37.4548,-122.18245,menlo_park,1
+caltrain:morgan_hill,Caltrain,Morgan Hill Station,37.129644,-121.650558,morgan_hill,1
+caltrain:mountain_view,Caltrain,Mountain View Station,37.395067,-122.07722,mountain_view,1
+caltrain:palo_alto,Caltrain,Palo Alto Station,37.44322,-122.16429,palo_alto,1
+caltrain:place_MLBR,Caltrain,Millbrae,37.5999,-122.38675,place_MLBR,1
+caltrain:redwood_city,Caltrain,Redwood City Station,37.485865,-122.2315,redwood_city,1
+caltrain:san_antonio,Caltrain,San Antonio Station,37.407239431,-122.107115562,san_antonio,1
+caltrain:san_bruno,Caltrain,San Bruno Caltrain Station,37.630460335,-122.411709042,san_bruno,1
+caltrain:san_carlos,Caltrain,San Carlos Station,37.508033,-122.2602,san_carlos,1
+caltrain:san_francisco,Caltrain,San Francisco Caltrain Station,37.776404,-122.394911,san_francisco,1
+caltrain:san_martin,Caltrain,San Martin Station,37.085984,-121.61048,san_martin,1
+caltrain:san_mateo,Caltrain,San Mateo Station,37.56824,-122.3239,san_mateo,1
+caltrain:santa_clara,Caltrain,Santa Clara Caltrain Station,37.353384,-121.936465,santa_clara,1
+caltrain:sj_diridon,Caltrain,San Jose Diridon Station,37.329694,-121.903208,sj_diridon,1
+caltrain:south_sf,Caltrain,South San Francisco Caltrain Station,37.655941416,-122.404979006,south_sf,1
+caltrain:sunnyvale,Caltrain,Sunnyvale Station,37.378934,-122.0315,sunnyvale,1
+caltrain:tamien,Caltrain,Tamien Caltrain Station,37.31269,-121.8847,tamien,1
+ggferry:AIFT,Golden Gate Ferry,Angel Island Ferry Landing,37.868518,-122.434917,AIFT,1
+ggferry:LFT,Golden Gate Ferry,Larkspur Ferry Terminal,37.944712,-122.508355,LFT,1
+ggferry:SFFT,Golden Gate Ferry,San Francisco Ferry Building,37.79653,-122.393757,SFFT,1
+ggferry:SFT,Golden Gate Ferry,Sausalito Ferry Landing,37.856161,-122.477546,SFT,1
+ggferry:TFT,Golden Gate Ferry,Tiburon Ferry Landing,37.87292,-122.456157,TFT,1
+sfbayferry:7201,SF Bay Ferry,San Francisco Ferry Building,37.79476,-122.3922,7201,1
+sfbayferry:7205,SF Bay Ferry,South San Francisco Ferry Terminal,37.662676,-122.377245,7205,1
+sfbayferry:7206,SF Bay Ferry,Harbor Bay Ferry Terminal,37.7366,-122.25692,7206,1
+sfbayferry:7207,SF Bay Ferry,Alameda Seaplane Lagoon Ferry Terminal,37.77717,-122.29832,7207,1
+sfbayferry:7208,SF Bay Ferry,Main Street Alameda Ferry Terminal,37.79076,-122.29398,7208,1
+sfbayferry:7209,SF Bay Ferry,Oakland Ferry Terminal,37.79509,-122.27976,7209,1
+sfbayferry:7211,SF Bay Ferry,Richmond Ferry Terminal,37.90951,-122.35925,7211,1
+sfbayferry:7212,SF Bay Ferry,Vallejo Ferry Terminal,38.10012,-122.26263,7212,1
+sfbayferry:7213,SF Bay Ferry,Mare Island Ferry Terminal,38.10127,-122.26949,7213,1
+sfbayferry:7215,SF Bay Ferry,Oakland Jack London Square Water Shuttle Dock,37.79417,-122.27773,7215,1
+sfbayferry:7216,SF Bay Ferry,Alameda Bohol Circle Immigrant Park Dock,37.79195,-122.27845,7216,1
+tiferry:terminal,Treasure Island Ferry,Treasure Island Ferry Terminal,37.816741,-122.372215,terminal,1
