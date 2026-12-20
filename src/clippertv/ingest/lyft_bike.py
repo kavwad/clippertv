@@ -60,13 +60,19 @@ PACIFIC = ZoneInfo("America/Los_Angeles")
 SENDER_DOMAINS = ("lyftbikes.com", "baywheels.com")
 
 _MONEY = r"-?\$\d[\d,]*\.\d\d"
+# A group ride's receipts (one per rider, all to whoever paid) say "Thanks for
+# taking a Group ride with us!" and name the rider: "Ana's fare breakdown ...
+# Ana's Trip ...".
 _HEADER = re.compile(
-    r"([A-Z]+ \d{1,2}, \d{4}) AT (\d{1,2}:\d{2} [AP]M) Thanks for riding with us!"
-    r" (\S+) (.*?) (?:Member [Ss]avings|Your Trip)"
+    r"([A-Z]+ \d{1,2}, \d{4}) AT (\d{1,2}:\d{2} [AP]M)"
+    r" Thanks for (?:riding|taking a Group ride) with us!"
+    r" (\S+) (?:(\S+)['’]s fare breakdown )?(.*?)"
+    r" (?:Member [Ss]avings|(?:Your|\S+['’]s) Trip)"
 )
 _ITEM = re.compile(rf"(.+?) ({_MONEY})(?= |$)")
 _TRIP = re.compile(
-    r"Your Trip (.+?) Start (\d{1,2}:\d{2} [ap]m) (.+?) End (\d{1,2}:\d{2} [ap]m)"
+    r"(?:Your|\S+['’]s) Trip (.+?) Start (\d{1,2}:\d{2} [ap]m)"
+    r" (.+?) End (\d{1,2}:\d{2} [ap]m)"
 )
 _RECEIPT = re.compile(r"Receipt # (\d+)")
 _RIDE_LINE = re.compile(r"^(.*?)\s*ride\b", re.I)
@@ -110,6 +116,7 @@ class LyftRide:
     saved: float | None  # "Member savings"
     per_minute: float | None = None  # the ride line's rate
     unlock: float = 0.0  # the unlock fee, if one was charged
+    rider: str | None = None  # a group ride's rider, by first name
 
     @property
     def cost(self) -> float:
@@ -151,7 +158,7 @@ def _parse_ride(body: str) -> LyftRide | None:
         return None
     start = datetime.strptime(f"{head[1]} {head[2]}", "%B %d, %Y %I:%M %p")
 
-    items = [(label.strip(), money(amount)) for label, amount in _ITEM.findall(head[4])]
+    items = [(label.strip(), money(amount)) for label, amount in _ITEM.findall(head[5])]
     if not items:
         return None
     *lines, (_payment, total) = items  # the last line is the card and total
@@ -190,6 +197,7 @@ def _parse_ride(body: str) -> LyftRide | None:
         saved=money(saved[1]) if saved else None,
         per_minute=money(per_min[1]) if per_min else None,
         unlock=unlock,
+        rider=head[4],
     )
 
 
@@ -212,13 +220,47 @@ def parse_renewal(body: str, received_at: datetime) -> LyftRenewal | None:
     return LyftRenewal(local, m[2].strip(), amount, m[1])
 
 
+_RESERVATION = re.compile(
+    r"(?:([A-Z]+ \d{1,2}, \d{4}) AT (\d{1,2}:\d{2} [AP]M) )?"
+    r"Your reservation was cancell?ed .*?(Reservation \(.*?)"
+    r"(?= Member [Ss]avings| Question about| Receipt #).*?Receipt # (\d+)",
+    re.I,
+)
+
+
+@dataclass(frozen=True)
+class LyftReservation:
+    """A bike held and then let go: Lyft charges by the minute it was held."""
+
+    ts: datetime  # local, naive
+    receipt: str
+    total: float  # what the card was charged
+
+
+def parse_reservation(body: str, received_at: datetime) -> LyftReservation | None:
+    """A cancelled reservation's receipt, dated by its header (else when sent)."""
+    m = _RESERVATION.search(_clean(body))
+    if m is None:
+        return None
+    amounts = re.findall(_MONEY, m[3])
+    try:
+        if m[1]:
+            ts = datetime.strptime(f"{m[1]} {m[2]}", "%B %d, %Y %I:%M %p")
+        else:
+            ts = received_at.astimezone(PACIFIC).replace(tzinfo=None)
+        return LyftReservation(ts, m[4], money(amounts[-1])) if amounts else None
+    except (ValueError, OverflowError):
+        return None
+
+
 def is_weekly(body: str) -> bool:
     """A weekly bill listing the week's rides; their receipts come one by one."""
     return "WEEKLY RECEIPT" in _clean(body).upper()
 
 
 def is_readable(body: str, received_at: datetime) -> bool:
-    """Whether the email is one we know: a ride, a membership or a weekly bill.
+    """Whether the email is one we know: a ride (a group ride's too), a
+    cancelled reservation, a membership or a weekly bill.
 
     Anything else from Lyft Bike may be a receipt whose layout changed, so the
     daily ingest reports it rather than skipping it without a word.
@@ -226,6 +268,7 @@ def is_readable(body: str, received_at: datetime) -> bool:
     return (
         parse_ride(body) is not None
         or parse_renewal(body, received_at) is not None
+        or parse_reservation(body, received_at) is not None
         or is_weekly(body)
     )
 
@@ -275,11 +318,13 @@ _FORWARDED_FROM = re.compile(r"From:\s*(?:[^<>\n]{0,80}<)?\s*([\w.+-]+@[\w.-]+)"
 
 
 def from_message(msg: EmailMessage) -> LyftEmail | None:
-    """The receipt email inside msg, or None if it is not from Lyft Bike.
+    """The receipt email inside msg, or None if it is not a Lyft Bike receipt.
 
     Takes a receipt as Lyft sent it (or auto-forwarded, which keeps Lyft's
     From), or forwarded by hand, where the rider is the sender and Lyft's
-    header is quoted in the body.
+    header is quoted in the body. Lyft's other emails (a new sign-in, say,
+    which names the phone and place) are dropped unread: every receipt says
+    "receipt" somewhere.
     """
     sender = str(msg.get("From", ""))
     if not is_lyft_bike(sender):
@@ -291,12 +336,13 @@ def from_message(msg: EmailMessage) -> LyftEmail | None:
     message_id = str(msg.get("Message-ID", "")).strip()
     if not date or not message_id:
         return None
+    subject, body = str(msg.get("Subject", "")), _body_text(msg)
+    if "receipt" not in f"{subject} {body}".lower():
+        return None
     received = parsedate_to_datetime(str(date))
     if received.tzinfo is None:
         received = received.replace(tzinfo=UTC)
-    return LyftEmail(
-        message_id, received, sender, str(msg.get("Subject", "")), _body_text(msg)
-    )
+    return LyftEmail(message_id, received, sender, subject, body)
 
 
 def store_emails(db: Database, user_id: str, emails: Sequence[LyftEmail]) -> int:

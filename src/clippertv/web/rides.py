@@ -35,6 +35,7 @@ from clippertv.config import LOCAL_TZ, config
 from clippertv.data.domain import AggregateBucket, Purchase, Ride
 from clippertv.data.models import ClipperCard, User
 from clippertv.data.queries import QueryLayer, RideFilter
+from clippertv.derive.build import BIKE_RESERVATION
 from clippertv.derive.modes import MUNI_BUS, NO_LINE, csv_muni_route, line_name
 from clippertv.web.auth import require_auth, visible_cards
 from clippertv.web.deps import get_queries
@@ -372,6 +373,8 @@ def _panel(
             p
             for p in ql.purchases(page.accounts, start, end)
             if _purchase_in(p, filters.category, page.where.exclude_modes)
+            # Spend, but nothing a rider thinks of as ride history.
+            and p.product != BIKE_RESERVATION
         ]
     return ctx
 

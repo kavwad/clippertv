@@ -152,14 +152,22 @@ class BikeTrip:
 
 @dataclass(frozen=True)
 class BikeMembership:
+    """A Lyft Bike charge that isn't one of the rider's rides: a membership
+    (a pass), or an adjustment such as a cancelled reservation or a friend's
+    fare on a group ride the rider paid for."""
+
     user_id: str
     ref: str
     ts: datetime
     product: str
     amount: float
+    kind: str = "pass"
 
 
 BIKE_ACCOUNT_PREFIX = "lyftbike:"
+# Lyft Bike charges that are spend but not rides (purchases.product).
+BIKE_RESERVATION = "Lyft Bike reservation"  # held, then cancelled
+BIKE_GUEST_RIDE = "Lyft Bike guest ride"  # a friend's fare on a group ride
 
 
 def bike_account(user_id: str) -> str:
@@ -756,7 +764,7 @@ def from_bikes(
             bike_account(m.user_id),
             m.user_id,
             m.ts,
-            "pass",
+            m.kind,
             m.product,
             m.amount,
             LYFT_BIKE,
