@@ -223,6 +223,8 @@ def test_signed_out_home_page_is_the_link_preview(store):
     html = resp.text
     assert 'property="og:image" content="http' in html
     assert "/static/og-card.jpg?v=" in html
+    assert 'rel="apple-touch-icon" href="/static/apple-touch-icon.png?v=' in html
+    assert 'rel="manifest" href="/static/manifest.webmanifest?v=' in html
     assert 'name="twitter:card" content="summary_large_image"' in html
     assert '/login">Sign in</a>' in html
 
@@ -289,3 +291,14 @@ def test_a_month_with_only_a_pass_is_not_this_month(store):
     store.client.commit()
     html = _client(store, user).get("/").text
     assert "February 2026" in html
+
+
+def test_home_screen_icons_are_served():
+    client = TestClient(app)
+    icon = client.get("/static/apple-touch-icon.png")
+    assert icon.status_code == 200
+    assert icon.headers["content-type"] == "image/png"
+    manifest = client.get("/static/manifest.webmanifest")
+    assert manifest.headers["content-type"].startswith("application/manifest+json")
+    for entry in manifest.json()["icons"]:
+        assert client.get(entry["src"]).status_code == 200
