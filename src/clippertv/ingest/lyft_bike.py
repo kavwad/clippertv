@@ -269,7 +269,9 @@ def _body_text(msg: EmailMessage) -> str:
 
 # A forward by hand keeps the original's header in the body, e.g. Gmail's
 # "---------- Forwarded message --------- From: Lyft Bike <no-reply@...>".
-_FORWARDED_FROM = re.compile(r"From:\s*(?:[^<>\n]{0,80}<)?([\w.+-]+@[\w.-]+)>?")
+# Gmail's HTML puts the address in its own tags, so the text has spaces
+# inside the brackets: "From: Lyft Bike < no-reply@... >".
+_FORWARDED_FROM = re.compile(r"From:\s*(?:[^<>\n]{0,80}<)?\s*([\w.+-]+@[\w.-]+)")
 
 
 def from_message(msg: EmailMessage) -> LyftEmail | None:

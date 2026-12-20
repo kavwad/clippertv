@@ -73,6 +73,26 @@ def test_a_receipt_forwarded_by_hand_is_read(db):
     assert receive(db, _to(db), mail, DOMAIN) == "stored"
 
 
+def test_a_receipt_forwarded_by_hand_from_gmail_html_is_read(db):
+    # Gmail's HTML forward wraps the quoted address in its own tags.
+    html = (
+        '<div class="gmail_attr">---------- Forwarded message ---------<br>'
+        'From: <strong class="gmail_sendername">Lyft Bike Receipts</strong> '
+        '<span>&lt;<a href="mailto:no-reply@updates.lyftbikes.com">'
+        "no-reply@updates.lyftbikes.com</a>&gt;</span><br>"
+        "Date: Thu, Dec 3, 2026 at 6:30 PM<br></div>"
+        f"<div>{RIDE_2026}</div>"
+    )
+    msg = EmailMessage()
+    msg["From"] = "Rider <rider@gmail.com>"
+    msg["Subject"] = "Fwd: Ride Receipt"
+    msg["Date"] = "Fri, 04 Dec 2026 02:30:34 +0000"
+    msg["Message-ID"] = "<fwd@x>"
+    msg.set_content("see below")
+    msg.add_alternative(html, subtype="html")
+    assert receive(db, _to(db), msg.as_bytes(), DOMAIN) == "stored"
+
+
 def test_other_mail_and_unknown_addresses(db):
     to = _to(db)
     assert receive(db, to, _mail("x@shop.com", "Sale!"), DOMAIN) == "ignored"
