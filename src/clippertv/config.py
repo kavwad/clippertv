@@ -78,6 +78,7 @@ class TransitCategories(BaseModel):
         "Vacaville City Coach": "#A0522D",
         "Wheels": "#2E8B57",
         "Dumbarton Express": "#4B6584",
+        "Lyft Bike": "#FF00BF",
         "Unknown": "#888888",
         "Other": "#888888",
     }

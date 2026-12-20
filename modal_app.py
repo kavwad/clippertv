@@ -197,6 +197,13 @@ def ingest(weekly: bool = False, only: str = "") -> dict[str, int]:
     firsts = sorted({f for r in results for f in r.first_sightings})
     if firsts:
         print("  FIRST SEEN: " + ", ".join(firsts))
+    # Lyft Bike emails that no parser recognizes: most likely a receipt whose
+    # layout changed. Their rides are missing until the parser learns it (the
+    # emails are kept, so a rebuild then picks them up). Pings /fail every day
+    # until then. Counts and dates only: no email text leaves Modal.
+    unread = _unreadable_lyft_emails()
+    if unread:
+        print(f"  LYFT EMAILS NOT RECOGNIZED: {unread}")
     summary = "\n".join(
         [head]
         + [f"  FAILED: {r.error}" for r in failures]
@@ -205,8 +212,9 @@ def ingest(weekly: bool = False, only: str = "") -> dict[str, int]:
             if firsts
             else []
         )
+        + ([f"  LYFT EMAILS NOT RECOGNIZED: {unread}"] if unread else [])
     )
-    _ping(healthcheck, "/fail" if alarming or firsts else "", summary)
+    _ping(healthcheck, "/fail" if alarming or firsts or unread else "", summary)
 
     return {
         "accounts": len(results),
@@ -274,6 +282,18 @@ def rebuild() -> int:
     built = run_rebuild(get_database())
     print(f"rebuilt from {len(built.boardings)} boardings")
     return len(built.boardings)
+
+
+def _unreadable_lyft_emails() -> str:
+    """'N, newest <date>' for Lyft Bike emails no parser reads, or ''."""
+    from clippertv.data.db import get_database
+    from clippertv.ingest.lyft_bike import unreadable_emails
+
+    try:
+        unread = unreadable_emails(get_database())
+    except Exception as e:
+        return f"check failed: {type(e).__name__}"
+    return f"{len(unread)}, newest {unread[-1][1][:10]}" if unread else ""
 
 
 def _ping(base_url: str | None, suffix: str, body: str) -> None:

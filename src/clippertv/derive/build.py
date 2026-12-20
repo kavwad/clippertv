@@ -15,10 +15,22 @@ Where sources overlap, each boarding is counted once:
    matched against all of the owner's cards.
    Contactless bank-card rows (uploaded by the rider) are taken whole: no
    other source has those taps.
-4. Hand-entered rides are added last. Two lists of them (the manual_trips
+4. Hand-entered rides are added next. Two lists of them (the manual_trips
    table and old monthly statements) can hold the same ride, so per owner,
    day and mode the larger count wins. A manual Caltrain, BART or ferry ride
    on a day with a tapped ride of that operator is taken to be that ride.
+
+5. Lyft Bike rides overlap no Clipper source. Each ride in a rider's Lyft
+   data download is one boarding; a receipt that starts within 3 minutes of
+   its unlock (or of its reservation: a reserved ride's receipt shows the
+   reservation time) gives it a cost and station names. A receipt matching
+   no download ride, such as a ride newer than the download, is a boarding
+   of its own; one forwarded twice counts once. A ride with no receipt gets
+   an estimate (``bike_prices``) at the rate on the rider's receipt nearest
+   in time (within 60 days), else the published member rate, and is marked
+   ``fare_estimated``. Bike rides belong to a
+   person, not a card, so they sit under a per-user account key
+   (``bike_account``) and chain into journeys only with each other.
 
 A month of CSV rides on a monthly pass that no statement purchase of that
 system covers (see ``inferred_passes``) gets one pass purchase
@@ -35,8 +47,10 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
+from clippertv.derive.bike_prices import BikeRate, estimate, published_rate
 from clippertv.derive.modes import (
     CALTRAIN_STATIONS,
+    LYFT_BIKE,
     MUNI_BUS,
     OPERATORS,
     SUBWAY_STATIONS,
@@ -50,6 +64,7 @@ from clippertv.derive.passes import pass_price
 MATCH_WINDOW = timedelta(minutes=3)
 JOURNEY_WINDOW = timedelta(minutes=120)
 REBATE_WINDOW = timedelta(hours=4)
+RATE_WINDOW = timedelta(days=60)  # a receipt this close prices a ride without one
 HVD_RATE = 60 / 64
 _TAPPED_MANUAL = {"Caltrain", "BART", "Ferry"}
 
@@ -105,6 +120,49 @@ class ManualRow:
     operator: str
 
 
+@dataclass(frozen=True)
+class BikeRide:
+    user_id: str
+    receipt: str
+    start: datetime
+    start_location: str | None
+    end_location: str | None
+    cost: float  # before Lyft Pass credits, like a Clipper fare paid pre-tax
+    rate: BikeRate | None = None  # its ride line's rate, to price rides near it
+
+
+@dataclass(frozen=True)
+class BikeTrip:
+    """A ride in a Lyft data download, its ends snapped to docks."""
+
+    user_id: str
+    id: int
+    start: datetime  # unlock, local
+    reserved: datetime | None
+    end: datetime | None  # drop-off
+    start_station: str | None  # nearest dock's station id
+    end_station: str | None
+    start_name: str | None  # that dock's name
+    end_name: str | None
+
+
+@dataclass(frozen=True)
+class BikeMembership:
+    user_id: str
+    ref: str
+    ts: datetime
+    product: str
+    amount: float
+
+
+BIKE_ACCOUNT_PREFIX = "lyftbike:"
+
+
+def bike_account(user_id: str) -> str:
+    """Account key for a user's Lyft Bike rides in the derived tables."""
+    return f"{BIKE_ACCOUNT_PREFIX}{user_id}"
+
+
 # --- Outputs ---
 
 
@@ -118,10 +176,14 @@ class Boarding:
     location: str | None
     route: str | None
     fare: float
-    source: str  # csv | bankcard | statement | monthly | manual
+    source: str  # csv | bankcard | statement | monthly | manual | lyft
     source_ref: str
     end_location: str | None = None
     journey: int = 0
+    # Set where a source knows the stations; otherwise resolved from names.
+    station_id: str | None = None
+    end_station_id: str | None = None
+    fare_estimated: bool = False  # a Lyft Bike ride priced without a receipt
 
 
 @dataclass
@@ -570,6 +632,124 @@ def inferred_passes(
     return out
 
 
+def _bike_boarding(
+    user_id: str,
+    ts: datetime,
+    fare: float,
+    ref: str,
+    location: str | None,
+    end_location: str | None,
+    stations: tuple[str | None, str | None] = (None, None),
+    estimated: bool = False,
+) -> Boarding:
+    return Boarding(
+        bike_account(user_id),
+        user_id,
+        ts,
+        LYFT_BIKE,
+        LYFT_BIKE,
+        location,
+        None,
+        fare,
+        "lyft",
+        ref,
+        end_location=end_location,
+        station_id=stations[0],
+        end_station_id=stations[1],
+        fare_estimated=estimated,
+    )
+
+
+def from_bikes(
+    trips: Iterable[BikeTrip],
+    rides: Iterable[BikeRide],
+    memberships: Iterable[BikeMembership],
+) -> tuple[list[Boarding], list[Purchase]]:
+    receipts: dict[tuple[str, str], BikeRide] = {}
+    for r in rides:
+        receipts.setdefault((r.user_id, r.receipt), r)
+    by_user: dict[str, list[BikeRide]] = defaultdict(list)
+    for r in sorted(receipts.values(), key=lambda x: (x.start, x.receipt)):
+        by_user[r.user_id].append(r)
+
+    # Pair receipts with download rides closest first, so a short ride a
+    # minute before a paid one doesn't take its receipt.
+    trip_list = sorted(trips, key=lambda x: (x.user_id, x.start, x.id))
+    candidates = []
+    for i, t in enumerate(trip_list):
+        times = [t.start] + ([t.reserved] if t.reserved else [])
+        for r in by_user[t.user_id]:
+            gap = min(abs(r.start - at) for at in times)
+            if gap <= MATCH_WINDOW:
+                candidates.append((gap, i, r.receipt, r))
+    paired: dict[int, BikeRide] = {}
+    used: set[str] = set()
+    for _gap, i, receipt, r in sorted(candidates, key=lambda c: c[:3]):
+        if i not in paired and receipt not in used:
+            paired[i] = r
+            used.add(receipt)
+
+    rated: dict[str, list[tuple[datetime, BikeRate]]] = defaultdict(list)
+    for r in receipts.values():
+        if r.rate is not None:
+            rated[r.user_id].append((r.start, r.rate))
+
+    def rate_for(user_id: str, at: datetime) -> BikeRate:
+        """The rider's nearest receipt's rate, if one is close in time."""
+        near = min(rated.get(user_id, ()), key=lambda x: abs(x[0] - at), default=None)
+        if near is None or abs(near[0] - at) > RATE_WINDOW:
+            return published_rate(at.date())
+        return near[1]
+
+    boardings: list[Boarding] = []
+    for i, t in enumerate(trip_list):
+        match = paired.get(i)
+        if match is not None:
+            fare = match.cost
+        else:
+            fare = estimate(t.start, t.end, rate_for(t.user_id, t.start))
+        boardings.append(
+            _bike_boarding(
+                t.user_id,
+                t.start,
+                fare,
+                f"lyft-ride:{t.id}",
+                (match.start_location if match else None) or t.start_name,
+                (match.end_location if match else None) or t.end_name,
+                (t.start_station, t.end_station),
+                estimated=match is None,
+            )
+        )
+    by_user = {u: [r for r in rs if r.receipt not in used] for u, rs in by_user.items()}
+    for user_rides in by_user.values():
+        for r in user_rides:
+            boardings.append(
+                _bike_boarding(
+                    r.user_id,
+                    r.start,
+                    r.cost,
+                    f"lyft:{r.receipt}",
+                    r.start_location,
+                    r.end_location,
+                )
+            )
+    purchases = [
+        Purchase(
+            bike_account(m.user_id),
+            m.user_id,
+            m.ts,
+            "pass",
+            m.product,
+            m.amount,
+            LYFT_BIKE,
+            "lyft",
+            m.ref,
+        )
+        for m in memberships
+    ]
+    return boardings, purchases
+
+
 def add_journeys(boardings: list[Boarding]) -> None:
     """Number journeys: tapped boardings within 120 min of the chain's first one.
 
@@ -603,6 +783,9 @@ def build(
     manual_rows: Sequence[ManualRow],
     owners: dict[str, str],
     bank_rows: Sequence[CsvRow] = (),
+    bike_trips: Sequence[BikeTrip] = (),
+    bike_rides: Sequence[BikeRide] = (),
+    bike_memberships: Sequence[BikeMembership] = (),
 ) -> Built:
     stmt_b, stmt_p = from_statements(statement_rows, owners)
     kept: list[Boarding] = list(stmt_b)
@@ -656,6 +839,11 @@ def build(
 
     # 4. Hand-entered rides.
     kept.extend(manual_boardings(manual_rows, monthly_rows, kept, owners))
+
+    # 5. Lyft Bike rides and memberships.
+    bike_b, bike_p = from_bikes(bike_trips, bike_rides, bike_memberships)
+    kept.extend(bike_b)
+    purchases.extend(bike_p)
 
     add_journeys(kept)
     return Built(kept, purchases, monthly_totals(kept, purchases))

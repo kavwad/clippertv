@@ -21,7 +21,7 @@ import json
 import math
 import zipfile
 from collections import defaultdict
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 
 EARTH_KM = 6371.0088
@@ -59,6 +59,25 @@ def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     dp, dl = p2 - p1, math.radians(lon2 - lon1)
     a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
     return 2 * EARTH_KM * math.asin(math.sqrt(a))
+
+
+# A dockless bike left farther than this from a dock gets no station.
+DOCK_RADIUS_KM = 0.15
+
+
+def nearest(
+    stations: Sequence[Station],
+    lat: float,
+    lon: float,
+    max_km: float = DOCK_RADIUS_KM,
+) -> Station | None:
+    """The closest of stations within max_km of a point, if any."""
+    best = min(
+        stations, key=lambda s: haversine_km(lat, lon, s.lat, s.lon), default=None
+    )
+    if best is None or haversine_km(lat, lon, best.lat, best.lon) > max_km:
+        return None
+    return best
 
 
 def _rows(zf: zipfile.ZipFile, name: str) -> Iterator[dict[str, str]]:

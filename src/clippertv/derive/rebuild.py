@@ -15,7 +15,11 @@ import sys
 from datetime import UTC, date, datetime
 
 from clippertv.data.db import Database, insert_rows
+from clippertv.derive.bike_prices import BikeRate
 from clippertv.derive.build import (
+    BikeMembership,
+    BikeRide,
+    BikeTrip,
     Built,
     CsvRow,
     ManualRow,
@@ -23,9 +27,10 @@ from clippertv.derive.build import (
     StatementRow,
     build,
 )
+from clippertv.ingest.lyft_bike import coord, parse_renewal, parse_ride, utc_text
 from clippertv.stations.aliases import Resolver
 from clippertv.stations.fares import FareTable
-from clippertv.stations.gtfs import Distance, Station
+from clippertv.stations.gtfs import Distance, Station, nearest
 from clippertv.stations.reference import (
     ListFare,
     read_distances,
@@ -50,8 +55,84 @@ def _owners(db: Database) -> dict[str, str]:
     return {account: user for account, user in rows}
 
 
-def load(db: Database) -> Built:
+def _bikes(db: Database) -> tuple[list[BikeRide], list[BikeMembership]]:
+    """Ride and membership receipts among the stored Lyft Bike emails."""
+    rides: list[BikeRide] = []
+    memberships: list[BikeMembership] = []
+    rows = db.execute(
+        "SELECT message_id, user_id, received_at, body FROM raw_lyft_email"
+    ).fetchall()
+    for message_id, user_id, received_at, body in rows:
+        ride = parse_ride(body)
+        if ride is not None:
+            rides.append(
+                BikeRide(
+                    user_id,
+                    ride.receipt,
+                    ride.start,
+                    ride.start_location,
+                    ride.end_location,
+                    ride.cost,
+                    BikeRate(ride.per_minute, ride.unlock)
+                    if ride.per_minute is not None
+                    else None,
+                )
+            )
+            continue
+        renewal = parse_renewal(body, datetime.fromisoformat(received_at))
+        if renewal is not None:
+            memberships.append(
+                BikeMembership(
+                    user_id,
+                    f"lyft-email:{message_id}",
+                    renewal.ts,
+                    renewal.product,
+                    renewal.total,
+                )
+            )
+    return rides, memberships
+
+
+def _bike_trips(db: Database, stations: list[Station]) -> list[BikeTrip]:
+    """Rides from Lyft data downloads, each end snapped to the nearest dock."""
+    docks = [s for s in stations if s.system == "Bay Wheels"]
+
+    def dock(lat: str, lng: str) -> Station | None:
+        point = coord(lat, lng)
+        return nearest(docks, *point) if point else None
+
+    trips = []
+    for row in db.execute(
+        "SELECT id, user_id, reserved_at, unlocked_at, dropped_off_at,"
+        " start_lat, start_lng, destination_lat, destination_lng"
+        " FROM raw_lyft_ride"
+        " WHERE unlocked_at != ''"
+    ).fetchall():
+        rid, user_id, reserved, unlocked, dropped, slat, slng, elat, elng = row
+        start = utc_text(unlocked)
+        if start is None:
+            continue
+        a, b = dock(slat, slng), dock(elat, elng)
+        trips.append(
+            BikeTrip(
+                user_id,
+                rid,
+                start,
+                utc_text(reserved),
+                utc_text(dropped),
+                a.station_id if a else None,
+                b.station_id if b else None,
+                a.name if a else None,
+                b.name if b else None,
+            )
+        )
+    return trips
+
+
+def load(db: Database, stations: list[Station] | None = None) -> Built:
     """Read every raw table and build the derived rows (no writes)."""
+    if stations is None:
+        stations = read_stations()
     csv_rows = [
         CsvRow(r[0], r[1], _ts(r[2]), _ts(r[3]) if r[3] else None, *r[4:])
         for r in db.execute(
@@ -99,6 +180,7 @@ def load(db: Database) -> Built:
             "SELECT id, account_number, start_datetime, operator FROM manual_trips"
         ).fetchall()
     ]
+    bike_rides, bike_memberships = _bikes(db)
     return build(
         csv_rows=csv_rows,
         statement_rows=statement_rows,
@@ -106,6 +188,9 @@ def load(db: Database) -> Built:
         manual_rows=manual_rows,
         owners=_owners(db),
         bank_rows=bank_rows,
+        bike_trips=_bike_trips(db, stations),
+        bike_rides=bike_rides,
+        bike_memberships=bike_memberships,
     )
 
 
@@ -149,7 +234,7 @@ def rebuild(db: Database) -> Built:
     table = FareTable(fares)
     with db.transaction():
         # Read inside the transaction, so what is written matches what was read.
-        built = load(db)
+        built = load(db, stations)
         for name in (
             "boardings",
             "purchases",
@@ -161,7 +246,9 @@ def rebuild(db: Database) -> Built:
             db.execute(f"DELETE FROM {name}")
         _write_stations(db, stations, pairs, fares)
         ends = [
-            resolver.pair(b.operator, b.location, b.end_location, b.route)
+            (b.station_id, b.end_station_id)
+            if b.station_id or b.end_station_id
+            else resolver.pair(b.operator, b.location, b.end_location, b.route)
             for b in built.boardings
         ]
         insert_rows(
@@ -182,6 +269,7 @@ def rebuild(db: Database) -> Built:
                 "station_id",
                 "end_station_id",
                 "list_fare",
+                "fare_estimated",
             ),
             [
                 (
@@ -198,6 +286,7 @@ def rebuild(db: Database) -> Built:
                     b.journey,
                     *stops,
                     table.price(*stops, b.ts.date()),
+                    int(b.fare_estimated),
                 )
                 for b, stops in zip(built.boardings, ends, strict=True)
             ],

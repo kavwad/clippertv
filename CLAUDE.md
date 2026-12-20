@@ -48,6 +48,15 @@ Dev/deploy tooling is in the `dev` dependency-group: `pytest`, `ruff`, `ty`, `mo
   Clipper card are left out; picking another of your bank cards moves them),
   `due_for_upload()` (no upload since last month ended drives the dashboard nudge). A bank card is a
   `clipper_cards` row with `kind = 'bank'` and a made-up `bank-...` account_number
+- `lyft_bike.py` - Lyft Bike (Bay Wheels) rides, which aren't on Clipper. A rider's Lyft data
+  download (account.lyft.com/privacy/data: `lyft_bike_scooters.csv`, times and coordinates, no
+  prices) goes into `raw_lyft_ride`; ride receipt emails (real price, stops, Receipt #) go into
+  `raw_lyft_email` whole, and are parsed only in the rebuild, so a parser fix plus a rebuild
+  re-reads every stored email. `clippertv-lyft-import --email <user> <files>` loads either. The
+  rebuild pairs receipts to rides; a ride with no receipt gets an estimated fare
+  (`derive/bike_prices.py`, `boardings.fare_estimated`). Rides land on a `clipper_cards` row with
+  `kind = 'lyft'` (account `lyftbike:<user_id>`). A stored Lyft email no parser recognizes
+  (`unreadable_emails()`) makes the daily ingest ping `/fail` until the parser learns it
 Raw tables hold each source exactly as Clipper delivered it; nothing derived is stored there.
 `raw_statement` (Card Transaction History PDFs) and `raw_monthly` (the old app's parsed
 monthly statements) hold history older than the CSV. They were loaded once in Dec 2026 and

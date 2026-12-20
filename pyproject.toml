@@ -24,6 +24,7 @@ clippertv-ingest = "clippertv.scheduler.service:main"
 clippertv-migrate = "clippertv.data.migrate:main"
 clippertv-rebuild = "clippertv.derive.rebuild:main"
 clippertv-stations = "clippertv.stations.refresh:main"
+clippertv-lyft-import = "clippertv.ingest.lyft_bike:main"
 
 [build-system]
 requires = ["setuptools>=84.2.1"]
