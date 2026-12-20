@@ -23,6 +23,7 @@ uv run clippertv-migrate             # apply pending migrations (--dry-run to li
 uv run clippertv-stations refresh    # re-download feeds, rewrite stations/data/*.csv
 uv run clippertv-stations check      # share of BART/Caltrain/ferry boardings with a distance
 uv run clippertv-stations fares      # per month, how many charged fares match the list fare
+uv run clippertv-stations lines      # re-download bus feeds, rewrite stations/data/lines.csv
 ```
 
 ## Dependencies
@@ -78,7 +79,7 @@ that filled them is in git history (`src/clippertv/ingest/backfill.py`, removed 
 - `user_store.py` - User/ClipperCard CRUD operations
 
 ### Derived layer (`src/clippertv/derive/`)
-- `modes.py` - Operator names, Muni mode (bus / Metro / streetcar / cable car) and Muni line numbers and names (`MUNI_LINES`, from SFMTA GTFS) as tested code
+- `modes.py` - Operator names, Muni mode (bus / Metro / streetcar / cable car), `line_name(op, code)` and matching the CSV's Muni line names to codes (names come from `stations/data/lines.csv`)
 - `build.py` - Pure functions: raw rows → `boardings` (one per tap-on, exits folded in, journeys within 120 min), `purchases` (passes, reloads, adjustments) and `monthly_totals` per card, month and category. Source precedence and dedup rules are in its docstring. `passes.py` prices monthly passes the CSV shows being ridden but never bought (published adult prices by date)
 - `rebuild.py` - `rebuild(db)`: replaces the derived tables in one transaction (`clippertv-rebuild`). Runs after every ingest, never from a web request
 - `background.py` - `request_rebuild()`: a bank-card upload spawns Modal's `rebuild` function (one at a time); off Modal it does nothing and the next ingest rebuilds
@@ -86,6 +87,7 @@ that filled them is in git history (`src/clippertv/ingest/backfill.py`, removed 
 ### Stations (`src/clippertv/stations/`)
 - `gtfs.py` - Pure functions: GTFS → stations (parent stations) and hop lengths along shapes; GBFS → Bay Wheels docks; all-pairs `straight_km` / `route_km` (Dijkstra, transfers free)
 - `aliases.py` - `Resolver`: Clipper location string → station id, by operator (hand `ALIASES`, then a unique normalized-name match); Golden Gate ferry ends from the route code (`L-SF`)
+- `lines.py` - Every agency's bus/Metro/streetcar lines (`data/lines.csv`: operator, code, cleaned GTFS name, active) for line names and "N of M" totals (`Line.counted` leaves out school trips, Muni's rail-replacement buses and lines gone from the feed; lines a feed drops stay, inactive). `NAME_FIXES` spells a few Muni names the way Clipper does. `data/station_lines.csv`: which colored BART and SF Bay Ferry lines stop at each station; `lines_between(a, b)` gives the lines a station pair could have taken (Clipper doesn't record which). `refresh` writes both; `lines` refreshes only the bus list (set `MOB_REFRESH_TOKEN` to read AC Transit's and SamTrans's newest feeds from the Mobility Database API)
 - `fares.py` - Dated fare snapshots (`add_snapshot`), `FareTable.price(from, to, day)`, and `charged_matches` (allows the BART HVD purse and the $2.85 transfer credit)
 - `refresh.py` - `clippertv-stations refresh` (feeds → checked-in CSVs; falls back to the Mobility Database mirror), `check` and `fares`
 - `data/stations.csv`, `data/distances.csv`, `data/fares.csv` - Checked in; review the diff after a refresh. The rebuild copies them into `stations` / `station_distances` (both directions) / `fares` and sets `boardings.station_id` / `end_station_id` / `list_fare`
@@ -98,7 +100,7 @@ Counts are boardings (every tap-on, $0 transfers included); journeys are a separ
 - `categories.py` - Category collapsing (top N / "Other")
 - `comparison.py` - Cross-rider month alignment
 - `summary.py` - Dashboard summary stats, `month_to_date()` spans
-- `routes.py` - `summarize()`: a rider's routes on every system (bus lines by code, train/ferry station pairs either direction), by year, first taken, and how many of each system's lines/stations they've seen; `top_route()` for a month; feeds the Routes tab and the summary
+- `routes.py` - `summarize()`: a rider's routes on every system (bus lines by code, train/ferry station pairs either direction), by year, first taken, and how many of each system's lines/stations they've seen, systems ridden of all Clipper systems, top station, BART/ferry line colors for station pairs; `top_route()` for a month; feeds the Routes tab and the summary
 - `transfers.py` - `transfer_savings()`: free and reduced-fare transfers priced against the rider's own nearest full fare for the same ride (pass months excluded)
 
 ### Authentication (`src/clippertv/auth/`)

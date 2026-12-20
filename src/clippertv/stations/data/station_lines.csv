@@ -1,0 +1,133 @@
+station_id,line,color
+bart:16TH,Blue,#0099cc
+bart:24TH,Blue,#0099cc
+bart:BALB,Blue,#0099cc
+bart:BAYF,Blue,#0099cc
+bart:CAST,Blue,#0099cc
+bart:CIVC,Blue,#0099cc
+bart:COLS,Blue,#0099cc
+bart:DALY,Blue,#0099cc
+bart:DUBL,Blue,#0099cc
+bart:EMBR,Blue,#0099cc
+bart:FTVL,Blue,#0099cc
+bart:GLEN,Blue,#0099cc
+bart:LAKE,Blue,#0099cc
+bart:MONT,Blue,#0099cc
+bart:POWL,Blue,#0099cc
+bart:SANL,Blue,#0099cc
+bart:WDUB,Blue,#0099cc
+bart:WOAK,Blue,#0099cc
+bart:16TH,Green,#339933
+bart:24TH,Green,#339933
+bart:BALB,Green,#339933
+bart:BAYF,Green,#339933
+bart:BERY,Green,#339933
+bart:CIVC,Green,#339933
+bart:COLS,Green,#339933
+bart:DALY,Green,#339933
+bart:EMBR,Green,#339933
+bart:FRMT,Green,#339933
+bart:FTVL,Green,#339933
+bart:GLEN,Green,#339933
+bart:HAYW,Green,#339933
+bart:LAKE,Green,#339933
+bart:MLPT,Green,#339933
+bart:MONT,Green,#339933
+bart:POWL,Green,#339933
+bart:SANL,Green,#339933
+bart:SHAY,Green,#339933
+bart:UCTY,Green,#339933
+bart:WARM,Green,#339933
+bart:WOAK,Green,#339933
+bart:COLS,Grey,#b0bec7
+bart:OAKL,Grey,#b0bec7
+bart:12TH,Orange,#ff9933
+bart:19TH,Orange,#ff9933
+bart:ASHB,Orange,#ff9933
+bart:BAYF,Orange,#ff9933
+bart:BERY,Orange,#ff9933
+bart:COLS,Orange,#ff9933
+bart:DBRK,Orange,#ff9933
+bart:DELN,Orange,#ff9933
+bart:FRMT,Orange,#ff9933
+bart:FTVL,Orange,#ff9933
+bart:HAYW,Orange,#ff9933
+bart:LAKE,Orange,#ff9933
+bart:MCAR,Orange,#ff9933
+bart:MLPT,Orange,#ff9933
+bart:NBRK,Orange,#ff9933
+bart:PLZA,Orange,#ff9933
+bart:RICH,Orange,#ff9933
+bart:SANL,Orange,#ff9933
+bart:SHAY,Orange,#ff9933
+bart:UCTY,Orange,#ff9933
+bart:WARM,Orange,#ff9933
+bart:12TH,Red,#ff0000
+bart:16TH,Red,#ff0000
+bart:19TH,Red,#ff0000
+bart:24TH,Red,#ff0000
+bart:ASHB,Red,#ff0000
+bart:BALB,Red,#ff0000
+bart:CIVC,Red,#ff0000
+bart:COLM,Red,#ff0000
+bart:DALY,Red,#ff0000
+bart:DBRK,Red,#ff0000
+bart:DELN,Red,#ff0000
+bart:EMBR,Red,#ff0000
+bart:GLEN,Red,#ff0000
+bart:MCAR,Red,#ff0000
+bart:MLBR,Red,#ff0000
+bart:MONT,Red,#ff0000
+bart:NBRK,Red,#ff0000
+bart:PLZA,Red,#ff0000
+bart:POWL,Red,#ff0000
+bart:RICH,Red,#ff0000
+bart:SBRN,Red,#ff0000
+bart:SFIA,Red,#ff0000
+bart:SSAN,Red,#ff0000
+bart:WOAK,Red,#ff0000
+bart:12TH,Yellow,#ffff33
+bart:16TH,Yellow,#ffff33
+bart:19TH,Yellow,#ffff33
+bart:24TH,Yellow,#ffff33
+bart:ANTC,Yellow,#ffff33
+bart:BALB,Yellow,#ffff33
+bart:CIVC,Yellow,#ffff33
+bart:COLM,Yellow,#ffff33
+bart:CONC,Yellow,#ffff33
+bart:DALY,Yellow,#ffff33
+bart:EMBR,Yellow,#ffff33
+bart:GLEN,Yellow,#ffff33
+bart:LAFY,Yellow,#ffff33
+bart:MCAR,Yellow,#ffff33
+bart:MLBR,Yellow,#ffff33
+bart:MONT,Yellow,#ffff33
+bart:NCON,Yellow,#ffff33
+bart:ORIN,Yellow,#ffff33
+bart:PCTR,Yellow,#ffff33
+bart:PHIL,Yellow,#ffff33
+bart:PITT,Yellow,#ffff33
+bart:POWL,Yellow,#ffff33
+bart:ROCK,Yellow,#ffff33
+bart:SBRN,Yellow,#ffff33
+bart:SFIA,Yellow,#ffff33
+bart:SSAN,Yellow,#ffff33
+bart:WCRK,Yellow,#ffff33
+bart:WOAK,Yellow,#ffff33
+sfbayferry:7201,Alameda Seaplane,#df7a1c
+sfbayferry:7207,Alameda Seaplane,#df7a1c
+sfbayferry:7201,Harbor Bay,#c74a5d
+sfbayferry:7206,Harbor Bay,#c74a5d
+sfbayferry:7201,Oakland & Alameda,#4fab47
+sfbayferry:7208,Oakland & Alameda,#4fab47
+sfbayferry:7209,Oakland & Alameda,#4fab47
+sfbayferry:7215,Oakland Alameda Water Shuttle,#ffd400
+sfbayferry:7216,Oakland Alameda Water Shuttle,#ffd400
+sfbayferry:7201,Richmond,#004576
+sfbayferry:7211,Richmond,#004576
+sfbayferry:7205,South San Francisco,#851f83
+sfbayferry:7208,South San Francisco,#851f83
+sfbayferry:7209,South San Francisco,#851f83
+sfbayferry:7201,Vallejo,#008c99
+sfbayferry:7212,Vallejo,#008c99
+sfbayferry:7213,Vallejo,#008c99

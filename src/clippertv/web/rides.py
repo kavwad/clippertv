@@ -35,7 +35,7 @@ from clippertv.config import LOCAL_TZ, config
 from clippertv.data.domain import AggregateBucket, Purchase, Ride
 from clippertv.data.models import ClipperCard, User
 from clippertv.data.queries import QueryLayer, RideFilter
-from clippertv.derive.modes import MUNI_BUS, NO_LINE, csv_muni_route, muni_line_name
+from clippertv.derive.modes import MUNI_BUS, NO_LINE, csv_muni_route, line_name
 from clippertv.web.auth import require_auth, visible_cards
 from clippertv.web.deps import get_queries
 from clippertv.web.templating import make_templates
@@ -438,21 +438,18 @@ def _route(r: Ride) -> str | None:
     route = (r.route or "").strip()
     if route.upper() in _NO_ROUTE:
         return None
-    if r.operator == "Muni" and muni_line_name(route) is None:
+    if r.operator == "Muni" and line_name("Muni", route) is None:
         return None
     return route
 
 
 def _line_title(value: str | None) -> str | None:
-    """'7 Haight/Noriega', 'AC Transit 6': the line filter's heading."""
+    """'Muni 7 Haight/Noriega', 'AC Transit 6': the line filter's heading."""
     line = _parse_line(value)
     if not line:
         return None
     op, code = line
-    if op == "Muni":
-        name = muni_line_name(code)
-        return f"{code} {name}" if name else code
-    return f"{op} {code}"
+    return " ".join(p for p in (op, code, line_name(op, code)) if p)
 
 
 def _trip_title(value: str | None) -> str | None:
@@ -461,8 +458,9 @@ def _trip_title(value: str | None) -> str | None:
 
 
 def _line(r: Ride) -> str | None:
-    """A Muni line's name ("Haight/Noriega"), shown after its number."""
-    return muni_line_name(_route(r)) if r.operator == "Muni" else None
+    """The line's name ("Haight/Noriega"), shown after its number."""
+    route = _route(r)
+    return (line_name(r.operator, route) or None) if route else None
 
 
 # Where Clipper files Muni taps it has no stop for: 2023-25 CSV rows on every

@@ -2,6 +2,10 @@
 {% set top_rows = 10 %}
 <div class="tab-content" id="routes">
     <dl class="route-facts">
+        <div>
+            <dt>Systems</dt>
+            <dd><strong class="route-count">{{ routes.systems }}</strong> of {{ routes.systems_total }}</dd>
+        </div>
         {% for c in routes.collections %}
         <div>
             <dt>{{ c.system }} {{ c.unit }}</dt>
@@ -9,13 +13,21 @@
         </div>
         {% endfor %}
         {% set s = routes.newest %}
-        <div>
+        <div class="route-wide">
             <dt>Newest</dt>
             <dd>{% include "partials/route_name.html" %}, {{ s.first.strftime("%B %Y") }}</dd>
         </div>
+        {% if routes.top_station %}
+        {% set st_system, st_name, st_taps = routes.top_station %}
+        <div class="route-wide">
+            <dt>Top station</dt>
+            <dd><span class="route-system">{{ st_system }}</span> {{ st_name }}, {{ "{:,}".format(st_taps) }} rides</dd>
+        </div>
+        {% endif %}
         <div>
             <dt>New in {{ routes.latest_year }}</dt>
-            <dd><strong class="route-count">{{ routes.new_this_year }}</strong> {{ "route" if routes.new_this_year == 1 else "routes" }}</dd>
+            {% set new_routes = routes.routes|selectattr("first.year", "equalto", routes.latest_year|int)|map(attribute="label")|list %}
+            <dd><button type="button" class="cell-link" data-show-new="routes-table" aria-pressed="false" title="{{ new_routes|join(', ') }}"><strong class="route-count">{{ routes.new_this_year }}</strong> {{ "route" if routes.new_this_year == 1 else "routes" }}</button></dd>
         </div>
     </dl>
 
@@ -32,7 +44,7 @@
             </thead>
             <tbody>
                 {% for s in routes.routes %}
-                <tr{% if loop.index > top_rows %} class="route-more"{% endif %} style="--mode: {{ config_color(s.category) }}">
+                <tr{% if loop.index > top_rows %} class="route-more"{% endif %}{% if s.first.year == routes.latest_year|int %} data-new{% endif %} style="--mode: {{ config_color(s.category) }}">
                     <td><button type="button" class="cell-link" data-rides="{{ s.rides|urlencode }}" title="{{ s.label }}">{% include "partials/route_name.html" %}</button></td>
                     {% for y in routes.years %}
                     {% set n = s.by_year.get(y) %}

@@ -1,4 +1,4 @@
-from clippertv.analytics.routes import MUNI_COLLECTABLE, summarize, top_route
+from clippertv.analytics.routes import summarize, system_lines, top_route
 
 
 def row(op, route, a, b, month, rides, first, mode=None):
@@ -34,12 +34,23 @@ def test_routes_across_systems():
     assert s.newest.system == "BART"
     assert (s.latest_year, s.new_this_year) == ("2026", 1)  # the BART pair
     cols = {c.system: c for c in s.collections}
-    assert (cols["Muni"].seen, cols["Muni"].total) == (1, len(MUNI_COLLECTABLE))
+    muni_total = len(system_lines("Muni")[1])
+    assert (cols["Muni"].seen, cols["Muni"].total) == (1, muni_total)
     assert (cols["BART"].seen, cols["BART"].total) == (2, 50)
-    assert (cols["AC Transit"].seen, cols["AC Transit"].total) == (1, None)
+    ac_total = len(system_lines("AC Transit")[1])
+    assert (cols["AC Transit"].seen, cols["AC Transit"].total) == (1, ac_total)
     assert "Caltrain" not in cols  # never ridden
 
 
 def test_top_route():
     assert top_route(ROWS, "2026-01").system == "BART"
     assert top_route(ROWS, "2023-01") is None
+
+
+def test_systems_top_station_and_bart_lines():
+    s = summarize(ROWS)
+    assert (s.systems, s.systems_total) == (3, 23)
+    assert s.top_station == ("BART", "Civic Center", 11)
+    bart = s.routes[1]
+    # Red and Yellow run 12th Street to Civic Center; Orange stays in the East Bay
+    assert {line for line, _ in bart.lines} == {"Red", "Yellow"}

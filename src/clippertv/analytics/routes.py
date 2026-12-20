@@ -13,18 +13,10 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from functools import cache
 
-from clippertv.derive.modes import (
-    MUNI_LINES,
-    NO_LINE,
-    STATION_SYSTEMS,
-    muni_line_name,
-)
+from clippertv.derive.modes import NO_LINE, OPERATORS, STATION_SYSTEMS, line_name
+from clippertv.stations.lines import lines_between, lines_by_code
 from clippertv.stations.reference import read_stations
 
-# Not counted toward the Muni collection: buses that stand in for a rail line,
-# and the E, which isn't running.
-_NOT_COLLECTED = {"KBUS", "LBUS", "MBUS", "NBUS", "TBUS", "E"}
-MUNI_COLLECTABLE = [code for code in MUNI_LINES if code not in _NOT_COLLECTED]
 YEARS_SHOWN = 3
 # Station id prefixes per system, for counting stations seen out of all.
 _STATION_PREFIXES = {
@@ -49,6 +41,8 @@ class RouteStat:
     first: datetime
     by_year: dict[str, int] = field(default_factory=dict)
     rides: dict[str, str] = field(default_factory=dict)  # rides feed filter
+    # (line, color) of the lines stopping at both ends of a station pair
+    lines: list[tuple[str, str]] = field(default_factory=list)
 
     @property
     def label(self) -> str:
@@ -73,6 +67,9 @@ class RouteSummary:
     newest: RouteStat  # first taken most recently
     new_this_year: int  # routes first taken in the latest year with rides
     latest_year: str
+    systems: int  # operators ridden
+    systems_total: int  # operators that take Clipper
+    top_station: tuple[str, str, int] | None  # (system, name, rides in or out)
 
 
 @cache
@@ -106,8 +103,8 @@ def _key(op: str, route: str | None, start: str | None, end: str | None):
     code = (route or "").strip().upper()
     if code in NO_LINE:
         return None
-    if op == "Muni" and muni_line_name(code) is None:
-        return None  # station codes and fare codes in old statements
+    if op == "Muni" and line_name(op, code) is None:
+        return None  # Muni statements put station and fare codes here
     return (op, code)
 
 
@@ -120,11 +117,17 @@ def summarize(rows: Iterable[tuple]) -> RouteSummary | None:
     years: dict[tuple, dict[str, int]] = {}
     modes: dict[tuple, dict[str, int]] = {}
     stations: dict[str, set[str]] = {}
+    at_station: dict[tuple[str, str], int] = {}
+    systems: set[str] = set()
     for op, mode, route, start, end, month, rides, first in rows:
         rides_total += rides
+        systems.add(op)
         for sid in (start, end):
             if sid:
                 stations.setdefault(op, set()).add(sid)
+                if op in STATION_SYSTEMS:
+                    key = (op, sid)
+                    at_station[key] = at_station.get(key, 0) + rides
         key = _key(op, route, start, end)
         if key is None:
             continue
@@ -153,7 +156,22 @@ def summarize(rows: Iterable[tuple]) -> RouteSummary | None:
         newest=max(routes, key=lambda s: s.first),
         new_this_year=sum(str(s.first.year) == latest for s in routes),
         latest_year=latest,
+        systems=len(systems & _CLIPPER_SYSTEMS),
+        systems_total=len(_CLIPPER_SYSTEMS),
+        top_station=_top_station(at_station),
     )
+
+
+# Every operator that takes Clipper, one name each (both ferry lines are one).
+_CLIPPER_SYSTEMS = set(OPERATORS.values())
+
+
+def _top_station(at_station: dict[tuple[str, str], int]):
+    """The station tapped at most, in or out, on a train or ferry."""
+    if not at_station:
+        return None
+    (op, sid), n = max(sorted(at_station.items()), key=lambda kv: kv[1])
+    return op, station_name(sid), n
 
 
 def _stat(key: tuple, total: int, first: str, by_year, by_mode) -> RouteStat:
@@ -169,17 +187,29 @@ def _stat(key: tuple, total: int, first: str, by_year, by_mode) -> RouteStat:
             datetime.fromisoformat(first),
             by_year,
             {"trip": f"{a}|{b}"},
+            lines_between(a, b),
         )
     op, code = key
     return RouteStat(
         op,
         category,
         code,
-        (muni_line_name(code) or "") if op == "Muni" else "",
+        line_name(op, code) or "",
         total,
         datetime.fromisoformat(first),
         by_year,
         {"line": f"{op}:{code}"},
+    )
+
+
+@cache
+def system_lines(op: str) -> tuple[frozenset[str], frozenset[str]]:
+    """An operator's listed line codes, and the ones that count toward its
+    total (running, and not school trips or rail-replacement buses)."""
+    mine = [ln for (o, _), ln in lines_by_code().items() if o == op]
+    return (
+        frozenset(ln.code for ln in mine),
+        frozenset(ln.code for ln in mine if ln.counted),
     )
 
 
@@ -192,17 +222,12 @@ def _collections(totals: dict, stations: dict[str, set[str]]) -> list[Collection
         if key[1] is not None:
             lines.setdefault(key[0], set()).add(key[1])
     for op, codes in lines.items():
-        if op == "Muni":
-            out.append(
-                Collection(
-                    op,
-                    "lines",
-                    sum(c in codes for c in MUNI_COLLECTABLE),
-                    len(MUNI_COLLECTABLE),
-                )
-            )
-        else:
-            out.append(Collection(op, "lines", len(codes), None))
+        listed, counted = system_lines(op)
+        # A ridden code the agency doesn't list still counts: its feed may
+        # spell it differently, or the line may be gone.
+        seen = {c for c in codes if c in counted or c not in listed}
+        total = len(counted | seen) if counted else None
+        out.append(Collection(op, "lines", len(seen), total))
     for system, prefixes in _STATION_PREFIXES.items():
         seen = stations.get(system, set())
         if not seen:

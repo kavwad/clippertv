@@ -3,6 +3,7 @@
     uv run clippertv-stations refresh   # download feeds, rewrite data/*.csv
     uv run clippertv-stations check     # how many boardings have a distance
     uv run clippertv-stations fares     # charged vs published fares, by month
+    uv run clippertv-stations lines     # download bus feeds, rewrite data/lines.csv
 
 Run ``refresh`` when an operator changes its stations (a new BART or ferry
 stop), review the CSV diff, commit it, and the next rebuild uses it. Each
@@ -15,6 +16,7 @@ from __future__ import annotations
 import argparse
 import io
 import logging
+import os
 import sys
 import zipfile
 from dataclasses import dataclass
@@ -34,6 +36,16 @@ from clippertv.stations.gtfs import (
     read_fares,
     read_gbfs,
     read_gtfs,
+)
+from clippertv.stations.lines import (
+    Line,
+    StationLine,
+    merge,
+    read_feed_lines,
+    read_lines,
+    read_routes,
+    write_lines,
+    write_station_lines,
 )
 from clippertv.stations.reference import (
     read_list_fares,
@@ -56,6 +68,7 @@ class Feed:
     mirror: str | None
     route_types: tuple[str, ...]  # GTFS route_type values to keep
     fares: bool = True  # whether the feed's fare tables price these routes
+    lines: bool = False  # whether its routes are colored lines worth naming
 
 
 FEEDS = (
@@ -65,6 +78,7 @@ FEEDS = (
         "https://www.bart.gov/dev/schedules/google_transit.zip",
         _MDB.format("us-california-bay-area-rapid-transit-bart-gtfs-53"),
         ("1", "2", "12"),  # buses (3) are bus bridges, not stations
+        lines=True,
     ),
     Feed(
         "Caltrain",
@@ -82,6 +96,7 @@ FEEDS = (
             "transportation-authority-gtfs-3143"
         ),
         ("4",),
+        lines=True,
     ),
     Feed(
         "Golden Gate Ferry",
@@ -110,6 +125,57 @@ EXTRA_STATIONS = (
 EXTRA_HOPS = (("sfbayferry:7201", "tiferry:terminal"),)  # measured straight
 
 
+@dataclass(frozen=True)
+class LineFeed:
+    operator: str  # as derive.modes.operator names it
+    mirror: str  # the feed's name in the Mobility Database mirror
+    route_types: tuple[str, ...] = ("3",)  # buses
+    mdb_id: str | None = None  # a newer feed than the mirror's, via the API
+
+
+# Feeds for the line list. Rail and ferry lines are left out: those rides
+# are counted by station. Agencies with no feed found (Vacaville City Coach,
+# Dumbarton Express) get codes without names.
+LINE_FEEDS = (
+    LineFeed(
+        "Muni",
+        "us-california-san-francisco-municipal-transportation-agency-sfmta-gtfs-50",
+        ("0", "3", "5"),  # Metro and streetcars, buses, cable cars
+    ),
+    LineFeed(
+        "AC Transit",
+        "us-california-alameda-contra-costa-transit-district-ac-transit-gtfs-1244",
+        mdb_id="mdb-2455",  # the mirror's copy stopped updating in 2025
+    ),
+    LineFeed(
+        "SamTrans",
+        "us-california-san-mateo-county-transit-district-samtrans-gtfs-49",
+        mdb_id="mdb-2708",
+    ),
+    LineFeed("Golden Gate Transit", "us-california-golden-gate-transit-gtfs-67"),
+    LineFeed("Marin Transit", "us-california-marin-transit-gtfs-2937"),
+    LineFeed(
+        "VTA", "us-california-santa-clara-valley-transportation-authority-vta-gtfs-57"
+    ),
+    LineFeed("County Connection", "us-california-county-connection-gtfs-2421"),
+    LineFeed("Tri Delta Transit", "us-california-tri-delta-transit-gtfs-1323"),
+    LineFeed("WestCAT", "us-california-westcat-gtfs-78"),
+    LineFeed("SolTrans", "us-california-soltrans-gtfs-80"),
+    LineFeed(
+        "Wheels", "us-california-livermore-amador-valley-transit-authority-gtfs-64"
+    ),
+    LineFeed("Petaluma Transit", "us-california-petaluma-transit-gtfs-72"),
+    LineFeed("Union City Transit", "us-california-union-city-transit-gtfs-628"),
+    LineFeed("VINE", "us-california-vine-transit-gtfs-1288"),
+    LineFeed("FAST", "us-california-fairfield-and-suisun-transit-fast-transit-gtfs-76"),
+    LineFeed("Santa Rosa CityBus", "us-california-santa-rosa-citybus-gtfs-1986"),
+    LineFeed(
+        "Sonoma County Transit", "us-california-sonoma-county-transit-sct-gtfs-70"
+    ),
+)
+_MDB_API = "https://api.mobilitydatabase.org/v1"
+
+
 def _get(url: str) -> bytes:
     resp = requests.get(url, timeout=120)
     resp.raise_for_status()
@@ -126,12 +192,60 @@ def fetch(feed: Feed) -> bytes:
         return _get(feed.mirror)
 
 
+def _mdb_latest(mdb_id: str, refresh_token: str) -> str:
+    """The newest dataset's URL for a Mobility Database feed."""
+    resp = requests.post(
+        f"{_MDB_API}/tokens", json={"refresh_token": refresh_token}, timeout=30
+    )
+    resp.raise_for_status()
+    headers = {"Authorization": f"Bearer {resp.json()['access_token']}"}
+    resp = requests.get(f"{_MDB_API}/gtfs_feeds/{mdb_id}", headers=headers, timeout=30)
+    resp.raise_for_status()
+    return resp.json()["latest_dataset"]["hosted_url"]
+
+
+def fetch_line_feed(feed: LineFeed) -> bytes:
+    """The feed from the Mobility Database: its newest dataset when the API
+    is reachable (MOB_REFRESH_TOKEN set), the mirror's copy otherwise."""
+    token = os.environ.get("MOB_REFRESH_TOKEN")
+    if feed.mdb_id and token:
+        try:
+            return _get(_mdb_latest(feed.mdb_id, token))
+        except (requests.RequestException, KeyError) as exc:
+            log.warning("%s: %s; using the mirror", feed.operator, exc)
+    elif feed.mdb_id:
+        log.warning(
+            "%s: the mirror's copy may be old; set MOB_REFRESH_TOKEN (a Mobility"
+            " Database refresh token) to read the newest feed",
+            feed.operator,
+        )
+    return _get(_MDB.format(feed.mirror))
+
+
+def refresh_lines() -> None:
+    """Rewrite data/lines.csv from the bus feeds; a feed that fails to
+    download keeps its operator's lines as they were."""
+    fresh: dict[str, list[Line]] = {}
+    for feed in LINE_FEEDS:
+        try:
+            data = fetch_line_feed(feed)
+            fresh[feed.operator] = read_routes(data, feed.operator, feed.route_types)
+        except (requests.RequestException, KeyError, zipfile.BadZipFile) as exc:
+            log.warning("%s: %s; keeping its lines as they were", feed.operator, exc)
+            continue
+        log.info("%s: %d lines", feed.operator, len(fresh[feed.operator]))
+    lines = merge(read_lines(), fresh)
+    write_lines(lines)
+    log.info("Wrote %d lines", len(lines))
+
+
 @dataclass
 class Reference:
     stations: list[Station]
     pairs: list[Distance]
     # system -> (feed's first service date, its fares)
     fares: dict[str, tuple[str, list[Fare]]]
+    station_lines: list[StationLine]
 
 
 def build_reference(gtfs: dict[str, bytes], bay_wheels: bytes | None) -> Reference:
@@ -139,6 +253,7 @@ def build_reference(gtfs: dict[str, bytes], bay_wheels: bytes | None) -> Referen
     stations: list[Station] = list(EXTRA_STATIONS)
     hops: dict[tuple[str, str], float] = {}
     fares: dict[str, tuple[str, list[Fare]]] = {}
+    station_lines: list[StationLine] = []
     for feed in FEEDS:
         with zipfile.ZipFile(io.BytesIO(gtfs[feed.system])) as zf:
             parsed = GtfsFeed(zf, feed.route_types)
@@ -146,6 +261,8 @@ def build_reference(gtfs: dict[str, bytes], bay_wheels: bytes | None) -> Referen
             if feed.fares:
                 start = parsed.feed_start() or date.today().isoformat()
                 fares[feed.system] = (start, read_fares(parsed, prefix=feed.prefix))
+            if feed.lines:
+                station_lines += read_feed_lines(parsed, feed.prefix)
         log.info("%s: %d stations, %d hops", feed.system, len(s), len(h))
         stations += s
         hops.update(h)
@@ -165,7 +282,7 @@ def build_reference(gtfs: dict[str, bytes], bay_wheels: bytes | None) -> Referen
 
     if bay_wheels is not None:
         stations += read_gbfs(bay_wheels, prefix="baywheels", system="Bay Wheels")
-    return Reference(stations, pairs, fares)
+    return Reference(stations, pairs, fares, station_lines)
 
 
 def refresh() -> None:
@@ -181,6 +298,7 @@ def refresh() -> None:
         stations += [s for s in read_stations() if s.system == "Bay Wheels"]
     write_stations(stations)
     write_distances(ref.pairs)
+    write_station_lines(ref.station_lines)
     log.info("Wrote %d stations and %d station pairs", len(stations), len(ref.pairs))
 
     list_fares = read_list_fares()
@@ -194,6 +312,7 @@ def refresh() -> None:
                 start,
             )
     write_list_fares(list_fares)
+    refresh_lines()
 
 
 def check() -> int:
@@ -270,10 +389,13 @@ def fares_check() -> int:
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     parser = argparse.ArgumentParser(prog="clippertv-stations")
-    parser.add_argument("command", choices=("refresh", "check", "fares"))
+    parser.add_argument("command", choices=("refresh", "lines", "check", "fares"))
     args = parser.parse_args(argv)
     if args.command == "refresh":
         refresh()
+        return 0
+    if args.command == "lines":
+        refresh_lines()
         return 0
     return fares_check() if args.command == "fares" else check()
 

@@ -16,8 +16,8 @@ from clippertv.derive.build import (
 from clippertv.derive.modes import (
     csv_bus_route,
     csv_muni_route,
+    line_name,
     manual_mode,
-    muni_line_name,
     muni_mode,
 )
 
@@ -141,11 +141,13 @@ def test_csv_muni_route(location, route):
     assert csv_muni_route(location) == route
 
 
-def test_muni_line_name():
-    assert muni_line_name("7") == "Haight/Noriega"
-    assert muni_line_name("n") == "Judah"
-    assert muni_line_name("POW") is None
-    assert muni_line_name(None) is None
+def test_line_name():
+    assert line_name("Muni", "7") == "Haight/Noriega"
+    assert line_name("Muni", "n") == "Judah"
+    assert line_name("Muni", "POW") is None
+    assert line_name("Muni", None) is None
+    assert line_name("AC Transit", "NX") == "Grand Lake - Laurel Transbay"
+    assert line_name("Petaluma Transit", "2") == ""  # "Route 2" says nothing
 
 
 def test_csv_muni_bus_gets_its_line():
