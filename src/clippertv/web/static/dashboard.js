@@ -111,7 +111,7 @@ function loadCharts() {
             options: {
                 maintainAspectRatio: false,
                 animation: matchMedia('(prefers-reduced-motion: reduce)').matches ? false : { duration: 320 },
-                datasets: { bar: { borderRadius: 0, maxBarThickness: 42, categoryPercentage: sideBar ? .82 : .71, barPercentage: sideBar ? 1 : .9 } },
+                datasets: { bar: { borderRadius: 2, maxBarThickness: 42, categoryPercentage: sideBar ? .82 : .71, barPercentage: sideBar ? 1 : .9 } },
                 interaction: { mode: 'index', intersect: false },
                 // Tapping a bar opens that month's rides in that service;
                 // tapping elsewhere in the month opens all of them.
@@ -264,6 +264,8 @@ function openRides(query) {
     }).then(() => {
         const rides = document.getElementById('rides');
         if (!rides) return;
+        rides.classList.add('is-just-filtered');
+        setTimeout(() => rides.classList.remove('is-just-filtered'), 900);
         // Bring the panel into view unless its top is already on screen.
         const top = rides.getBoundingClientRect().top;
         if (top < 0 || top > innerHeight * .6) {
@@ -429,7 +431,34 @@ function animateHeroNumbers() {
     });
 }
 
+// Subtle pointer parallax for the Bay panorama on hover-capable devices.
+function bindBayParallax() {
+    if (!matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)').matches) return;
+    document.addEventListener('pointermove', (e) => {
+        const hero = e.target.closest('.panorama');
+        if (!hero) return;
+        const scene = hero.querySelector('.bay-scene');
+        if (!scene) return;
+        const rect = hero.getBoundingClientRect();
+        const px = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+        const py = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+        scene.style.setProperty('--px', Math.max(-1, Math.min(1, px)).toFixed(3));
+        scene.style.setProperty('--py', Math.max(-1, Math.min(1, py)).toFixed(3));
+    }, { passive: true });
+    document.addEventListener('pointerout', (e) => {
+        const hero = e.target.closest('.panorama');
+        if (hero && !hero.contains(e.relatedTarget)) {
+            const scene = hero.querySelector('.bay-scene');
+            if (scene) {
+                scene.style.setProperty('--px', '0');
+                scene.style.setProperty('--py', '0');
+            }
+        }
+    });
+}
+
 // Scripts are deferred: the page has been parsed by the time this runs.
 if (window.Chart) loadCharts();
 animateHeroNumbers();
+bindBayParallax();
 watchFreshness();

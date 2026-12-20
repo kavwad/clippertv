@@ -84,3 +84,25 @@
     </section>
 </div>
 {% endblock %}
+
+{% block scripts %}
+<script>
+    if (matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)').matches) {
+        const hero = document.querySelector('.panorama');
+        const scene = hero && hero.querySelector('.bay-scene');
+        if (hero && scene) {
+            hero.addEventListener('pointermove', (e) => {
+                const rect = hero.getBoundingClientRect();
+                const px = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+                const py = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+                scene.style.setProperty('--px', Math.max(-1, Math.min(1, px)).toFixed(3));
+                scene.style.setProperty('--py', Math.max(-1, Math.min(1, py)).toFixed(3));
+            }, { passive: true });
+            hero.addEventListener('pointerleave', () => {
+                scene.style.setProperty('--px', '0');
+                scene.style.setProperty('--py', '0');
+            });
+        }
+    }
+</script>
+{% endblock %}
