@@ -138,11 +138,12 @@ function loadCharts() {
                         labels: { boxHeight: 9, boxWidth: 9, padding: 18, pointStyle: 'rect' }
                     },
                     tooltip: {
-                        // Transit rides and their total, then a gap and Lyft Bike
-                        // (its own bar) on its own line, when it's shown
+                        // Transit rides and their total, then Lyft Bike
+                        // (its own bar) a little below, when it's shown
                         filter: (item, i, items) => item.raw !== 0
                             && (item.dataset.stack !== 'bike'
                                 || items.every(o => o.dataset.stack === 'bike' || o.raw === 0)),
+                        footerSpacing: 7,
                         callbacks: {
                             label: ctx => ctx.dataset.label + ': ' + format(ctx.raw),
                             footer: items => {
@@ -155,7 +156,7 @@ function loadCharts() {
                                 chart.data.datasets.forEach((set, k) => {
                                     const value = set.data[index];
                                     if (set.stack === 'bike' && value && chart.isDatasetVisible(k)) {
-                                        lines.push('', set.label + ': ' + format(value));
+                                        lines.push(set.label + ': ' + format(value));
                                     }
                                 });
                                 return lines;
