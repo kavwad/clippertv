@@ -92,8 +92,9 @@ def test_page_carries_charts_rides_and_tables(env, rider):
     assert 'id="annual"' in page and 'id="monthly"' in page
     # Nothing left for the browser to fetch before the page is complete.
     assert 'hx-trigger="load"' not in page
-    # Dashboard reads are batched: each statement is a round trip.
-    assert db.count <= 7
+    # Dashboard reads are batched: each statement is a round trip (the eighth
+    # is the Muni lines tab).
+    assert db.count <= 8
 
 
 def test_freshness_moves_when_new_rides_land(env, rider):

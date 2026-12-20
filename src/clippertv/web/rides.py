@@ -8,6 +8,7 @@ in the feed can open the rides behind it:
 - ``category``: a chart category; ``Other`` is every mode the charts fold away
 - ``location``: a stop, matched against where a ride started or ended
 - ``card``: one of the user's account numbers
+- ``line``: a Muni line's code ("7", "N")
 - ``cursor``: where the previous page ended (``next_cursor`` from it)
 
 The panel's filter form sends ``year`` and ``month`` instead of ``period``.
@@ -57,6 +58,7 @@ class Filters:
     category: str | None = None
     location: str | None = None
     card: str | None = None
+    line: str | None = None
 
     def params(self, **extra: str | None) -> str:
         """Query string for these filters plus ``extra``, skipping blanks."""
@@ -65,13 +67,16 @@ class Filters:
             "category": self.category,
             "location": self.location,
             "card": self.card,
+            "line": self.line,
             **extra,
         }
         return urlencode({k: v for k, v in values.items() if v})
 
     @property
     def any(self) -> bool:
-        return bool(self.period or self.category or self.location or self.card)
+        return bool(
+            self.period or self.category or self.location or self.card or self.line
+        )
 
 
 def period_span(period: str) -> tuple[date, date]:
@@ -151,6 +156,7 @@ def _page(
         modes=modes,
         exclude_modes=exclude,
         location=filters.location,
+        line=filters.line,
     )
     rides = ql.rides(accounts, where, before=_parse_cursor(cursor), limit=limit + 1)
     more = len(rides) > limit
@@ -170,6 +176,7 @@ def _filters(
     category: str | None = Query(None, max_length=60),
     location: str | None = Query(None, max_length=120),
     card: str | None = Query(None, max_length=40),
+    line: str | None = Query(None, max_length=8),
     year: str | None = Query(None, max_length=4),
     month: str | None = Query(None, max_length=2),
 ) -> Filters:
@@ -180,6 +187,7 @@ def _filters(
         category=category or None,
         location=(location or "").strip() or None,
         card=card or None,
+        line=(line or "").strip().upper() or None,
     )
 
 
@@ -308,6 +316,7 @@ def _panel(
         part
         for part in (
             filters.category,
+            _line_title(filters.line),
             filters.location,
             page.cards.get(filters.card) if filters.card else None,
         )
@@ -368,6 +377,7 @@ def _form(
         "month": period[5:7],
         "location": filters.location or "",
         "card": filters.card or "",
+        "line": filters.line or "",
     }
 
 
@@ -401,6 +411,14 @@ def _route(r: Ride) -> str | None:
     if r.operator == "Muni" and muni_line_name(route) is None:
         return None
     return route
+
+
+def _line_title(code: str | None) -> str | None:
+    """'7 Haight/Noriega' for the line filter's heading."""
+    if not code:
+        return None
+    name = muni_line_name(code)
+    return f"{code} {name}" if name else code
 
 
 def _line(r: Ride) -> str | None:

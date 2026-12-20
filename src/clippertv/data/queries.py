@@ -68,7 +68,7 @@ class RideFilter:
 
     ``modes`` keeps only those modes; ``exclude_modes`` drops them (the chart's
     "Other" is every mode it doesn't show). ``location`` matches a boarding's
-    start or end stop.
+    start or end stop; ``line`` is a Muni line's code ("7", "N").
     """
 
     start: date | None = None
@@ -76,6 +76,7 @@ class RideFilter:
     modes: Sequence[str] = ()
     exclude_modes: Sequence[str] = ()
     location: str | None = None
+    line: str | None = None
 
     def where(self, alias: str = "") -> tuple[str, list]:
         """SQL conditions (joined with AND, leading ' AND ') and their params."""
@@ -97,6 +98,9 @@ class RideFilter:
         if self.location:
             sql.append(f"({col}location = ? OR {col}end_location = ?)")
             params.extend([self.location, self.location])
+        if self.line:
+            sql.append(f"{col}operator = 'Muni' AND {col}route = ?")
+            params.append(self.line)
         return "".join(f" AND {c}" for c in sql), params
 
 
@@ -387,6 +391,25 @@ class QueryLayer:
         ).fetchall()
         return [r[0] for r in rows]
 
+    def muni_lines(self, account_numbers: list[str]) -> list[tuple]:
+        """(route, month, rides, first ride's ts) for the cards' Muni boardings.
+
+        Every route value comes back, codes that name no line and NULL
+        included, so the caller can say how many rides have a known line.
+        """
+        if not account_numbers:
+            return []
+        ph = _placeholders(len(account_numbers))
+        rows = self.conn.execute(
+            f"""
+            SELECT route, SUBSTR(ts, 1, 7), COUNT(*), MIN(ts) FROM boardings
+            WHERE account_number IN ({ph}) AND operator = 'Muni'
+            GROUP BY route, SUBSTR(ts, 1, 7)
+            """,
+            account_numbers,
+        ).fetchall()
+        return [tuple(r) for r in rows]
+
     def purchases(
         self, account_numbers: list[str], start: date, end: date
     ) -> list[Purchase]:
@@ -450,6 +473,7 @@ _REMEMBERED = (
     "rides",
     "ride_totals",
     "ride_stops",
+    "muni_lines",
     "purchases",
 )
 

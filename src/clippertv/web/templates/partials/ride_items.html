@@ -7,7 +7,8 @@
     <span class="ride-time">{{ r.time or "" }}</span>
     <span class="ride-mode">{{ r.mode }}{% if r.card %} <small class="ride-card">{{ r.card }}</small>{% endif %}</span>
     <span class="ride-where">
-        {%- if r.route %}<span class="ride-line"><b>{{ r.route }}</b>{% if r.line %} {{ r.line }}{% endif %}</span>
+        {%- if r.line %}<button type="button" class="ride-stop ride-line" data-rides="{{ {'line': r.route}|urlencode }}" title="Rides on the {{ r.route }}"><b>{{ r.route }}</b> {{ r.line }}</button>
+        {%- elif r.route %}<span class="ride-line"><b>{{ r.route }}</b></span>
         {%- elif r.unknown_line %}<span class="ride-line is-unknown">Unknown line</span>{% endif %}
         {%- if (r.route or r.unknown_line) and r.start %}<span class="ride-at"> at </span>{% endif %}
         {%- if r.start %}<button type="button" class="ride-stop" data-rides="{{ {'location': r.start}|urlencode }}" title="Rides at {{ r.start }}">{{ r.start }}</button>{% endif %}

@@ -243,6 +243,14 @@ document.body.addEventListener('click', event => {
     if (link) openRides(link.dataset.rides);
 });
 
+// "Show all" under a table whose later rows start hidden.
+document.body.addEventListener('click', event => {
+    const btn = event.target.closest('[data-show-all]');
+    if (!btn) return;
+    document.getElementById(btn.dataset.showAll)?.classList.add('show-all');
+    btn.remove();
+});
+
 // Re-init charts after HTMX swaps dashboard content
 document.body.addEventListener('htmx:afterSwap', function(event) {
     if (event.detail.target.id === 'dashboard-content') {

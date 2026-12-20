@@ -1,0 +1,59 @@
+{# Muni lines tab: the rider's lines by year, and how many of Muni's they've ridden. #}
+{% set top_rows = 10 %}
+{% macro line_name(s) %}<b>{{ s.code }}</b> {{ s.name }}{% endmacro %}
+<div class="tab-content" id="lines">
+    <dl class="line-facts">
+        <div>
+            <dt>Lines ridden</dt>
+            <dd><strong>{{ lines.ridden }}</strong> of {{ lines.collectable }}</dd>
+        </div>
+        <div>
+            <dt>Newest</dt>
+            <dd>{{ line_name(lines.newest) }}, first ridden {{ lines.newest.first.strftime("%B %Y") }}</dd>
+        </div>
+        <div>
+            <dt>Rarest</dt>
+            <dd>{{ line_name(lines.rarest) }}, {% if lines.rarest.total == 1 %}once{% elif lines.rarest.total == 2 %}twice{% else %}{{ lines.rarest.total }} times{% endif %}</dd>
+        </div>
+    </dl>
+
+    <h3 class="table-heading">Rides by line</h3>
+    <div class="table-container">
+        <table class="lines-table" id="lines-table">
+            <thead>
+                <tr>
+                    <th>Line</th>
+                    {% for y in lines.years %}<th>{{ y }}</th>{% endfor %}
+                    <th>All</th>
+                    <th>First ridden</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for s in lines.lines %}
+                <tr{% if loop.index > top_rows %} class="line-more"{% endif %}>
+                    <td><button type="button" class="cell-link" data-rides="{{ {'line': s.code}|urlencode }}" title="Rides on the {{ s.code }}">{{ line_name(s) }}</button></td>
+                    {% for y in lines.years %}
+                    {% set n = s.by_year.get(y) %}
+                    <td>{% if n %}<button type="button" class="cell-link" data-rides="{{ {'line': s.code, 'period': y}|urlencode }}" title="Rides on the {{ s.code }}, {{ y }}">{{ "{:,}".format(n) }}</button>{% else %}-{% endif %}</td>
+                    {% endfor %}
+                    <td>{{ "{:,}".format(s.total) }}</td>
+                    <td>{{ s.first.strftime("%b %Y") }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if lines.lines|length > top_rows %}
+    <button type="button" class="button-text lines-show-all" data-show-all="lines-table">Show all {{ lines.lines|length }} lines</button>
+    {% endif %}
+
+    {% if lines.missing %}
+    <details class="lines-missing">
+        <summary>Still to ride: {{ lines.missing|length }} {{ "line" if lines.missing|length == 1 else "lines" }}</summary>
+        <ul>
+            {% for code, name in lines.missing %}<li><b>{{ code }}</b> {{ name }}</li>{% endfor %}
+        </ul>
+    </details>
+    {% endif %}
+    <p class="text-muted fine-print">Lines are known for {{ "{:,}".format(lines.known) }} of your {{ "{:,}".format(lines.muni_total) }} Muni rides. Clipper didn't record the line for the rest.</p>
+</div>

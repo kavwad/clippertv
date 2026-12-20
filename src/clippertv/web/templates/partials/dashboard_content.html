@@ -63,7 +63,7 @@
     {% if stats.updated %}
     <span class="updated" title="When your rides were last fetched from Clipper">Updated {{ stats.updated }}</span>
     {% endif %}
-    <p>Most ridden {{ stats.month_phrase }} <strong>{{ stats.most_used_mode }}</strong>, {{ most_used_count }} {{ "ride" if most_used_count == 1 else "rides" }}</p>
+    <p>Most ridden {{ stats.month_phrase }} <strong>{{ stats.most_used_mode }}</strong>, {{ most_used_count }} {{ "ride" if most_used_count == 1 else "rides" }}{% if top_line %}, top line <button type="button" class="cell-link" data-rides="{{ {'line': top_line[0], 'period': current_period}|urlencode }}" title="Rides on the {{ top_line[0] }} {{ stats.month_phrase }}"><strong>{{ top_line[0] }}</strong> {{ top_line[1] }}</button>{% endif %}</p>
     {% if saved_month.saved >= 1 %}
     <p title="{{ saved_month.free }} free and {{ saved_month.reduced }} reduced-fare {{ "transfer" if saved_month.count == 1 else "transfers" }}, compared with what you usually pay for the same ride"><strong>${{ "{:,.0f}".format(saved_month.saved) }}</strong> saved on transfers {{ stats.month_phrase }}</p>
     {% endif %}
@@ -98,12 +98,19 @@
     <div class="tabs" role="tablist">
         <button class="tab-btn active" data-tab="annual" role="tab" aria-selected="true">By year</button>
         <button class="tab-btn" data-tab="monthly" role="tab" aria-selected="false">By month</button>
+        {% if lines %}
+        <button class="tab-btn" data-tab="lines" role="tab" aria-selected="false">Muni lines</button>
+        {% endif %}
         <button class="tab-btn" data-tab="comparison" role="tab" aria-selected="false">Friends</button>
     </div>
 
     <div id="table-tabs">
         {% include "partials/tables.html" %}
     </div>
+
+    {% if lines %}
+    {% include "partials/lines.html" %}
+    {% endif %}
 
     <div class="tab-content" id="comparison">
         <h3 class="table-heading">Rides per month</h3>

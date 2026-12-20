@@ -182,6 +182,29 @@ def test_muni_rows_name_the_line(store):
     ]
 
 
+def test_line_filter_and_lines_tab(store):
+    user = store.create_user("lines@example.com")
+    store.set_clipper_credentials(user.id, "lines-clipper@example.com", "pw")
+    store.discover_and_sync_cards(user.id, ["400"])
+    _ingest(
+        store,
+        "400",
+        [
+            ("1", "2026-11-03T08:00:00", "Muni", "Haight/Noriega", None, 2.85),
+            ("2", "2026-11-04T08:00:00", "Muni", "Haight/Noriega", None, 2.85),
+            ("3", "2026-11-05T08:00:00", "Muni", "Judah", None, 2.85),
+        ],
+    )
+    client = _client(user)
+    rides = client.get("/api/rides", params={"line": "7"}).json()["rides"]
+    assert len(rides) == 2 and {r["route"] for r in rides} == {"7"}
+    html = client.get("/partials/rides", params={"line": "n"}).text
+    assert "N Judah" in html and 'name="line" value="N"' in html
+    page = client.get("/").text
+    assert 'data-tab="lines"' in page
+    assert "<strong>2</strong> of" in page  # lines ridden
+
+
 def test_old_cross_operator_ride_is_not_called_a_transfer(store):
     user = store.create_user("old@example.com")
     store.set_clipper_credentials(user.id, "old-clipper@example.com", "pw")

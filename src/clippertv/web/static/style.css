@@ -1378,3 +1378,67 @@ tbody tr:hover td {
 .field[hidden] {
     display: none;
 }
+
+/* ---------- Muni lines ---------- */
+
+.line-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 32px;
+    margin: 1.25rem 0 0.5rem;
+}
+
+.line-facts dt {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    color: var(--muted);
+}
+
+.line-facts dd {
+    margin: 2px 0 0;
+}
+
+.line-facts strong {
+    font-size: 1.35rem;
+}
+
+.lines-table td:first-child b,
+.lines-missing b {
+    font-weight: 700;
+}
+
+.lines-table:not(.show-all) .line-more {
+    display: none;
+}
+
+.lines-show-all {
+    margin-top: 0.5rem;
+}
+
+.summary .cell-link strong {
+    margin-left: 0;
+}
+
+.lines-missing {
+    margin-top: 1rem;
+}
+
+.lines-missing summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.lines-missing ul {
+    columns: 14em;
+    column-gap: 2rem;
+    list-style: none;
+    padding: 0;
+    margin: 0.5rem 0 0;
+    font-size: 0.9rem;
+}
+
+.lines-missing li {
+    padding: 2px 0;
+}
