@@ -11,7 +11,8 @@
                 hx-post="/settings/tap/renew" hx-target="#tap-status" hx-swap="outerHTML"
                 hx-confirm="Get a new address? Reset your filter, if you have one, because mail to the old one will bounce.">Get a new address</button>
     </div>
-    {% if tap.confirm_url and not tap.last_receipt_at %}
+    {# A receipt forwarded by hand doesn't mean Gmail forwarding is confirmed. #}
+    {% if tap.confirm_url and (not tap.last_receipt_at or tap.confirm_at > tap.last_receipt_at) %}
     <p class="banner banner-info">Gmail sent a confirmation link{% if tap.confirm_from %} for {{ tap.confirm_from }}{% endif %}. <a href="{{ tap.confirm_url }}" target="_blank" rel="noopener noreferrer">Confirm forwarding</a></p>
     {% elif tap.confirm_code %}
     <p class="banner banner-info">Gmail's confirmation code{% if tap.confirm_from %} for {{ tap.confirm_from }}{% endif %}: <strong>{{ tap.confirm_code }}</strong></p>
