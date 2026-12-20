@@ -54,3 +54,26 @@ def test_systems_top_station_and_bart_lines():
     bart = s.routes[1]
     # Red and Yellow run 12th Street to Civic Center; Orange stays in the East Bay
     assert {b.line for b in bart.lines} == {"Red", "Yellow"}
+
+
+def test_bike_rides_are_dock_pairs():
+    a = "baywheels:003d58af-e449-4800-aa6d-eb1bba8ad68d"  # SFSU Park West
+    b = "baywheels:03eb8b17-d20f-400c-a98a-dcbc947228af"  # Victoria Manalo Draves
+    bike = [
+        row("Lyft Bike", None, a, b, "2026-01", 3, "2026-01-02T08:00:00"),
+        row("Lyft Bike", None, b, a, "2026-01", 2, "2026-01-03T08:00:00"),
+        row("Lyft Bike", None, a, a, "2026-01", 1, "2026-01-04T08:00:00"),  # loop
+    ]
+    s = summarize(ROWS + bike)
+    assert s is not None
+    (pair,) = [r for r in s.routes if r.system == "Lyft Bike"]
+    assert pair.total == 5
+    assert pair.name == "SFSU Park West ↔ Victoria Manalo Draves Park"
+    assert pair.rides == {"trip": f"{a}|{b}"}
+    assert pair.lines == []
+    docks = {c.system: c for c in s.collections}["Lyft Bike"]
+    assert (docks.unit, docks.seen, docks.label) == ("docks", 2, "Lyft Bike docks")
+    assert docks.total is not None and docks.total > 100
+    # The top station stays a train or ferry one; bike-share isn't Clipper.
+    assert s.top_station is not None and s.top_station[0] == "BART"
+    assert s.systems == summarize(ROWS).systems

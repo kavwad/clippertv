@@ -13,7 +13,13 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from functools import cache
 
-from clippertv.derive.modes import NO_LINE, OPERATORS, STATION_SYSTEMS, line_name
+from clippertv.derive.modes import (
+    LYFT_BIKE,
+    NO_LINE,
+    OPERATORS,
+    STATION_SYSTEMS,
+    line_name,
+)
 from clippertv.stations.lines import LineBadge, lines_between, lines_by_code
 from clippertv.stations.reference import read_stations
 
@@ -23,7 +29,12 @@ _STATION_PREFIXES = {
     "BART": ("bart:",),
     "Caltrain": ("caltrain:",),
     "Ferry": ("sfbayferry:", "ggferry:", "tiferry:"),
+    LYFT_BIKE: ("baywheels:",),
 }
+_UNITS = {"Ferry": "terminals", LYFT_BIKE: "docks"}
+# Systems whose routes are station pairs: trains, ferries, and bike-share
+# docks (each bike ride's ends are snapped to the nearest dock).
+PAIR_SYSTEMS = STATION_SYSTEMS | {LYFT_BIKE}
 _SUFFIXES = (" Caltrain Station", " Station", " Ferry Terminal")
 _SHORT = {
     "San Francisco International Airport": "SFO",
@@ -114,7 +125,7 @@ def trip_name(a: str, b: str) -> str:
 
 def _key(op: str, route: str | None, start: str | None, end: str | None):
     """A route's identity, or None when the ride doesn't say."""
-    if op in STATION_SYSTEMS:
+    if op in PAIR_SYSTEMS:
         if start and end and start != end:
             return (op, None, *sorted((start, end)))
         return None
@@ -254,7 +265,7 @@ def _collections(totals: dict, stations: dict[str, set[str]]) -> list[Collection
         out.append(
             Collection(
                 system,
-                "terminals" if system == "Ferry" else "stations",
+                _UNITS.get(system, "stations"),
                 sum(sid in seen for sid in every),
                 len(every),
             )
