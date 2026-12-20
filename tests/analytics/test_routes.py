@@ -32,7 +32,7 @@ def test_routes_across_systems():
     assert bart.rides == {"trip": "bart:12TH|bart:CIVC"}
     assert (s.known, s.rides_total) == (26, 69)
     assert s.newest.system == "BART"
-    assert (s.latest_year, s.new_this_year) == ("2026", 1)  # the BART pair
+    assert (s.latest_year, len(s.new_routes)) == ("2026", 1)  # the BART pair
     cols = {c.system: c for c in s.collections}
     muni_total = len(system_lines("Muni")[1])
     assert (cols["Muni"].seen, cols["Muni"].total) == (1, muni_total)
@@ -77,7 +77,10 @@ def test_bike_rides_are_dock_pairs():
     # The top station stays a train or ferry one; bike-share isn't Clipper.
     assert s.top_station is not None and s.top_station[0] == "BART"
     assert s.systems == summarize(ROWS).systems
-    # Bike pairs are too changeable for "newest", unless they're all there is.
+    # Bike pairs are too changeable for "newest" and "new in", unless they're
+    # all there is.
     assert s.newest.system == "BART"
+    assert [r.system for r in s.new_routes] == ["BART"]
     only_bike = summarize(bike)
     assert only_bike is not None and only_bike.newest.system == "Lyft Bike"
+    assert len(only_bike.new_routes) == 1

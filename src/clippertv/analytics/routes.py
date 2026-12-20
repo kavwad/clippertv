@@ -94,7 +94,7 @@ class RouteSummary:
     rides_total: int
     collections: list[Collection]  # most seen first
     newest: RouteStat  # first taken most recently (bike-share only if nothing else)
-    new_this_year: int  # routes first taken in the latest year with rides
+    new_routes: list[RouteStat]  # first taken in the latest year with rides
     latest_year: str
     systems: int  # operators ridden
     systems_total: int  # operators that take Clipper
@@ -182,8 +182,8 @@ def summarize(rows: Iterable[tuple]) -> RouteSummary | None:
         known=sum(totals.values()),
         rides_total=rides_total,
         collections=_collections(totals, stations),
-        newest=_newest(routes),
-        new_this_year=sum(str(s.first.year) == latest for s in routes),
+        newest=max(_steady(routes), key=lambda s: s.first),
+        new_routes=[s for s in _steady(routes) if str(s.first.year) == latest],
         latest_year=latest,
         systems=len(systems & _CLIPPER_SYSTEMS),
         systems_total=len(_CLIPPER_SYSTEMS),
@@ -195,12 +195,11 @@ def summarize(rows: Iterable[tuple]) -> RouteSummary | None:
 _CLIPPER_SYSTEMS = set(OPERATORS.values())
 
 
-def _newest(routes: list[RouteStat]) -> RouteStat:
-    """The route first taken most recently. Bike-share dock pairs change from
-    ride to ride, so they'd nearly always win: they count only when the rider
+def _steady(routes: list[RouteStat]) -> list[RouteStat]:
+    """The routes "Newest" and "New in" draw from. Bike-share dock pairs change
+    from ride to ride, so they'd swamp both: they count only when the rider
     has nothing else."""
-    steady = [s for s in routes if s.system != LYFT_BIKE] or routes
-    return max(steady, key=lambda s: s.first)
+    return [s for s in routes if s.system != LYFT_BIKE] or routes
 
 
 def _top_station(at_station: dict[tuple[str, str], int]):
