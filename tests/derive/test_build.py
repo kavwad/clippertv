@@ -536,6 +536,33 @@ def test_bike_rides_are_their_own_journeys_and_dedupe_by_receipt():
     assert len({b.journey for b in built.boardings}) == 2
 
 
+def test_back_to_back_bike_rides_are_separate_journeys_with_tidy_places():
+    from clippertv.derive.build import BikeRide
+
+    rides = [
+        BikeRide("kaveh", "r1", ts("2026-12-01 08:00"), "Home", "Post St", 1.0),
+        BikeRide(
+            "kaveh",
+            "r2",
+            ts("2026-12-01 08:10"),
+            "100 1st St, San Francisco, CA 94105-2631, United States",
+            "VIRTUAL STATION: Salesforce Tower",
+            1.0,
+        ),
+    ]
+    built = build(
+        csv_rows=[],
+        statement_rows=[],
+        monthly_rows=[],
+        manual_rows=[],
+        owners=OWNERS,
+        bike_rides=rides,
+    )
+    assert len({b.journey for b in built.boardings}) == 2
+    second = max(built.boardings, key=lambda b: b.ts)
+    assert (second.location, second.end_location) == ("100 1st St", "Salesforce Tower")
+
+
 def test_a_ride_without_receipt_uses_a_near_receipts_rate_else_the_published():
     from clippertv.derive.bike_prices import BikeRate
     from clippertv.derive.build import BikeRide, BikeTrip
