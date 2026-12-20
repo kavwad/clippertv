@@ -152,7 +152,7 @@ def test_a_bank_card_only_rider_is_pointed_to_uploads(env):
     store.create_bank_card(user.id, "Visa")
     r = _client(user).get("/", follow_redirects=False)
     assert r.status_code == 200
-    assert "Upload your bank card rides in Settings" in r.text
+    assert "Rides you upload or forward show up here" in r.text
 
 
 def test_the_connect_form_points_bank_card_riders_below(env):

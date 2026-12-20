@@ -13,7 +13,7 @@
                    aria-label="Card name"
                    title="Click to rename">
         </form>
-        <span class="list-row-sub{% if card.kind == 'clipper' %} mono{% endif %}">{% if card.kind == 'bank' %}Bank card, uploaded by hand{% elif card.kind == 'lyft' %}Lyft Bike rides{% else %}{{ card.account_number }}{% endif %}{% if card.hidden %} (hidden from the dashboard){% endif %}</span>
+        <span class="list-row-sub{% if card.kind == 'clipper' %} mono{% endif %}">{% if card.kind == 'bank' %}Bank card, uploaded manually{% elif card.kind == 'lyft' %}Lyft Bike rides{% else %}{{ card.account_number }}{% endif %}{% if card.hidden %} (hidden from the dashboard){% endif %}</span>
     </div>
     {% if card.hidden %}
     <button class="button-text"
@@ -27,6 +27,6 @@
             hx-vals='{"hidden": "true"}'
             hx-target="#card-{{ card.id }}"
             hx-swap="outerHTML"
-            hx-confirm="Hide this card? Its rides leave your dashboard, and you can show it again here.">Hide</button>
+            hx-confirm="Hide this card? Its rides will leave your dashboard.">Hide</button>
     {% endif %}
 </div>

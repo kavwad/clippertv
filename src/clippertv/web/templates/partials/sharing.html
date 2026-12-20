@@ -33,7 +33,7 @@
         <button class="button-text danger"
                 hx-post="/settings/sharing/{{ view.share.id }}/remove"
                 hx-target="#sharing" hx-swap="outerHTML"
-                hx-confirm="Stop comparing with {{ view.other_label }}? You'll both disappear from each other's Comparison tab.">Remove</button>
+                hx-confirm="Stop comparing with {{ view.other_label }}? You'll both disappear from each other's Friends tab.">Remove</button>
     </div>
     {% else %}
     <p class="text-muted">Nobody yet.</p>

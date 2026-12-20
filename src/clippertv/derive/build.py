@@ -900,9 +900,7 @@ def monthly_totals(
             muni = {
                 m: n
                 for (o, per, m), n in mode_counts.items()
-                if o == p.owner
-                and per == period
-                and m.startswith(("Muni", "Cable", "Historic Streetcar"))
+                if o == p.owner and per == period and m.startswith(("Muni", "Cable"))
             }
             if muni:
                 category = max(sorted(muni), key=lambda m: muni[m])

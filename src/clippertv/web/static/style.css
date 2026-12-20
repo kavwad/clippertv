@@ -338,6 +338,14 @@ h2 {
     padding-bottom: 2rem;
     font-size: 0.8rem;
     color: var(--faint);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.5rem 1.5rem;
+}
+
+.site-footer a {
+    color: inherit;
 }
 
 /* ---------- Panels ---------- */
@@ -954,6 +962,20 @@ tbody tr:hover td {
     background: var(--error-bg);
 }
 
+/* Settings is mostly forms, so its text buttons get an outline in their own
+   color to read as buttons. The dashboard's stay bare. */
+.settings-section .button-text {
+    border: 1px solid currentColor;
+}
+
+.settings-section .button-text.danger {
+    color: var(--danger);
+}
+
+.settings-section .button-secondary {
+    border-color: currentColor;
+}
+
 /* ---------- Forms ---------- */
 
 .stack-form {
@@ -1372,6 +1394,12 @@ tbody tr:hover td {
     line-height: 1.5;
 }
 
+.step-note {
+    display: block;
+    font-size: 0.8rem;
+    color: var(--faint);
+}
+
 .badge-due {
     font-size: 0.75rem;
     font-weight: 500;
@@ -1493,6 +1521,14 @@ tbody tr:hover td {
 .route-highlights [data-show-new][aria-pressed="true"] {
     text-decoration: underline;
     text-underline-offset: 4px;
+}
+
+/* Side by side, the highlights start level with the first coverage row:
+   below the Your reach heading (its line plus margin) and the row's padding. */
+@media (min-width: 761px) {
+    .route-highlights {
+        margin-top: calc(0.8rem * 1.55 + 0.5rem + 0.45rem);
+    }
 }
 
 @media (max-width: 760px) {

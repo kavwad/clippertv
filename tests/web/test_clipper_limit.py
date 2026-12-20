@@ -89,5 +89,7 @@ def test_refresh_shares_the_limit(validate, client):
         "/settings/clipper",
         data={"clipper_email": "x@example.com", "clipper_password": "pw"},
     )
-    assert client.post("/settings/refresh-cards").status_code == 429
+    resp = client.post("/settings/refresh-cards")
+    assert resp.status_code == 200
+    assert "wait an hour" in resp.text
     assert validate.call_count == 2

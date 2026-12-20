@@ -41,6 +41,9 @@ def test_one_refused_refresh_does_not_ask_for_a_reconnect(_validate, store):
     )
 
     for attempt in range(1, REAUTH_AFTER_FAILURES + 1):
-        assert client.post("/settings/refresh-cards").status_code == 401
+        resp = client.post("/settings/refresh-cards")
+        # A banner the page can show, not an error htmx would drop.
+        assert resp.status_code == 200
+        assert "turned the sign-in away" in resp.text
         flagged = store.get_user_by_id(user.id).needs_reauth
         assert flagged is (attempt == REAUTH_AFTER_FAILURES)
