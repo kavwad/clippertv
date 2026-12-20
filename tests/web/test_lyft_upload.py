@@ -24,19 +24,19 @@ def _upload(client, data: bytes, name="lyft_data.zip"):
     )
 
 
+def _csv(client, data: bytes, name="lyft_bike_scooters.csv"):
+    return client.post(
+        "/settings/lyft/upload", files={"file": (name, data, "text/csv")}
+    )
+
+
 @patch("clippertv.web.settings_routes.request_rebuild")
-def test_uploading_the_download_zip_stores_only_bike_rides(rebuild_soon, env):  # noqa: F811
+def test_uploading_the_bike_csv_stores_its_rides(rebuild_soon, env):  # noqa: F811
     store, db = env
     user = store.create_user("a@example.com")
     client = _client(user)
-    data = _zip(
-        {
-            "lyft_data/lyft_bike_scooters.csv": DOWNLOAD,
-            "lyft_data/rides.csv": "car rides that must never be read",
-        }
-    )
 
-    r = _upload(client, data)
+    r = _csv(client, DOWNLOAD.encode())
     assert r.status_code == 200
     assert "3 bike rides in that download" in r.text
     rebuild_soon.assert_called_once()
@@ -45,17 +45,25 @@ def test_uploading_the_download_zip_stores_only_bike_rides(rebuild_soon, env):  
     assert (card.kind, card.account_number) == ("lyft", bike_account(user.id))
 
     # The same file again adds nothing and needs no rebuild.
-    r = _upload(client, data)
+    r = _csv(client, DOWNLOAD.encode())
     assert "all already here" in r.text
     assert rebuild_soon.call_count == 1
 
 
 @patch("clippertv.web.settings_routes.request_rebuild")
-def test_the_bare_bike_csv_works_too(_rebuild, env):  # noqa: F811
+def test_the_whole_zip_is_refused_unopened(rebuild_soon, env):  # noqa: F811
     store, _db = env
     user = store.create_user("a@example.com")
-    r = _upload(_client(user), DOWNLOAD.encode(), name="lyft_bike_scooters.csv")
-    assert "3 bike rides in that download" in r.text
+    data = _zip(
+        {
+            "lyft_data/lyft_bike_scooters.csv": DOWNLOAD,
+            "lyft_data/rides.csv": "car rides we never want",
+        }
+    )
+    r = _upload(_client(user), data)
+    assert "upload only lyft_bike_scooters.csv" in r.text and "banner-error" in r.text
+    rebuild_soon.assert_not_called()
+    assert store.get_user_clipper_cards(user.id) == []
 
 
 @patch("clippertv.web.settings_routes.request_rebuild")
@@ -63,9 +71,9 @@ def test_another_file_is_explained_not_stored(rebuild_soon, env):  # noqa: F811
     store, _db = env
     user = store.create_user("a@example.com")
     client = _client(user)
-    for data in (_zip({"rides.csv": "a,b\n1,2\n"}), b"\x89PNG\r\n", b"a,b\n1,2\n"):
-        r = _upload(client, data)
-        assert "a Lyft data download" in r.text and "banner-error" in r.text
+    for data in (b"\x89PNG\r\n\xff", b"a,b\n1,2\n"):
+        r = _csv(client, data, name="x.csv")
+        assert "That isn&#39;t Lyft" in r.text and "banner-error" in r.text
     rebuild_soon.assert_not_called()
     assert store.get_user_clipper_cards(user.id) == []
 

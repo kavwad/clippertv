@@ -159,7 +159,7 @@
             <a href="https://account.lyft.com/privacy/data"
                target="_blank" rel="noopener">Lyft's privacy page</a>.</li>
         <li>Lyft emails you a download link, usually within a few days.</li>
-        <li>Upload the zip below. Only the bike rides are read.</li>
+        <li>Open the zip and upload only <code>lyft_bike_scooters.csv</code>.</li>
     </ol>
 
     <div id="lyft-status">{% include "partials/lyft_status.html" %}</div>
@@ -174,8 +174,8 @@
           hx-on::after-request="if(event.detail.successful && !document.querySelector('#lyft-upload-result .banner-error')) this.reset()"
           class="stack-form">
         <label class="field">
-            <span class="field-label">Lyft data download</span>
-            <input type="file" name="file" accept=".zip,.csv,application/zip,text/csv" required class="input">
+            <span class="field-label">lyft_bike_scooters.csv</span>
+            <input type="file" name="file" accept=".csv,text/csv" required class="input">
         </label>
         <div class="form-actions">
             <button type="submit" class="button">Upload</button>

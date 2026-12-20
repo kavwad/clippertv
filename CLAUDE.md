@@ -56,8 +56,8 @@ Dev/deploy tooling is in the `dev` dependency-group: `pytest`, `ruff`, `ty`, `mo
   re-reads every stored email. `clippertv-lyft-import --email <user> <files>` loads either. The
   rebuild pairs receipts to rides; a ride with no receipt gets an estimated fare
   (`derive/bike_prices.py`, `boardings.fare_estimated`). Rides land on a `clipper_cards` row with
-  `kind = 'lyft'` (account `lyftbike:<user_id>`). Riders upload their download in Settings (the
-  zip or the bike CSV; only `lyft_bike_scooters.csv` is opened). A stored Lyft email no parser recognizes
+  `kind = 'lyft'` (account `lyftbike:<user_id>`). Riders upload only `lyft_bike_scooters.csv` from
+  their download in Settings (a whole zip is refused unopened). A stored Lyft email no parser recognizes
   (`unreadable_emails()`) makes the daily ingest ping `/fail` until the parser learns it
 - `tap.py` - Forwarded receipts. Each rider gets `<token>@clippertv.app` (table
   `tap_addresses`, shown in Settings, renewable). Cloudflare Email Routing handles all of
