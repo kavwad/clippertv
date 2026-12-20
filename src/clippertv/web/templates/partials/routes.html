@@ -5,7 +5,7 @@
         {% for c in routes.collections %}
         <div>
             <dt>{{ c.system }} {{ c.unit }}</dt>
-            <dd><strong class="route-count">{{ c.seen }}</strong> of {{ c.total }}</dd>
+            <dd><strong class="route-count">{{ c.seen }}</strong>{% if c.total %} of {{ c.total }}{% endif %}</dd>
         </div>
         {% endfor %}
         {% set s = routes.newest %}
@@ -13,10 +13,9 @@
             <dt>Newest</dt>
             <dd>{% include "partials/route_name.html" %}, {{ s.first.strftime("%B %Y") }}</dd>
         </div>
-        {% set s = routes.rarest %}
         <div>
-            <dt>Rarest</dt>
-            <dd>{% include "partials/route_name.html" %}, {% if s.total == 1 %}once{% elif s.total == 2 %}twice{% else %}{{ s.total }} times{% endif %}</dd>
+            <dt>New in {{ routes.latest_year }}</dt>
+            <dd><strong class="route-count">{{ routes.new_this_year }}</strong> {{ "route" if routes.new_this_year == 1 else "routes" }}</dd>
         </div>
     </dl>
 
@@ -50,13 +49,5 @@
     <button type="button" class="button-text routes-show-all" data-show-all="routes-table">Show all {{ routes.routes|length }} routes</button>
     {% endif %}
 
-    {% for c in routes.collections if c.missing %}
-    <details class="routes-missing">
-        <summary>{{ c.system }} {{ c.unit }} still to {{ "ride" if c.unit == "lines" else "visit" }}: {{ c.missing|length }}</summary>
-        <ul>
-            {% for code, name in c.missing %}<li>{% if code %}<b>{{ code }}</b> {% endif %}{{ name }}</li>{% endfor %}
-        </ul>
-    </details>
-    {% endfor %}
     <p class="text-muted fine-print">Routes are known for {{ "{:,}".format(routes.known) }} of your {{ "{:,}".format(routes.rides_total) }} rides. Clipper doesn't always record a bus's line, and a train ride needs a tap-off to have a route.</p>
 </div>

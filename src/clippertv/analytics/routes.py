@@ -60,8 +60,7 @@ class Collection:
     system: str
     unit: str  # "lines", "stations", "terminals"
     seen: int
-    total: int
-    missing: list[tuple[str, str]]  # (code or "", name)
+    total: int | None  # None where we don't have the system's list
 
 
 @dataclass(frozen=True)
@@ -70,9 +69,10 @@ class RouteSummary:
     years: list[str]  # the latest few years with a known route, oldest first
     known: int  # rides with a known route
     rides_total: int
-    collections: list[Collection]
+    collections: list[Collection]  # most seen first
     newest: RouteStat  # first taken most recently
-    rarest: RouteStat  # fewest rides; the more recent first ride on a tie
+    new_this_year: int  # routes first taken in the latest year with rides
+    latest_year: str
 
 
 @cache
@@ -136,6 +136,7 @@ def summarize(rows: Iterable[tuple]) -> RouteSummary | None:
         by_mode[mode] = by_mode.get(mode, 0) + rides
     if not totals:
         return None
+    latest = max(y for by_year in years.values() for y in by_year)
     routes = sorted(
         (
             _stat(key, totals[key], firsts[key], years[key], modes[key])
@@ -150,7 +151,8 @@ def summarize(rows: Iterable[tuple]) -> RouteSummary | None:
         rides_total=rides_total,
         collections=_collections(totals, stations),
         newest=max(routes, key=lambda s: s.first),
-        rarest=min(routes, key=lambda s: (s.total, -s.first.timestamp())),
+        new_this_year=sum(str(s.first.year) == latest for s in routes),
+        latest_year=latest,
     )
 
 
@@ -182,36 +184,39 @@ def _stat(key: tuple, total: int, first: str, by_year, by_mode) -> RouteStat:
 
 
 def _collections(totals: dict, stations: dict[str, set[str]]) -> list[Collection]:
+    """Lines seen on each bus system and stations on each train or ferry one,
+    out of the system's own count where we have it."""
     out = []
-    muni = {key[1] for key in totals if key[0] == "Muni"}
-    if muni:
-        out.append(
-            Collection(
-                "Muni",
-                "lines",
-                sum(c in muni for c in MUNI_COLLECTABLE),
-                len(MUNI_COLLECTABLE),
-                [(c, MUNI_LINES[c]) for c in MUNI_COLLECTABLE if c not in muni],
+    lines: dict[str, set[str]] = {}
+    for key in totals:
+        if key[1] is not None:
+            lines.setdefault(key[0], set()).add(key[1])
+    for op, codes in lines.items():
+        if op == "Muni":
+            out.append(
+                Collection(
+                    op,
+                    "lines",
+                    sum(c in codes for c in MUNI_COLLECTABLE),
+                    len(MUNI_COLLECTABLE),
+                )
             )
-        )
+        else:
+            out.append(Collection(op, "lines", len(codes), None))
     for system, prefixes in _STATION_PREFIXES.items():
         seen = stations.get(system, set())
         if not seen:
             continue
-        every = sorted(
-            (sid for sid in _stations() if sid.startswith(prefixes)),
-            key=station_name,
-        )
+        every = [sid for sid in _stations() if sid.startswith(prefixes)]
         out.append(
             Collection(
                 system,
                 "terminals" if system == "Ferry" else "stations",
                 sum(sid in seen for sid in every),
                 len(every),
-                [("", station_name(sid)) for sid in every if sid not in seen],
             )
         )
-    return out
+    return sorted(out, key=lambda c: -c.seen)
 
 
 def top_route(rows: Iterable[tuple], period: str) -> RouteStat | None:

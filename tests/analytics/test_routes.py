@@ -31,10 +31,12 @@ def test_routes_across_systems():
     assert bart.name == "12th Street ↔ Civic Center"
     assert bart.rides == {"trip": "bart:12TH|bart:CIVC"}
     assert (s.known, s.rides_total) == (26, 69)
-    assert s.newest.system == "BART" and s.rarest.system == "AC Transit"
+    assert s.newest.system == "BART"
+    assert (s.latest_year, s.new_this_year) == ("2026", 1)  # the BART pair
     cols = {c.system: c for c in s.collections}
     assert (cols["Muni"].seen, cols["Muni"].total) == (1, len(MUNI_COLLECTABLE))
     assert (cols["BART"].seen, cols["BART"].total) == (2, 50)
+    assert (cols["AC Transit"].seen, cols["AC Transit"].total) == (1, None)
     assert "Caltrain" not in cols  # never ridden
 
 

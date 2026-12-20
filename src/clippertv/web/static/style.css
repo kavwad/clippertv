@@ -1414,8 +1414,7 @@ tbody tr:hover td {
     padding-left: 10px;
 }
 
-.routes-table td:first-child strong,
-.routes-missing b {
+.routes-table td:first-child strong {
     font-weight: 700;
 }
 
@@ -1429,26 +1428,4 @@ tbody tr:hover td {
 
 .summary .cell-link strong {
     margin-left: 0;
-}
-
-.routes-missing {
-    margin-top: 1rem;
-}
-
-.routes-missing summary {
-    cursor: pointer;
-    font-weight: 600;
-}
-
-.routes-missing ul {
-    columns: 14em;
-    column-gap: 2rem;
-    list-style: none;
-    padding: 0;
-    margin: 0.5rem 0 0;
-    font-size: 0.9rem;
-}
-
-.routes-missing li {
-    padding: 2px 0;
 }
