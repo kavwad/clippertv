@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <!--
   Source of src/clippertv/web/static/og-card.jpg, the link preview image
-  (Open Graph / Twitter card) for clippertv.app. To re-render at 1200x630:
-    uv run python scripts/render_og_card.py
+  (Open Graph / X card) for clippertv.app. To re-render at 1200x630:
+    uv run --with playwright python scripts/render_og_card.py
 -->
 <html lang="en">
 <head>
@@ -12,42 +12,23 @@
   html, body { width: 1200px; height: 630px; overflow: hidden; }
   body { display: block; min-height: 0; }
   body::after { position: absolute; }
-  .card { position: relative; width: 1200px; height: 630px; padding: 52px 64px; }
   .art {
-    position: absolute; right: 8px; top: 110px; width: 650px; height: 450px;
+    position: absolute; right: 0; top: 80px; width: 640px; height: 470px;
     background: url("../src/clippertv/web/static/bay.svg") center / contain no-repeat;
   }
-  .brand { font-size: 46px; gap: 14px; }
-  .brand img { width: 74px; height: auto; }
-  .copy { position: absolute; left: 64px; top: 178px; width: 470px; }
-  .eyebrow {
-    display: flex; align-items: center; gap: 16px; color: var(--date);
-    font: 700 21px var(--mono); letter-spacing: .14em; margin-bottom: 22px;
+  .brand {
+    position: absolute; left: 70px; top: 0; bottom: 0; margin: 0;
+    flex-direction: column; align-items: flex-start; justify-content: center;
+    font-size: 96px; gap: 22px;
   }
-  .eyebrow::before { width: 64px; height: 17px; background: linear-gradient(
-      #d74727 0 4px, transparent 4px 6.5px,
-      #ffad2b 6.5px 10.5px, transparent 10.5px 13px,
-      #176765 13px 17px); }
-  h1 {
-    font: 800 128px/.84 "Barlow Condensed", sans-serif; text-transform: uppercase;
-    letter-spacing: -.025em; color: var(--heading); margin: 0 0 30px -.02em;
-  }
-  h1 em { display: block; color: var(--accent); font-style: normal; }
-  p { font-size: 27px; line-height: 1.3; color: var(--ink); }
+  .brand img { width: 150px; height: auto; }
 </style>
 </head>
 <body>
-<div class="card">
-  <div class="art"></div>
-  <div class="brand">
-    <img src="../src/clippertv/web/static/favicon.svg" alt="">
-    <span class="brand-name">Clipper<span class="brand-tv">TV</span></span>
-  </div>
-  <div class="copy">
-    <div class="eyebrow">CLIPPERTV.APP</div>
-    <h1>Your ride <em>history</em></h1>
-    <p>Rides and fares on every Bay Area transit system, month by month.</p>
-  </div>
+<div class="art"></div>
+<div class="brand">
+  <img src="../src/clippertv/web/static/favicon.svg" alt="">
+  <span class="brand-name">Clipper<span class="brand-tv">TV</span></span>
 </div>
 </body>
 </html>
