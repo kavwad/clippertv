@@ -14,6 +14,8 @@ from pathlib import Path
 from fastapi import Request
 from fastapi.templating import Jinja2Templates
 
+from clippertv.config import config
+
 WEB_DIR = Path(__file__).parent
 STATIC_DIR = WEB_DIR / "static"
 
@@ -58,4 +60,7 @@ def make_templates() -> Jinja2Templates:
     # Jinja's globals are typed narrowly; any callable works at runtime.
     templates.env.globals["static"] = static_url  # ty: ignore[invalid-assignment]
     templates.env.filters["short_date"] = short_date
+    templates.env.globals["config_color"] = (  # ty: ignore[invalid-assignment]
+        config.transit_categories.get_color
+    )
     return templates

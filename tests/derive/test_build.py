@@ -14,9 +14,10 @@ from clippertv.derive.build import (
     money,
 )
 from clippertv.derive.modes import (
+    csv_bus_route,
     csv_muni_route,
+    line_name,
     manual_mode,
-    muni_line_name,
     muni_mode,
 )
 
@@ -140,11 +141,13 @@ def test_csv_muni_route(location, route):
     assert csv_muni_route(location) == route
 
 
-def test_muni_line_name():
-    assert muni_line_name("7") == "Haight/Noriega"
-    assert muni_line_name("n") == "Judah"
-    assert muni_line_name("POW") is None
-    assert muni_line_name(None) is None
+def test_line_name():
+    assert line_name("Muni", "7") == "Haight/Noriega"
+    assert line_name("Muni", "n") == "Judah"
+    assert line_name("Muni", "POW") is None
+    assert line_name("Muni", None) is None
+    assert line_name("AC Transit", "NX") == "Grand Lake - Laurel Transbay"
+    assert line_name("Petaluma Transit", "2") == ""  # "Route 2" says nothing
 
 
 def test_csv_muni_bus_gets_its_line():
@@ -587,3 +590,11 @@ def test_a_ride_without_receipt_uses_a_near_receipts_rate_else_the_published():
     )
     fares = {b.ts.year: b.fare for b in built.boardings if b.fare_estimated}
     assert fares == {2026: 3.26, 2022: 2.17}  # $0.30 own rate; $0.20 published
+
+
+def test_csv_bus_route():
+    assert csv_bus_route("Golden Gate Transit", "150") == "150"
+    assert csv_bus_route("SamTrans", "CX") == "CX"
+    assert csv_bus_route("AC Transit", "Telegraph & 40th") is None
+    assert csv_bus_route("BART", "MONT") is None
+    assert csv_bus_route("Muni", "7") is None

@@ -243,6 +243,29 @@ document.body.addEventListener('click', event => {
     if (link) openRides(link.dataset.rides);
 });
 
+// "Show all" under a table whose later rows start hidden.
+document.body.addEventListener('click', event => {
+    const btn = event.target.closest('[data-show-all]');
+    if (!btn) return;
+    document.getElementById(btn.dataset.showAll)?.classList.add('show-all');
+    btn.remove();
+});
+
+// "2 more systems": show the rest of the per-system counts.
+document.addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-show-facts]');
+    if (btn) btn.closest('.route-coverage')?.classList.add('show-facts');
+});
+
+// "New in 2026": show only the routes first taken that year, or all again.
+document.addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-show-new]');
+    if (!btn) return;
+    const on = btn.getAttribute('aria-pressed') !== 'true';
+    btn.setAttribute('aria-pressed', String(on));
+    document.getElementById(btn.dataset.showNew)?.classList.toggle('only-new', on);
+});
+
 // Re-init charts after HTMX swaps dashboard content
 document.body.addEventListener('htmx:afterSwap', function(event) {
     if (event.detail.target.id === 'dashboard-content') {
