@@ -40,7 +40,9 @@ system covers (see ``inferred_passes``) gets one pass purchase
 priced from published prices (``passes.py``): the CSV never shows the sale.
 
 Exit taps are not boardings: their charge or rebate goes to the entry they
-close. Fares paid from a BART high-value-discount purse cost 60/64 of face.
+close. A rebate Clipper booked late ("Missing Credit Transaction" from MTC)
+goes to the entry it refunds (``_credited_entry``). Fares paid from a BART
+high-value-discount purse cost 60/64 of face.
 """
 
 from __future__ import annotations
@@ -68,6 +70,7 @@ from clippertv.derive.passes import pass_price
 MATCH_WINDOW = timedelta(minutes=3)
 JOURNEY_WINDOW = timedelta(minutes=120)
 REBATE_WINDOW = timedelta(hours=4)
+CREDIT_WINDOW = timedelta(days=60)  # a late-booked rebate reaches back this far
 RATE_WINDOW = timedelta(days=60)  # a receipt this close prices a ride without one
 HVD_RATE = 60 / 64
 _TAPPED_MANUAL = {"Caltrain", "BART", "Ferry"}
@@ -269,6 +272,24 @@ def _match(
 # --- Per source ---
 
 
+def _credited_entry(
+    unexited: list[Boarding], at: datetime, value: float
+) -> Boarding | None:
+    """The ride a late-booked ``Missing Credit`` refunds, if one fits.
+
+    Caltrain and ferries charge the maximum fare at entry. When the card's
+    exit rebate never reached Clipper, the statement shows the entry alone
+    and a "Missing Credit Transaction" from MTC days or weeks later. It goes
+    to the oldest entry still lacking an exit, on that card, within
+    ``CREDIT_WINDOW``, whose fare covers it: Clipper books these in order.
+    """
+    for b in unexited:
+        fits = b.end_location is None and b.fare >= value - 0.005
+        if fits and at - CREDIT_WINDOW <= b.ts <= at:
+            return b
+    return None
+
+
 def from_statements(
     rows: Iterable[StatementRow], owners: dict[str, str]
 ) -> tuple[list[Boarding], list[Purchase]]:
@@ -283,6 +304,7 @@ def from_statements(
         open_entry: dict[str, Boarding] = {}  # participant -> its open entry
         last: dict[str, Boarding] = {}  # operator -> latest boarding
         rebated: set[int] = set()
+        unexited: list[Boarding] = []  # entries with no exit row, oldest first
         for r in sorted(card_rows, key=lambda x: (x.ts, x.id)):
             op = operator(r.participant)
             value = money(r.txn_value) * _rate(r.product)
@@ -305,6 +327,7 @@ def from_statements(
                 last[op] = b
                 if t == "Entry Tag":
                     open_entry[r.participant] = b
+                    unexited.append(b)
             elif t.startswith("Exit Tag"):
                 b = open_entry.pop(r.participant, None)
                 if b is None:
@@ -337,6 +360,13 @@ def from_statements(
                 rebated.add(id(b))
                 b.fare -= value
                 b.end_location = b.end_location or r.location or None
+            elif t.startswith("Missing Credit") and (
+                b := _credited_entry(unexited, r.ts, value)
+            ):
+                # A rebate the card paid at the time (its balance shows it)
+                # but Clipper booked days later: it belongs to that ride.
+                unexited.remove(b)
+                b.fare -= value
             elif t.startswith(("Missing Debit", "Missing Credit")) or (
                 t == "Card Fee Transaction"
             ):
