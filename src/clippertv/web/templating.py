@@ -64,6 +64,7 @@ def make_templates() -> Jinja2Templates:
     templates.env.globals["public_url"] = (  # ty: ignore[invalid-assignment]
         EnvConfig.APP_URL.rstrip("/")
     )
+    templates.env.globals["preview"] = EnvConfig.PREVIEW  # ty: ignore[invalid-assignment]
     templates.env.globals["config_color"] = (  # ty: ignore[invalid-assignment]
         config.transit_categories.get_color
     )

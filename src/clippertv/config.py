@@ -118,6 +118,9 @@ class EnvConfig:
 
     # App
     APP_URL: str = os.getenv("APP_URL", "http://localhost:8000")
+    # The read-only preview (modal_app.py, deployed with CLIPPERTV_PREVIEW=1):
+    # starts no background jobs and says so on every page.
+    PREVIEW: bool = os.getenv("CLIPPERTV_PREVIEW") == "1"
 
     # Forwarded receipts: riders forward to <token>@TAP_DOMAIN; the Cloudflare
     # Email Worker posts each message to /inbound/email. With INBOUND_SECRET set,
