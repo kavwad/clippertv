@@ -306,6 +306,7 @@ document.body.addEventListener('htmx:afterSwap', function(event) {
     if (event.detail.target.id === 'dashboard-content') {
         destroyChart('comparison');
         loadCharts();
+        animateHeroNumbers();
     }
 });
 
@@ -401,6 +402,34 @@ function watchFreshness() {
     schedule();
 }
 
+// Crisp count-up for hero totals (rides & spend) on first paint.
+function animateHeroNumbers() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    document.querySelectorAll('[data-countup]').forEach(el => {
+        if (el.dataset.counted) return;
+        el.dataset.counted = '1';
+        const raw = el.textContent.trim();
+        const match = raw.match(/^(\$?)([\d,]+)$/);
+        if (!match) return;
+        const prefix = match[1];
+        const target = parseInt(match[2].replace(/,/g, ''), 10);
+        if (!target || target < 2) return;
+        const duration = 450;
+        const start = performance.now();
+        function frame(now) {
+            const t = Math.min(1, (now - start) / duration);
+            const eased = 1 - Math.pow(1 - t, 3);
+            const current = Math.round(target * eased);
+            el.textContent = prefix + current.toLocaleString('en-US');
+            if (t < 1) requestAnimationFrame(frame);
+            else el.textContent = raw;
+        }
+        el.textContent = prefix + '0';
+        requestAnimationFrame(frame);
+    });
+}
+
 // Scripts are deferred: the page has been parsed by the time this runs.
 if (window.Chart) loadCharts();
+animateHeroNumbers();
 watchFreshness();

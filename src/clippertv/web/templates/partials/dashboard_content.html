@@ -3,6 +3,7 @@
 {% if stats is none %}
 <div class="page-heading panorama">
     <h1>Welcome!</h1>
+    <div class="panorama-art">{% include "partials/bay_svg.html" %}</div>
 </div>
 <div class="panel empty-state">
     <span class="empty-card" aria-hidden="true"></span>
@@ -46,13 +47,14 @@
 <header class="panorama">
     <p class="eyebrow">{{ stats.most_recent_month }} {{ stats.year }}</p>
     <h1{% if rider|length > 6 %} class="long-name"{% endif %}>{{ rider }}’s <em>transit</em></h1>
+    <div class="panorama-art">{% include "partials/bay_svg.html" %}</div>
     <dl class="totals">
         <div>
-            <dt><b>{{ stats.trips_this_month }}</b> {{ "ride" if stats.trips_this_month == 1 else "rides" }}{% if stats.so_far %} so far{% endif %}</dt>
+            <dt><b data-countup>{{ stats.trips_this_month }}</b> {{ "ride" if stats.trips_this_month == 1 else "rides" }}{% if stats.so_far %} so far{% endif %}</dt>
             <dd>{{ change(stats.trip_diff, stats.trip_diff_text) }}</dd>
         </div>
         <div>
-            <dt><b>${{ "{:,.0f}".format(stats.cost_this_month) }}</b> spent{% if stats.so_far %} so far{% endif %}</dt>
+            <dt><b data-countup>${{ "{:,.0f}".format(stats.cost_this_month) }}</b> spent{% if stats.so_far %} so far{% endif %}</dt>
             <dd>{{ change(stats.cost_diff, stats.cost_diff_text, "$") }}</dd>
         </div>
     </dl>
