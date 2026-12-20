@@ -1,5 +1,8 @@
+{# Polls quietly while waiting for the first forwarded mail: no page-wide
+   view transition (base.html turns them on for every swap, which fades the
+   whole page), and no requests from a tab in the background. #}
 <div id="tap-status"
-     {% if not tap.confirm_code and not tap.last_receipt_at %}hx-get="/settings/tap" hx-trigger="every 10s" hx-swap="outerHTML"{% endif %}>
+     {% if not tap.confirm_code and not tap.last_receipt_at %}hx-get="/settings/tap" hx-trigger="every 10s [!document.hidden]" hx-swap="outerHTML transition:false"{% endif %}>
     <div class="tap-address">
         <code id="tap-email">{{ tap_email }}</code>
         <button type="button" class="button button-secondary button-small"
