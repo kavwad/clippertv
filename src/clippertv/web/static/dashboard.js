@@ -108,7 +108,7 @@ function loadCharts() {
             options: {
                 maintainAspectRatio: false,
                 animation: matchMedia('(prefers-reduced-motion: reduce)').matches ? false : { duration: 320 },
-                datasets: { bar: { borderRadius: 0, maxBarThickness: 42, categoryPercentage: sideBar ? .82 : .71, barPercentage: sideBar ? .94 : .9 } },
+                datasets: { bar: { borderRadius: 0, maxBarThickness: 42, categoryPercentage: sideBar ? .82 : .71, barPercentage: sideBar ? 1 : .9 } },
                 interaction: { mode: 'index', intersect: false },
                 // Tapping a bar opens that month's rides in that service;
                 // tapping elsewhere in the month opens all of them.
