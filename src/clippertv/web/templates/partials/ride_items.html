@@ -9,7 +9,7 @@
     <span class="ride-where">
         {%- if r.route %}<span class="ride-line"><b>{{ r.route }}</b>{% if r.line %} {{ r.line }}{% endif %}</span>
         {%- elif r.unknown_line %}<span class="ride-line is-unknown">Unknown line</span>{% endif %}
-        {%- if r.route and r.start %}<span class="ride-at"> at </span>{% endif %}
+        {%- if (r.route or r.unknown_line) and r.start %}<span class="ride-at"> at </span>{% endif %}
         {%- if r.start %}<button type="button" class="ride-stop" data-rides="{{ {'location': r.start}|urlencode }}" title="Rides at {{ r.start }}">{{ r.start }}</button>{% endif %}
         {%- if r.end %}<span aria-label="to"> → </span><button type="button" class="ride-stop" data-rides="{{ {'location': r.end}|urlencode }}" title="Rides at {{ r.end }}">{{ r.end }}</button>{% endif -%}
     </span>

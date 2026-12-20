@@ -169,8 +169,8 @@ def test_muni_rows_name_the_line(store):
     client = _client(user)
     html = _list(client.get("/partials/rides", params={"period": "2026-11"}).text)
     assert "<b>7</b> Haight/Noriega" in html
-    assert "Unknown line at" not in html  # Castro shows the station alone
-    assert html.count("Unknown line") == 1  # the placeholder stop
+    assert html.count("Unknown line") == 2  # Castro, and the placeholder stop
+    assert 'Unknown line</span><span class="ride-at"> at </span>' in html
     assert "Ortega" not in html
     assert "Rides at Haight/Noriega" not in html  # a line, not a stop
     assert "Rides at Castro" in html

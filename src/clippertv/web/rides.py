@@ -472,10 +472,7 @@ def _items(page: Page, *, last_day: str | None, today: date | None = None) -> li
                 "mode": r.mode,
                 "route": _route(r),
                 "line": line,
-                # A subway station says more than "Unknown line" would.
-                "unknown_line": r.operator == "Muni"
-                and line is None
-                and _stop(r.location) is None,
+                "unknown_line": r.operator == "Muni" and line is None,
                 "color": config.transit_categories.get_color(r.mode),
                 "start": None if names_line else _stop(r.location),
                 "end": _stop(r.end_location),
