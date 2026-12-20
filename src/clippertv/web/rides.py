@@ -408,10 +408,15 @@ def _line(r: Ride) -> str | None:
     return muni_line_name(_route(r)) if r.operator == "Muni" else None
 
 
+# Where Clipper files Muni taps it has no stop for: 2023-25 CSV rows on every
+# card, at every hour, put hundreds of boardings at this one outer-Sunset stop.
+_PLACEHOLDER_STOPS = {"Ortega St & 48th Ave (15828)"}
+
+
 def _stop(name: str | None) -> str | None:
     """A stop worth showing: not blank, not a placeholder like 'SFM bus'."""
     name = (name or "").strip()
-    if not name or name.lower().endswith(" bus"):
+    if not name or name.lower().endswith(" bus") or name in _PLACEHOLDER_STOPS:
         return None
     return name
 
