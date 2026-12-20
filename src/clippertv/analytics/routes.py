@@ -13,7 +13,13 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from functools import cache
 
-from clippertv.derive.modes import NO_LINE, OPERATORS, STATION_SYSTEMS, line_name
+from clippertv.derive.modes import (
+    LYFT_BIKE,
+    NO_LINE,
+    OPERATORS,
+    STATION_SYSTEMS,
+    line_name,
+)
 from clippertv.stations.lines import LineBadge, lines_between, lines_by_code
 from clippertv.stations.reference import read_stations
 
@@ -23,7 +29,12 @@ _STATION_PREFIXES = {
     "BART": ("bart:",),
     "Caltrain": ("caltrain:",),
     "Ferry": ("sfbayferry:", "ggferry:", "tiferry:"),
+    LYFT_BIKE: ("baywheels:",),
 }
+_UNITS = {"Ferry": "terminals", LYFT_BIKE: "docks"}
+# Systems whose routes are station pairs: trains, ferries, and bike-share
+# docks (each bike ride's ends are snapped to the nearest dock).
+PAIR_SYSTEMS = STATION_SYSTEMS | {LYFT_BIKE}
 _SUFFIXES = (" Caltrain Station", " Station", " Ferry Terminal")
 _SHORT = {
     "San Francisco International Airport": "SFO",
@@ -82,8 +93,8 @@ class RouteSummary:
     known: int  # rides with a known route
     rides_total: int
     collections: list[Collection]  # most seen first
-    newest: RouteStat  # first taken most recently
-    new_this_year: int  # routes first taken in the latest year with rides
+    newest: RouteStat  # first taken most recently (bike-share only if nothing else)
+    new_routes: list[RouteStat]  # first taken in the latest year with rides
     latest_year: str
     systems: int  # operators ridden
     systems_total: int  # operators that take Clipper
@@ -114,7 +125,7 @@ def trip_name(a: str, b: str) -> str:
 
 def _key(op: str, route: str | None, start: str | None, end: str | None):
     """A route's identity, or None when the ride doesn't say."""
-    if op in STATION_SYSTEMS:
+    if op in PAIR_SYSTEMS:
         if start and end and start != end:
             return (op, None, *sorted((start, end)))
         return None
@@ -171,8 +182,8 @@ def summarize(rows: Iterable[tuple]) -> RouteSummary | None:
         known=sum(totals.values()),
         rides_total=rides_total,
         collections=_collections(totals, stations),
-        newest=max(routes, key=lambda s: s.first),
-        new_this_year=sum(str(s.first.year) == latest for s in routes),
+        newest=max(_steady(routes), key=lambda s: s.first),
+        new_routes=[s for s in _steady(routes) if str(s.first.year) == latest],
         latest_year=latest,
         systems=len(systems & _CLIPPER_SYSTEMS),
         systems_total=len(_CLIPPER_SYSTEMS),
@@ -182,6 +193,13 @@ def summarize(rows: Iterable[tuple]) -> RouteSummary | None:
 
 # Every operator that takes Clipper, one name each (both ferry lines are one).
 _CLIPPER_SYSTEMS = set(OPERATORS.values())
+
+
+def _steady(routes: list[RouteStat]) -> list[RouteStat]:
+    """The routes "Newest" and "New in" draw from. Bike-share dock pairs change
+    from ride to ride, so they'd swamp both: they count only when the rider
+    has nothing else."""
+    return [s for s in routes if s.system != LYFT_BIKE] or routes
 
 
 def _top_station(at_station: dict[tuple[str, str], int]):
@@ -254,7 +272,7 @@ def _collections(totals: dict, stations: dict[str, set[str]]) -> list[Collection
         out.append(
             Collection(
                 system,
-                "terminals" if system == "Ferry" else "stations",
+                _UNITS.get(system, "stations"),
                 sum(sid in seen for sid in every),
                 len(every),
             )

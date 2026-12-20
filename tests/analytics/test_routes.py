@@ -32,7 +32,7 @@ def test_routes_across_systems():
     assert bart.rides == {"trip": "bart:12TH|bart:CIVC"}
     assert (s.known, s.rides_total) == (26, 69)
     assert s.newest.system == "BART"
-    assert (s.latest_year, s.new_this_year) == ("2026", 1)  # the BART pair
+    assert (s.latest_year, len(s.new_routes)) == ("2026", 1)  # the BART pair
     cols = {c.system: c for c in s.collections}
     muni_total = len(system_lines("Muni")[1])
     assert (cols["Muni"].seen, cols["Muni"].total) == (1, muni_total)
@@ -54,3 +54,33 @@ def test_systems_top_station_and_bart_lines():
     bart = s.routes[1]
     # Red and Yellow run 12th Street to Civic Center; Orange stays in the East Bay
     assert {b.line for b in bart.lines} == {"Red", "Yellow"}
+
+
+def test_bike_rides_are_dock_pairs():
+    a = "baywheels:003d58af-e449-4800-aa6d-eb1bba8ad68d"  # SFSU Park West
+    b = "baywheels:03eb8b17-d20f-400c-a98a-dcbc947228af"  # Victoria Manalo Draves
+    bike = [
+        row("Lyft Bike", None, a, b, "2026-02", 3, "2026-02-02T08:00:00"),
+        row("Lyft Bike", None, b, a, "2026-02", 2, "2026-02-03T08:00:00"),
+        row("Lyft Bike", None, a, a, "2026-02", 1, "2026-02-04T08:00:00"),  # loop
+    ]
+    s = summarize(ROWS + bike)
+    assert s is not None
+    (pair,) = [r for r in s.routes if r.system == "Lyft Bike"]
+    assert pair.total == 5
+    assert pair.name == "SFSU Park West ↔ Victoria Manalo Draves Park"
+    assert pair.rides == {"trip": f"{a}|{b}"}
+    assert pair.lines == []
+    docks = {c.system: c for c in s.collections}["Lyft Bike"]
+    assert (docks.unit, docks.seen, docks.label) == ("docks", 2, "Lyft Bike docks")
+    assert docks.total is not None and docks.total > 100
+    # The top station stays a train or ferry one; bike-share isn't Clipper.
+    assert s.top_station is not None and s.top_station[0] == "BART"
+    assert s.systems == summarize(ROWS).systems
+    # Bike pairs are too changeable for "newest" and "new in", unless they're
+    # all there is.
+    assert s.newest.system == "BART"
+    assert [r.system for r in s.new_routes] == ["BART"]
+    only_bike = summarize(bike)
+    assert only_bike is not None and only_bike.newest.system == "Lyft Bike"
+    assert len(only_bike.new_routes) == 1
