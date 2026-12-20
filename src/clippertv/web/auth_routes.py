@@ -3,6 +3,11 @@
 Cloudflare Access handles sign-in in front of the app, so these routes only
 cover the edges: a page for requests that arrive without an identity, and
 sign-out, which ends the Cloudflare Access session.
+
+The home page ``/`` and ``/static/*`` are public paths in Access, so chat apps
+can read the link preview tags and image: a signed-out visit to ``/`` gets the
+signed-out page (``signed_out_page``), whose "Sign in" goes to ``/login``,
+which Access still protects.
 """
 
 from __future__ import annotations
@@ -22,14 +27,22 @@ templates = make_templates()
 ACCESS_LOGOUT_PATH = "/cdn-cgi/access/logout"
 
 
+def signed_out_page(request: Request, status_code: int) -> HTMLResponse:
+    """The signed-out page, with a "Sign in" link to the Access-protected URL."""
+    return templates.TemplateResponse(
+        request,
+        "login.html",
+        {"sign_in_url": f"{EnvConfig.APP_URL.rstrip('/')}/login"},
+        status_code=status_code,
+    )
+
+
 @router.get("/login", response_class=HTMLResponse)
 def login_page(request: Request, user: User | None = Depends(current_user)):
     """Point unauthenticated visitors at the public, Access-protected URL."""
     if user is not None:
         return RedirectResponse("/", status_code=303)
-    return templates.TemplateResponse(
-        request, "login.html", {"app_url": EnvConfig.APP_URL}, status_code=401
-    )
+    return signed_out_page(request, status_code=401)
 
 
 @router.post("/logout")
