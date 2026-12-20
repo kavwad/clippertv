@@ -92,6 +92,21 @@ def test_settings_shows_the_lyft_section(env):  # noqa: F811
     assert "@clippertv.app" in renewed and address not in renewed
 
 
+def test_settings_shows_gmails_confirmation_link(env):  # noqa: F811
+    store, db = env
+    user = store.create_user("a@example.com")
+    client = _client(user)
+    client.get("/settings")
+    url = "https://mail-settings.google.com/mail/vf-x?a=1&b=2"
+    db.execute(
+        "UPDATE tap_addresses SET confirm_url = ? WHERE user_id = ?", [url, user.id]
+    )
+    db.commit()
+    r = client.get("/settings/tap").text
+    assert 'href="https://mail-settings.google.com/mail/vf-x?a=1&amp;b=2"' in r
+    assert "hx-trigger" not in r  # stops polling once it's there
+
+
 def test_deleting_the_account_removes_bike_data(env):  # noqa: F811
     store, db = env
     user = store.create_user("a@example.com")

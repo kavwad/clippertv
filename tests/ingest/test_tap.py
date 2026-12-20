@@ -117,6 +117,37 @@ def test_gmail_confirmation_code_is_kept_for_settings(db):
     assert (tap.confirm_code, tap.confirm_from) == ("123456789", "rider@gmail.com")
 
 
+def test_gmail_confirmation_link_is_kept_for_settings(db):
+    """Gmail now sends a link (in an href, with &amp;) and no code."""
+    msg = EmailMessage()
+    msg["From"] = "Gmail Team <forwarding-noreply@google.com>"
+    msg["Subject"] = "Gmail Forwarding Confirmation - Receive Mail from rider@gmail.com"
+    msg.set_content("rider@gmail.com has requested to forward mail to you.")
+    msg.add_alternative(
+        '<p>Click <a href="https://mail-settings.google.com/mail/vf-%5Babc%5D-x'
+        '?a=1&amp;b=2">here</a> to confirm.</p>',
+        subtype="html",
+    )
+    to = _to(db)
+    assert receive(db, to, msg.as_bytes(), DOMAIN) == "confirmation"
+    tap = tap_address(db, "u1")
+    assert tap.confirm_url == (
+        "https://mail-settings.google.com/mail/vf-%5Babc%5D-x?a=1&b=2"
+    )
+    assert (tap.confirm_code, tap.confirm_from) == (None, "rider@gmail.com")
+    assert renew_token(db, "u1").confirm_url is None
+
+
+def test_a_confirmation_link_elsewhere_is_ignored(db):
+    mail = _mail(
+        "Gmail Team <forwarding-noreply@google.com>",
+        "Confirm: https://mail-settings.google.com.example.net/mail/vf-x",
+        "Gmail Forwarding Confirmation - Receive Mail from rider@gmail.com",
+    )
+    assert receive(db, _to(db), mail, DOMAIN) == "ignored"
+    assert tap_address(db, "u1").confirm_url is None
+
+
 @patch("clippertv.web.inbound.request_rebuild")
 def test_inbound_endpoint(rebuild_soon, db, monkeypatch):
     from clippertv.web import inbound

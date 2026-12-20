@@ -65,7 +65,7 @@ Dev/deploy tooling is in the `dev` dependency-group: `pytest`, `ruff`, `ty`, `mo
   forwards personal names (`FORWARDS`) and posts anything shaped like a token to `/inbound/email`
   (`web/inbound.py`, not behind Access; the token is the credential, plus bearer `INBOUND_SECRET`
   when set; 404 bounces an unknown address). Lyft receipts (auto-forwarded or forwarded by hand) are stored and start a
-  rebuild; Gmail's forwarding confirmation code is kept for Settings to show
+  rebuild; Gmail's forwarding confirmation (a code in the subject, or now a link to mail-settings.google.com, migration 0015) is kept for Settings to show
 Raw tables hold each source exactly as Clipper delivered it; nothing derived is stored there.
 `raw_statement` (Card Transaction History PDFs) and `raw_monthly` (the old app's parsed
 monthly statements) hold history older than the CSV. They were loaded once in Dec 2026 and
