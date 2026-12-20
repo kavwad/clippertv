@@ -71,6 +71,7 @@ _TRIP = re.compile(
 _RECEIPT = re.compile(r"Receipt # (\d+)")
 _RIDE_LINE = re.compile(r"^(.*?)\s*ride\b", re.I)
 _MINUTES = re.compile(r"for (\d+) min")
+_PER_MIN = re.compile(rf"\(({_MONEY}) per min")
 _SAVED = re.compile(rf"Saved this trip ({_MONEY})")
 _CREDITS = ("Lyft Pass", "Credit", "Promo", "Discount")
 
@@ -107,6 +108,8 @@ class LyftRide:
     credits: float  # Lyft Pass and the like, as a positive number
     total: float  # what the card was charged
     saved: float | None  # "Member savings"
+    per_minute: float | None = None  # the ride line's rate
+    unlock: float = 0.0  # the unlock fee, if one was charged
 
     @property
     def cost(self) -> float:
@@ -154,6 +157,8 @@ def parse_ride(body: str) -> LyftRide | None:
         if end < start:  # past midnight
             end += timedelta(days=1)
     saved = _SAVED.search(text)
+    per_min = _PER_MIN.search(ride_line)
+    unlock = sum(a for label, a in charges if label.lower().startswith("unlock fee"))
     if minutes is None and end is not None:  # a capped ride prints no minutes
         minutes_n: int | None = int((end - start).total_seconds() // 60)
     else:
@@ -171,6 +176,8 @@ def parse_ride(body: str) -> LyftRide | None:
         credits=round(credits, 2),
         total=total,
         saved=money(saved[1]) if saved else None,
+        per_minute=money(per_min[1]) if per_min else None,
+        unlock=unlock,
     )
 
 

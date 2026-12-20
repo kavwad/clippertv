@@ -263,9 +263,10 @@ def test_download_rides_take_cost_and_names_from_receipts(db):
             "Harrison St at 20th St",
         ),
         # The short ride keeps no receipt: the 6:03 PM one is closer to the next.
+        # It is priced at that receipt's $0.17 a minute for 1 minute, plus tax.
         (
             datetime(2026, 12, 3, 18, 2, 5),
-            0.0,
+            0.18,
             "Haight St at Lyon St",
             "Haight St at Lyon St",
         ),
@@ -282,6 +283,7 @@ def test_download_rides_take_cost_and_names_from_receipts(db):
             "100 Main St, San Francisco, CA 94105, United States",
         ),
     ]
+    assert [b.fare_estimated for b in bikes] == [False, True, False, False]
     rows = db.execute(
         "SELECT ts, station_id, end_station_id FROM boardings"
         " WHERE source = 'lyft' ORDER BY ts"

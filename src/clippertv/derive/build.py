@@ -25,8 +25,10 @@ Where sources overlap, each boarding is counted once:
    its unlock (or of its reservation: a reserved ride's receipt shows the
    reservation time) gives it a cost and station names. A receipt matching
    no download ride, such as a ride newer than the download, is a boarding
-   of its own; one forwarded twice counts once. A ride with no receipt
-   costs nothing here: the download has no prices. Bike rides belong to a
+   of its own; one forwarded twice counts once. A ride with no receipt gets
+   an estimate (``bike_prices``) at the rate on the rider's receipt nearest
+   in time (within 60 days), else the published member rate, and is marked
+   ``fare_estimated``. Bike rides belong to a
    person, not a card, so they sit under a per-user account key
    (``bike_account``) and chain into journeys only with each other.
 
@@ -45,6 +47,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
+from clippertv.derive.bike_prices import BikeRate, estimate, published_rate
 from clippertv.derive.modes import (
     CALTRAIN_STATIONS,
     LYFT_BIKE,
@@ -61,6 +64,7 @@ from clippertv.derive.passes import pass_price
 MATCH_WINDOW = timedelta(minutes=3)
 JOURNEY_WINDOW = timedelta(minutes=120)
 REBATE_WINDOW = timedelta(hours=4)
+RATE_WINDOW = timedelta(days=60)  # a receipt this close prices a ride without one
 HVD_RATE = 60 / 64
 _TAPPED_MANUAL = {"Caltrain", "BART", "Ferry"}
 
@@ -124,6 +128,7 @@ class BikeRide:
     start_location: str | None
     end_location: str | None
     cost: float  # before Lyft Pass credits, like a Clipper fare paid pre-tax
+    rate: BikeRate | None = None  # its ride line's rate, to price rides near it
 
 
 @dataclass(frozen=True)
@@ -134,6 +139,7 @@ class BikeTrip:
     id: int
     start: datetime  # unlock, local
     reserved: datetime | None
+    end: datetime | None  # drop-off
     start_station: str | None  # nearest dock's station id
     end_station: str | None
     start_name: str | None  # that dock's name
@@ -177,6 +183,7 @@ class Boarding:
     # Set where a source knows the stations; otherwise resolved from names.
     station_id: str | None = None
     end_station_id: str | None = None
+    fare_estimated: bool = False  # a Lyft Bike ride priced without a receipt
 
 
 @dataclass
@@ -633,6 +640,7 @@ def _bike_boarding(
     location: str | None,
     end_location: str | None,
     stations: tuple[str | None, str | None] = (None, None),
+    estimated: bool = False,
 ) -> Boarding:
     return Boarding(
         bike_account(user_id),
@@ -648,6 +656,7 @@ def _bike_boarding(
         end_location=end_location,
         station_id=stations[0],
         end_station_id=stations[1],
+        fare_estimated=estimated,
     )
 
 
@@ -680,18 +689,35 @@ def from_bikes(
             paired[i] = r
             used.add(receipt)
 
+    rated: dict[str, list[tuple[datetime, BikeRate]]] = defaultdict(list)
+    for r in receipts.values():
+        if r.rate is not None:
+            rated[r.user_id].append((r.start, r.rate))
+
+    def rate_for(user_id: str, at: datetime) -> BikeRate:
+        """The rider's nearest receipt's rate, if one is close in time."""
+        near = min(rated.get(user_id, ()), key=lambda x: abs(x[0] - at), default=None)
+        if near is None or abs(near[0] - at) > RATE_WINDOW:
+            return published_rate(at.date())
+        return near[1]
+
     boardings: list[Boarding] = []
     for i, t in enumerate(trip_list):
         match = paired.get(i)
+        if match is not None:
+            fare = match.cost
+        else:
+            fare = estimate(t.start, t.end, rate_for(t.user_id, t.start))
         boardings.append(
             _bike_boarding(
                 t.user_id,
                 t.start,
-                match.cost if match else 0.0,
+                fare,
                 f"lyft-ride:{t.id}",
                 (match.start_location if match else None) or t.start_name,
                 (match.end_location if match else None) or t.end_name,
                 (t.start_station, t.end_station),
+                estimated=match is None,
             )
         )
     by_user = {u: [r for r in rs if r.receipt not in used] for u, rs in by_user.items()}

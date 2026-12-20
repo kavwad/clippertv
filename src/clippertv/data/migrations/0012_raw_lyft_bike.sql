@@ -42,3 +42,8 @@ CREATE TABLE IF NOT EXISTS raw_lyft_ride (
 
 CREATE UNIQUE INDEX IF NOT EXISTS raw_lyft_ride_row_idx
     ON raw_lyft_ride(user_id, reserved_at, unlocked_at);
+
+-- A Lyft Bike ride with no receipt is priced from the rider's nearest
+-- receipt or the published rate (derive/bike_prices.py); 1 marks that fare
+-- as an estimate.
+ALTER TABLE boardings ADD COLUMN fare_estimated INTEGER NOT NULL DEFAULT 0;
