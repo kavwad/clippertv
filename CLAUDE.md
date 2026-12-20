@@ -108,7 +108,7 @@ Counts are boardings (every tap-on, $0 transfers included); journeys are a separ
 - `categories.py` - Category collapsing (top N / "Other")
 - `comparison.py` - Cross-rider month alignment
 - `summary.py` - Dashboard summary stats, `month_to_date()` spans
-- `routes.py` - `summarize()`: a rider's routes on every system (bus lines by code, train/ferry station pairs either direction), by year, first taken, and how many of each system's lines/stations they've seen, systems ridden of all Clipper systems, top station, BART line badges for station pairs; `top_route()` for a month; feeds the Routes tab and the summary
+- `routes.py` - `summarize()`: a rider's routes on every system (bus lines by code, train/ferry station pairs and Lyft Bike dock pairs either direction), by year, first taken, and how many of each system's lines/stations/docks they've seen, systems ridden of all Clipper systems, top station, BART line badges for station pairs; `top_route()` for a month; feeds the Routes tab and the summary
 - `transfers.py` - `transfer_savings()`: free and reduced-fare transfers priced against the rider's own nearest full fare for the same ride (pass months excluded)
 
 ### Authentication (`src/clippertv/auth/`)
@@ -170,6 +170,16 @@ Hosted on **Modal** (serverless; warm by day, scale-to-zero overnight). Entry po
 - `first_import` — not scheduled; spawned by Settings when a user connects Clipper, imports
   their history back to 2023 (one at a time, `max_containers=1`).
 - `rebuild` — not scheduled; rebuilds the derived tables by hand.
+
+**Preview** (`modal_preview.py`, Modal app `clippertv-preview`): any branch's dashboard on the
+real data, read-only, at `https://preview.clippertv.app` (Kaveh only, its own Access app). Deploy
+with Actions > Preview > Run workflow (pick the branch); one preview at a time. Dashboard only: no
+crons, no warm container. Its secret `clippertv-preview` has a read-only Turso token and its own
+`ENCRYPTION_KEY` (stored Clipper passwords stay unreadable), plus `CF_ACCESS_TEAM_DOMAIN`,
+`CF_ACCESS_AUD` (the preview's Access app) and `APP_URL`. `CLIPPERTV_PREVIEW=1` shows a banner and
+stops `clippertv.jobs.spawn()` from starting production's functions. Pages must not write on GET,
+or they fail there. A branch with a new migration can't be previewed before it ships.
+The site Worker's source is `workers/site-proxy/worker.js` (hostname → Modal origin).
 
 The app lives in the `kavwad` Modal workspace, not the CLI's global default profile:
 `.envrc` (direnv) and `.claude/settings.json` set `MODAL_PROFILE=kavwad`.

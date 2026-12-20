@@ -172,3 +172,11 @@ def test_without_a_secret_the_token_is_the_credential(_rebuild, db, monkeypatch)
         assert post(_to(db)).json() == {"outcome": "stored"}
     finally:
         app.dependency_overrides.clear()
+
+
+def test_tap_address_is_made_once_then_only_read(db):
+    first = tap_address(db, "u1")
+    # Settings calls this on every view; the read-only preview needs it to
+    # write nothing once the address exists.
+    with patch.object(db, "transaction", side_effect=AssertionError("wrote")):
+        assert tap_address(db, "u1") == first

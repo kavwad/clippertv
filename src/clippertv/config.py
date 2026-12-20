@@ -51,7 +51,7 @@ class TransitCategories(BaseModel):
     color_map: dict[str, str] = {
         "Muni Bus": "#DF5134",
         "Muni Metro": "#F6AF30",
-        "Historic Streetcar": "#C8A2C8",
+        "Muni Streetcar": "#C8A2C8",
         "BART": "#258BB4",
         "Cable Car": "#8B4513",
         "Caltrain": "#165755",
@@ -118,6 +118,9 @@ class EnvConfig:
 
     # App
     APP_URL: str = os.getenv("APP_URL", "http://localhost:8000")
+    # The read-only preview (modal_app.py, deployed with CLIPPERTV_PREVIEW=1):
+    # starts no background jobs and says so on every page.
+    PREVIEW: bool = os.getenv("CLIPPERTV_PREVIEW") == "1"
 
     # Forwarded receipts: riders forward to <token>@TAP_DOMAIN; the Cloudflare
     # Email Worker posts each message to /inbound/email. With INBOUND_SECRET set,

@@ -42,13 +42,13 @@ from clippertv.web.clipper_limit import LoginLimiter, get_login_limiter
 from clippertv.web.deps import get_db, get_queries, get_user_store
 from clippertv.web.templating import make_templates
 
-_TOO_MANY = "That's a lot of tries in a short time. Please wait an hour and try again."
+_TOO_MANY = "Please wait an hour and try again."
 
 # Offered to a rider with no rides yet: the Bay's big systems.
 _ALL_CATEGORIES = [
     "Muni Bus",
     "Muni Metro",
-    "Historic Streetcar",
+    "Muni Streetcar",
     "BART",
     "Cable Car",
     "Caltrain",
@@ -134,7 +134,7 @@ def _render_sharing(
 
 
 _INVITE_MESSAGES = {
-    "invited": "Invite sent. They'll see it in Settings once they log in.",
+    "invited": "Invite sent. They'll see it in Settings once they sign in.",
     "accepted": "They'd already invited you, so you're now linked.",
     "already_invited": "You've already invited that address.",
     "already_linked": "You're already linked with them.",
@@ -308,43 +308,48 @@ def refresh_cards(
     store: UserStore = Depends(get_user_store),
     limiter: LoginLimiter = Depends(get_login_limiter),
 ):
-    """Re-validate Clipper credentials and discover new cards."""
+    """Re-validate Clipper credentials and discover new cards.
+
+    Problems come back as a banner above the card list with a 200: htmx
+    doesn't swap error responses, so a 4xx would leave the button silent.
+    """
     creds = store.decrypt_user_credentials(user)
 
+    def card_list(error: str | None = None) -> HTMLResponse:
+        return templates.TemplateResponse(
+            request,
+            "partials/card_list.html",
+            {
+                "cards": store.get_user_clipper_cards(user.id, include_hidden=True),
+                "error": error,
+            },
+        )
+
     if not creds:
-        return Response("No stored credentials", status_code=400)
+        return card_list("Connect Clipper above first.")
     if not limiter.allow(user.id):
-        return Response(_TOO_MANY, status_code=429)
+        return card_list(_TOO_MANY)
 
     try:
         account_numbers = validate_and_discover(creds["username"], creds["password"])
     except ClipperUnavailable:
         # Clipper's problem, not the password: don't flag a re-login.
-        return Response(
-            "Clipper isn't responding right now. Please try again in a few minutes.",
-            status_code=503,
+        return card_list(
+            "Clipper isn't responding right now. Please try again in a few minutes."
         )
 
     if account_numbers is None:
         # Same rule as the daily import: one refused login can be Clipper's
         # doing, so ask for a reconnect only after several in a row.
         store.record_fetch_failure(user.id, flag_reauth_at=REAUTH_AFTER_FAILURES)
-        return Response(
+        return card_list(
             "Clipper turned the sign-in away. If your Clipper password changed,"
-            " reconnect below; otherwise try again later.",
-            status_code=401,
+            " reconnect above; otherwise try again later."
         )
 
-    cards = (
+    if account_numbers:
         store.discover_and_sync_cards(user.id, account_numbers)
-        if account_numbers
-        else store.get_user_clipper_cards(user.id, include_hidden=True)
-    )
-    return templates.TemplateResponse(
-        request,
-        "partials/card_list.html",
-        {"cards": cards},
-    )
+    return card_list()
 
 
 @router.post("/clipper/disconnect")
@@ -582,7 +587,7 @@ def _upload_message(card_name: str, stored: BankStoreResult) -> str:
     already = stored.seen - stored.new - stored.updated - stored.moved
     already -= stored.on_clipper_card
     if stored.new:
-        tail = f", {already} already here" if already else ""
+        tail = f", {already} previously imported" if already else ""
         parts.append(f"{stored.new} new{tail}.")
     elif already:
         parts.append("All were already here.")

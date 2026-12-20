@@ -3,7 +3,7 @@
 <div class="tab-content" id="routes">
     <div class="route-overview">
         <section class="route-coverage">
-            <h3 class="table-heading">Coverage <span class="route-heading-note">{{ routes.systems }} of {{ routes.systems_total }} transit systems</span></h3>
+            <h3 class="table-heading">Your reach <span class="route-heading-note">{{ routes.systems }} of {{ routes.systems_total }} transit systems</span></h3>
             {% set shown = 5 %}
             <ul>
                 {% for c in routes.collections %}
@@ -22,8 +22,8 @@
         <dl class="route-highlights">
             <div>
                 <dt>New in {{ routes.latest_year }}</dt>
-                {% set new_routes = routes.routes|selectattr("first.year", "equalto", routes.latest_year|int)|map(attribute="label")|list %}
-                <dd><button type="button" class="cell-link" data-show-new="routes-table" aria-pressed="false" title="{{ new_routes|join(', ') }}"><strong>{{ routes.new_this_year }}</strong> {{ "route" if routes.new_this_year == 1 else "routes" }}</button></dd>
+                {% set new_count = routes.new_routes|length %}
+                <dd><button type="button" class="cell-link" data-show-new="routes-table" aria-pressed="false" title="{{ routes.new_routes|map(attribute='label')|join(', ') }}"><strong>{{ new_count }}</strong> {{ "route" if new_count == 1 else "routes" }}</button></dd>
             </div>
             {% set s = routes.newest %}
             <div>
@@ -53,7 +53,7 @@
             </thead>
             <tbody>
                 {% for s in routes.routes %}
-                <tr{% if loop.index > top_rows %} class="route-more"{% endif %}{% if s.first.year == routes.latest_year|int %} data-new{% endif %} style="--mode: {{ config_color(s.category) }}">
+                <tr{% if loop.index > top_rows %} class="route-more"{% endif %}{% if s in routes.new_routes %} data-new{% endif %} style="--mode: {{ config_color(s.category) }}">
                     <td><button type="button" class="cell-link" data-rides="{{ s.rides|urlencode }}" title="{{ s.label }}">{% include "partials/route_name.html" %}</button></td>
                     {% for y in routes.years %}
                     {% set n = s.by_year.get(y) %}
@@ -70,5 +70,5 @@
     <button type="button" class="button-text routes-show-all" data-show-all="routes-table">Show all {{ routes.routes|length }} routes</button>
     {% endif %}
 
-    <p class="text-muted fine-print">Routes are known for {{ "{:,}".format(routes.known) }} of your {{ "{:,}".format(routes.rides_total) }} rides. Clipper doesn't always record a bus's line, and a train ride needs a tap-off to have a route.</p>
+    <p class="text-muted fine-print">Routes are known for {{ "{:,}".format(routes.known) }} of your {{ "{:,}".format(routes.rides_total) }} rides. Clipper doesn't always record the route you rode.</p>
 </div>

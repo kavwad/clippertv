@@ -17,10 +17,10 @@
     <p class="status-line"><span class="status-dot" aria-hidden="true"></span>Connected as {{ clipper_email }}</p>
     {% else %}
     <p class="text-muted">
-        Sign in with your clippercard.com email and password to import your Clipper Card rides since January 2023. New rides are added to the dashboard every morning.
+        Sign in with your clippercard.com email and password to import your Clipper card rides since January 2023. New rides are added to the dashboard every morning.
     </p>
     <p class="text-muted">
-        Your Clipper password is stored encrypted and used only to download your ride history. Rides paid by tapping a bank card or phone wallet aren't in your Clipper account. You can <a href="#bank-cards">upload them below</a>.
+        Your Clipper password is encrypted and used only to download your ride history. Rides paid by tapping a bank card or phone wallet don't show up in your Clipper account; you can <a href="#bank-cards">upload them below</a>.
     </p>
     {% endif %}
 
@@ -62,7 +62,7 @@
     <div class="form-actions">
         <button class="button-text danger"
                 hx-post="/settings/clipper/disconnect"
-                hx-confirm="Stop importing rides and forget your Clipper password? Rides already imported stay here.">
+                hx-confirm="Stop importing rides and forget your Clipper password? This won't delete any rides we've already imported. To delete those, delete your account at the bottom of this page.">
             Disconnect Clipper
         </button>
     </div>
@@ -71,14 +71,14 @@
 
 <section class="panel settings-section">
     <h2 class="panel-title">Cards</h2>
-    <p class="text-muted">Click a card's name to rename it. Hiding a card leaves its rides out of your dashboard.</p>
+    <p class="text-muted">Tap or click a card's name to rename it. Hiding a card keeps its rides out of your dashboard.</p>
 
     <div id="card-list" class="list">
         {% for card in cards %}
         {% include "partials/card_row.html" %}
         {% endfor %}
         {% if not cards %}
-        <p class="text-muted">No cards found yet.{% if clipper_email %} Try refreshing from Clipper.{% endif %}</p>
+        <p class="text-muted">No cards found yet.{% if clipper_email %} Use Refresh cards from Clipper below.{% endif %}</p>
         {% endif %}
     </div>
 
@@ -99,7 +99,7 @@
 <section class="panel settings-section" id="bank-cards">
     <h2 class="panel-title">Tapping a bank card or phone</h2>
     <p class="text-muted">
-        Rides you pay for by tapping a bank card or phone wallet aren't in your Clipper account. You can download these rides from Clipper and upload them here.
+        Rides you pay for by tapping a bank card or phone wallet don't show up in your Clipper account. You can download these rides from Clipper and upload them here.
     </p>
     <ol class="steps">
         <li>Open Clipper's
@@ -107,7 +107,8 @@
                target="_blank" rel="noopener">Bank Card Trip History</a>
             and enter your card info.</li>
         <li>Download the trip history as a CSV file.</li>
-        <li>Upload it below. Only new rides are added.</li>
+        <li>Upload it below. Only new rides are added.
+            <small class="step-note">Picked the wrong card? Upload it again under the right one.</small></li>
     </ol>
 
     <div id="bank-card-status">{% include "partials/bank_status.html" %}</div>
@@ -136,7 +137,7 @@
 <section class="panel settings-section" id="lyft-bike">
     <h2 class="panel-title">Lyft Bike</h2>
     <p class="text-muted">
-        Bay Wheels rides aren't on Clipper. Forward your ride receipts to your own address and they show up here.
+        To see your Lyft Bike rides on your dashboard, forward your ride receipts to the address below.
     </p>
 
     {% include "partials/tap_status.html" %}
@@ -146,16 +147,13 @@
             <a href="https://mail.google.com/mail/u/0/#settings/fwdandpop"
                target="_blank" rel="noopener">Forwarding settings</a>
             and add the address above.</li>
-        <li>Gmail sends a confirmation code. It appears here; enter it in Gmail.</li>
+        <li>Gmail will send a confirmation code. It'll appear here; enter it in Gmail.</li>
         <li>Make a filter for mail from <code>updates.lyftbikes.com</code> that forwards to this address.</li>
     </ol>
-    <p class="text-muted">Other mail apps work too: forward receipts here by rule or by hand.
-        <button type="button" class="button-text"
-                hx-post="/settings/tap/renew" hx-target="#tap-status" hx-swap="outerHTML"
-                hx-confirm="Get a new address? Mail to the old one will bounce.">Get a new address</button>
-    </p>
+    <p class="text-muted">You can set up other mail apps to forward receipts, too.</p>
 
-    <h3 class="panel-subtitle">Older rides</h3>
+    <h3 class="panel-subtitle">Older Lyft Bike rides</h3>
+    <p class="text-muted">You can backfill your Lyft Bike history with the steps below.</p>
     <ol class="steps">
         <li>Request your data at
             <a href="https://account.lyft.com/privacy/data"
@@ -163,7 +161,6 @@
         <li>Lyft emails you a download link, usually within a few days.</li>
         <li>Open the zip and upload only <code>lyft_bike_scooters.csv</code>.</li>
     </ol>
-    <p class="text-muted">Lyft's file has no prices, so rides without a receipt get an estimated fare.</p>
 
     <div id="lyft-status">{% include "partials/lyft_status.html" %}</div>
 
@@ -230,7 +227,7 @@
             <span class="field-label">Display name</span>
             <input type="text" id="display-name" name="name" class="input"
                    maxlength="50" value="{{ user.name or '' }}" placeholder="{{ user.public_label }}">
-            <span class="field-help">What linked friends see on their comparison chart. If blank, they see the part of your email before the @.</span>
+            <span class="field-help">What linked friends see on their Friends tab. If blank, they see the part of your email before the @.</span>
         </label>
         <div class="form-actions">
             <button type="submit" class="button button-secondary">Save</button>
@@ -251,7 +248,7 @@
     <p class="text-muted">
         Deleting your account removes your Clipper login, your cards, your
         links with friends and every ride imported for your cards. It can't
-        be undone.
+        be undone, but you can always make a new account!
     </p>
     <div id="delete-error"></div>
     <form hx-post="/settings/delete-account"

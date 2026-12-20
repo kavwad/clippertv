@@ -107,7 +107,7 @@ def test_money():
     [
         ("38R", "SFM bus", 2.5, "Muni Bus"),
         ("N", "", 2.5, "Muni Metro"),
-        ("F", "", 2.5, "Historic Streetcar"),
+        ("F", "", 2.5, "Muni Streetcar"),
         ("PH", "", 8.0, "Cable Car"),
         ("MTANONE", "SFM bus", 7.0, "Cable Car"),
         ("MTANONE", "Castro", 2.5, "Muni Metro"),

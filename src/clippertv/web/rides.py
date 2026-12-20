@@ -50,7 +50,7 @@ MAX_PAGE_SIZE = 100
 OTHER = "Other"
 # Route values that name no line.
 _NO_ROUTE = NO_LINE
-_MUNI_MODES = ("Muni", "Historic Streetcar", "Cable Car")
+_MUNI_MODES = ("Muni", "Cable Car")
 
 
 @dataclass(frozen=True)
@@ -470,9 +470,15 @@ _PLACEHOLDER_STOPS = {"Ortega St & 48th Ave (15828)"}
 
 
 def _stop(name: str | None) -> str | None:
-    """A stop worth showing: not blank, not a placeholder like 'SFM bus'."""
+    """A stop worth showing: not blank, not a placeholder like 'SFM bus' or
+    the '9999' Clipper puts where it has no stop or line."""
     name = (name or "").strip()
-    if not name or name.lower().endswith(" bus") or name in _PLACEHOLDER_STOPS:
+    if (
+        not name
+        or name.lower().endswith(" bus")
+        or name in _PLACEHOLDER_STOPS
+        or name.upper() in _NO_ROUTE
+    ):
         return None
     return name
 
@@ -521,7 +527,7 @@ def _items(page: Page, *, last_day: str | None, today: date | None = None) -> li
             r.operator != "Muni" and bool(r.route) and r.location == r.route
         )
         if r.source == "manual":
-            note = "Added by hand" if note is None else f"{note}, added by hand"
+            note = "Added manually" if note is None else f"{note}, added manually"
         if r.fare_estimated:
             fare, note = f"~{fare}", "Estimated"
         items.append(

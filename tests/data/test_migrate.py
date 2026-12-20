@@ -120,3 +120,35 @@ def test_raw_csv_is_seeded_from_trips_with_a_trip_id(tmp_path):
 
     rows = conn.execute("SELECT trip_id, fare, operator FROM raw_csv").fetchall()
     assert [tuple(r) for r in rows] == [("11047705", 5.35, "BART")]
+
+
+def test_historic_streetcar_is_renamed_muni_streetcar(tmp_path):
+    import shutil
+
+    from clippertv.data.migrate import MIGRATIONS_DIR
+
+    early = tmp_path / "early"
+    early.mkdir()
+    for path in sorted(MIGRATIONS_DIR.iterdir()):
+        if path.suffix in {".sql", ".py"} and path.name[:4] < "0014":
+            shutil.copy(path, early / path.name)
+
+    conn = sqlite3.connect(":memory:", isolation_level=None)
+    migrate(conn, early)
+    conn.execute(
+        "INSERT INTO users (id, email, display_categories) VALUES"
+        " ('u1', 'a@example.com', '[\"Muni Bus\", \"Historic Streetcar\"]')"
+    )
+    conn.execute(
+        "INSERT INTO monthly_totals (account_number, period, category, boardings,"
+        " journeys, fares, passes, adjustments)"
+        " VALUES ('1', '2026-01', 'Historic Streetcar', 2, 2, 5.0, 0, 0)"
+    )
+    conn.commit()
+
+    migrate(conn)
+
+    cats = conn.execute("SELECT display_categories FROM users").fetchone()[0]
+    assert cats == '["Muni Bus", "Muni Streetcar"]'
+    row = conn.execute("SELECT category FROM monthly_totals").fetchone()
+    assert row[0] == "Muni Streetcar"
