@@ -18,10 +18,30 @@ Secrets:  a Modal secret named "clippertv" supplies TURSO_DATABASE_URL,
 """
 
 import os
+import subprocess
 
 import modal
 
 app = modal.App("clippertv")
+
+
+def _commit() -> str:
+    """The commit being deployed, so every log line can name it.
+
+    CI sets GITHUB_SHA; a deploy from a checkout asks git. Inside a container
+    the image's own GIT_COMMIT answers, so the image is defined the same way.
+    """
+    sha = os.environ.get("GITHUB_SHA") or os.environ.get("GIT_COMMIT")
+    if sha or not modal.is_local():
+        return sha or ""
+    try:
+        out = subprocess.run(
+            ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return ""
+    return out.stdout.strip()
+
 
 # uv_sync installs the dependencies from pyproject.toml + uv.lock, but not the
 # local clippertv project itself. We mount the src/ tree and put it on
@@ -31,7 +51,8 @@ app = modal.App("clippertv")
 image = (
     modal.Image.debian_slim(python_version="3.13")
     .uv_sync()
-    .env({"PYTHONPATH": "/root/src"})
+    # GIT_COMMIT goes on every log line (clippertv.logs).
+    .env({"PYTHONPATH": "/root/src", "GIT_COMMIT": _commit()})
     .add_local_dir("src", "/root/src")
 )
 
@@ -65,7 +86,8 @@ _web_options = dict(
 
 
 def _fastapi_app():
-    # Imported inside the container, not at deploy time.
+    # Imported inside the container, not at deploy time. The web app sets up
+    # its logging itself (service "web").
     from clippertv.web.main import app as fastapi_app
 
     return fastapi_app
@@ -99,11 +121,14 @@ def keep_warm() -> int:
     from datetime import datetime
     from zoneinfo import ZoneInfo
 
+    from clippertv import logs
+
+    logs.configure("keep_warm")
     hour = datetime.now(ZoneInfo("America/Los_Angeles")).hour
     warm = 0 if WARM_END_HOUR <= hour < WARM_START_HOUR else 1
-    fn = modal.Function.from_name("clippertv", "dashboard")
-    fn.update_autoscaler(min_containers=warm)
-    print(f"{hour:02d}:00 Pacific: dashboard min_containers={warm}")
+    with logs.event("keep_warm", pacific_hour=hour, min_containers=warm):
+        fn = modal.Function.from_name("clippertv", "dashboard")
+        fn.update_autoscaler(min_containers=warm)
     return warm
 
 
@@ -145,76 +170,86 @@ def ingest(weekly: bool = False, only: str = "") -> dict[str, int]:
     from datetime import datetime
     from zoneinfo import ZoneInfo
 
+    from clippertv import logs
     from clippertv.scheduler.service import run_ingestion
 
+    logs.configure("ingest")
     today = datetime.now(ZoneInfo("America/Los_Angeles"))
     asked = weekly or bool(only)
     weekly = weekly or today.weekday() == WEEKLY_RUN_DAY
     trigger = ("manual " if asked else "") + ("weekly" if weekly else "daily")
     healthcheck = os.environ.get("HEALTHCHECK_URL")
-    try:
-        results = run_ingestion(
-            days=WEEKLY_LOOKBACK_DAYS if weekly else DAILY_LOOKBACK_DAYS,
-            retry_flagged=weekly,
-            pause=LOGIN_SPACING_SECONDS,
-            only=only or None,
-            trigger=trigger,
-        )
-    except Exception as e:
-        # Exception type only: its message can carry DB URLs or row data, and
-        # the ping goes to a third-party service. Modal's log has the traceback.
-        _ping(healthcheck, "/fail", f"ingest crashed: {type(e).__name__}")
-        raise
+    # The run's own totals and each account's are on the ingest.run and
+    # ingest.user events; this one says what the health check was told.
+    with logs.event("ingest.cron", trigger=trigger) as ev:
+        try:
+            results = run_ingestion(
+                days=WEEKLY_LOOKBACK_DAYS if weekly else DAILY_LOOKBACK_DAYS,
+                retry_flagged=weekly,
+                pause=LOGIN_SPACING_SECONDS,
+                only=only or None,
+                trigger=trigger,
+            )
+        except Exception as e:
+            # Exception type only: its message can carry DB URLs or row data,
+            # and the ping goes to a third-party service. The event has the
+            # traceback.
+            ev["healthcheck"] = _ping(
+                healthcheck, "/fail", f"ingest crashed: {type(e).__name__}"
+            )
+            raise
 
-    total_new = sum(r.new_rows for r in results)
-    failures = [r for r in results if r.error]
-    # A first-time Clipper hiccup retries tomorrow, so it doesn't fail the
-    # health check; a second day in a row, or anything else, does.
-    alarming = [r for r in failures if not r.transient]
-    seen = sum(r.seen_rows for r in results)
-    newest = max((w for r in results for w in r.newest.values()), default="none")
-    head = (
-        f"{trigger} ingest complete: {len(results)} account(s), "
-        f"{seen} row(s) from Clipper, {total_new} new, newest ride {newest}; "
-        f"{len(failures)} failure(s), {len(alarming)} not transient"
-    )
-    print(head)
-    for r in results:
-        if r.error:
-            print(f"  FAILED {r.account}: {r.error}")
-        else:
-            cards = ", ".join(f"…{a[-4:]} {w}" for a, w in sorted(r.newest.items()))
-            print(f"  {r.account}: {r.seen_rows} seen, {r.new_rows} new; {cards}")
-
-    # Ping success, or /fail if a failure needs attention. The summary goes in
-    # the ping body so healthchecks.io keeps each run's outcome after Modal's
-    # logs expire. It carries account errors (our own messages about Clipper)
-    # but not account emails, since healthchecks.io is a third-party service.
-    # An operator or pass name never stored before: a new agency or fare
-    # product to check (does it get a sensible name, mode and color?). Agency
-    # and product names only, so it can go in the ping; it pings /fail once so
-    # the alert email says so, and the next day's run clears it.
-    firsts = sorted({f for r in results for f in r.first_sightings})
-    if firsts:
-        print("  FIRST SEEN: " + ", ".join(firsts))
-    # Lyft Bike emails that no parser recognizes: most likely a receipt whose
-    # layout changed. Their rides are missing until the parser learns it (the
-    # emails are kept, so a rebuild then picks them up). Pings /fail every day
-    # until then. Counts and dates only: no email text leaves Modal.
-    unread = _unreadable_lyft_emails()
-    if unread:
-        print(f"  LYFT EMAILS NOT RECOGNIZED: {unread}")
-    summary = "\n".join(
-        [head]
-        + [f"  FAILED: {r.error}" for r in failures]
-        + (
-            [f"  FIRST SEEN (check how it displays): {', '.join(firsts)}"]
-            if firsts
-            else []
+        total_new = sum(r.new_rows for r in results)
+        failures = [r for r in results if r.error]
+        # A first-time Clipper hiccup retries tomorrow, so it doesn't fail the
+        # health check; a second day in a row, or anything else, does.
+        alarming = [r for r in failures if not r.transient]
+        seen = sum(r.seen_rows for r in results)
+        newest = max((w for r in results for w in r.newest.values()), default="none")
+        head = (
+            f"{trigger} ingest complete: {len(results)} account(s), "
+            f"{seen} row(s) from Clipper, {total_new} new, newest ride {newest}; "
+            f"{len(failures)} failure(s), {len(alarming)} not transient"
         )
-        + ([f"  LYFT EMAILS NOT RECOGNIZED: {unread}"] if unread else [])
-    )
-    _ping(healthcheck, "/fail" if alarming or firsts or unread else "", summary)
+
+        # The summary goes in the ping body so healthchecks.io keeps each
+        # run's outcome after Modal's logs expire. It carries account errors
+        # (our own messages about Clipper) but not account emails, since
+        # healthchecks.io is a third-party service.
+        # An operator or pass name never stored before: a new agency or fare
+        # product to check (does it get a sensible name, mode and color?).
+        # Agency and product names only, so it can go in the ping; it pings
+        # /fail once so the alert email says so, and the next day's run
+        # clears it.
+        firsts = sorted({f for r in results for f in r.first_sightings})
+        # Lyft Bike emails that no parser recognizes: most likely a receipt
+        # whose layout changed. Their rides are missing until the parser
+        # learns it (the emails are kept, so a rebuild then picks them up).
+        # Pings /fail every day until then. Counts and dates only: no email
+        # text leaves Modal.
+        unread = _unreadable_lyft_emails()
+        summary = "\n".join(
+            [head]
+            + [f"  FAILED: {r.error}" for r in failures]
+            + (
+                [f"  FIRST SEEN (check how it displays): {', '.join(firsts)}"]
+                if firsts
+                else []
+            )
+            + ([f"  LYFT EMAILS NOT RECOGNIZED: {unread}"] if unread else [])
+        )
+        alert = bool(alarming or firsts or unread)
+        ev.update(
+            accounts=len(results),
+            new_rows=total_new,
+            failures=len(failures),
+            alarming=len(alarming),
+            first_sightings=firsts,
+            lyft_emails_unread=unread or None,
+        )
+        ev["healthcheck"] = _ping(healthcheck, "/fail" if alert else "", summary)
+        if alert:
+            ev.fail("ingest needs a look", summary=summary)
 
     return {
         "accounts": len(results),
@@ -240,18 +275,14 @@ def first_import(user_id: str) -> dict[str, int]:
     user connects Clipper. Their window reaches back to Jan 2023 because they
     have never been fetched; a user who has been is fetched for the usual week.
     """
+    from clippertv import logs
     from clippertv.scheduler.service import run_ingestion
 
+    # Its ingest.run and ingest.user events say how it went.
+    logs.configure("first_import")
     results = run_ingestion(
         days=DAILY_LOOKBACK_DAYS, user_id=user_id, trigger="first import"
     )
-    for r in results:
-        # The user id, not the Clipper email, as in ingest_runs.
-        who = r.user_id or r.account
-        if r.error:
-            print(f"first import FAILED for {who}: {r.error}")
-        else:
-            print(f"first import for {who}: {r.seen_rows} seen, {r.new_rows} new")
     return {
         "new_rows": sum(r.new_rows for r in results),
         "failures": sum(1 for r in results if r.error),
@@ -276,11 +307,12 @@ def rebuild() -> int:
     The ingest rebuilds after each run itself. Settings spawns this after a
     rider uploads a bank-card trip history (``clippertv.derive.background``).
     """
+    from clippertv import logs
     from clippertv.data.db import get_database
     from clippertv.derive.rebuild import rebuild as run_rebuild
 
+    logs.configure("rebuild")  # the rebuild emits its own event
     built = run_rebuild(get_database())
-    print(f"rebuilt from {len(built.boardings)} boardings")
     return len(built.boardings)
 
 
@@ -296,15 +328,17 @@ def _unreadable_lyft_emails() -> str:
     return f"{len(unread)}, newest {unread[-1][1][:10]}" if unread else ""
 
 
-def _ping(base_url: str | None, suffix: str, body: str) -> None:
-    """Best-effort healthchecks.io ping; never raises, but says when it fails."""
+def _ping(base_url: str | None, suffix: str, body: str) -> dict[str, str]:
+    """Best-effort healthchecks.io ping; never raises. Says how it went."""
+    kind = suffix.lstrip("/") or "success"
     if not base_url:
-        print("HEALTHCHECK_URL not set; skipping health-check ping")
-        return
+        return {"ping": kind, "sent": "no HEALTHCHECK_URL"}
     import requests
 
     try:
         resp = requests.post(f"{base_url}{suffix}", data=body.encode(), timeout=10)
         resp.raise_for_status()
     except Exception as e:
-        print(f"health-check ping failed: {type(e).__name__}: {e}")
+        # The type only: the message would carry the URL, which is the secret.
+        return {"ping": kind, "sent": "failed", "error": type(e).__name__}
+    return {"ping": kind, "sent": "ok"}

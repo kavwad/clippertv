@@ -5,15 +5,19 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.gzip import GZipMiddleware
 
+from clippertv import logs
 from clippertv.config import EnvConfig
 from clippertv.web.auth import auth_exception_handlers
 from clippertv.web.auth_routes import router as auth_router
 from clippertv.web.inbound import router as inbound_router
+from clippertv.web.request_log import RequestLogMiddleware
 from clippertv.web.rides import router as rides_router
 from clippertv.web.routes import router
 from clippertv.web.same_origin import SameOriginMiddleware
 from clippertv.web.settings_routes import router as settings_router
 from clippertv.web.static_files import CachedStaticFiles
+
+logs.configure("web")
 
 app = FastAPI(title="ClipperTV", description="Transit trip dashboard")
 
@@ -27,6 +31,9 @@ app.add_middleware(
 
 # The dashboard renders its tables into the page; compress them on the way.
 app.add_middleware(GZipMiddleware, minimum_size=1024)
+
+# Outermost: one wide event per request, refused ones included (logs.py).
+app.add_middleware(RequestLogMiddleware)
 
 # Exception handlers for auth redirects
 for exc_class, handler in auth_exception_handlers().items():

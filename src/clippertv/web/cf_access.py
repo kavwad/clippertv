@@ -10,11 +10,9 @@ requests that reach the ``*.modal.run`` origin directly are not authenticated.
 
 from __future__ import annotations
 
-import logging
-
 import jwt
 
-log = logging.getLogger(__name__)
+from clippertv import logs
 
 HEADER_NAME = "cf-access-jwt-assertion"
 COOKIE_NAME = "CF_Authorization"
@@ -45,7 +43,7 @@ class AccessVerifier:
                 issuer=self.issuer,
             )
         except jwt.PyJWTError as e:
-            log.info("Rejected Cloudflare Access token: %s", e)
+            logs.annotate(auth={"rejected": f"{type(e).__name__}: {e}"})
             return None
         email = claims.get("email")
         return email.strip().lower() if isinstance(email, str) and email else None

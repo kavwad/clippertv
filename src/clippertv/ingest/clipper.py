@@ -9,7 +9,6 @@ CsvRide rows.
 import argparse
 import csv
 import io
-import logging
 import os
 import random
 import sys
@@ -23,7 +22,7 @@ from bs4 import BeautifulSoup
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-log = logging.getLogger(__name__)
+from clippertv import logs
 
 HOST = "https://www.clippercard.com"
 USER_AGENT = "clipper-downloader/0.3"
@@ -142,7 +141,7 @@ def parse_csv(csv_content: str) -> list[CsvRide]:
         trip_id = _text(row.get("TRIP ID"))
         account = _text(row.get("ACCOUNT NUMBER"))
         if not trip_id or not account:
-            log.warning("Skipping a CSV row without a trip ID or account")
+            logs.incr("csv.rows_skipped")
             continue
         rides.append(
             CsvRide(
@@ -340,7 +339,7 @@ def download_csv(session: ClipperSession, start_date: str, end_date: str) -> str
         is_transient_404 = resp.status_code == 404 and "50x.html" in resp.text
         if is_transient_404 and attempt < attempts - 1:
             wait = 2**attempt * 2
-            log.warning("Clipper's 50x page as a 404; retrying in %ds", wait)
+            logs.incr("clipper.retries_50x")
             time.sleep(wait)
             continue
         break
@@ -375,7 +374,7 @@ def download_csv(session: ClipperSession, start_date: str, end_date: str) -> str
         # before 2023, before the account existed, or a month off transit. A
         # first import that took this for an outage stopped at the month
         # before a rider's first ride and never finished.
-        log.info("No rides from %s to %s", start_date, end_date)
+        logs.incr("clipper.empty_chunks")
     return resp.text
 
 
@@ -413,10 +412,7 @@ def iter_transactions(
     for i, (chunk_start, chunk_end) in enumerate(chunks):
         if i and pause:
             time.sleep(random.uniform(pause / 2, pause * 1.5))
-        if len(chunks) > 1:
-            log.info(
-                "Chunk %d/%d: %s to %s", i + 1, len(chunks), chunk_start, chunk_end
-            )
+        logs.incr("clipper.chunks")
         text = download_csv(session, chunk_start, chunk_end)
         if text:
             yield text
@@ -453,7 +449,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--end", help="End date, YYYY-MM-DD (default today)")
     parser.add_argument("--output", default="downloads", help="Directory for CSVs")
     args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    logs.configure("clipper-download")
 
     password = args.password or os.environ.get("CLIPPER_PASSWORD")
     if not password:

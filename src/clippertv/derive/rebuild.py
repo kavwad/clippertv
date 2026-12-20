@@ -10,11 +10,11 @@ code, and each boarding is tagged with the stations it started and ended at.
 
 from __future__ import annotations
 
-import logging
 import sys
 from collections import Counter, defaultdict
 from datetime import UTC, date, datetime
 
+from clippertv import logs
 from clippertv.data.db import Database, insert_rows
 from clippertv.derive.bike_prices import BikeRate
 from clippertv.derive.build import (
@@ -46,8 +46,6 @@ from clippertv.stations.reference import (
     read_list_fares,
     read_stations,
 )
-
-log = logging.getLogger(__name__)
 
 
 def _ts(text: str) -> datetime:
@@ -290,7 +288,21 @@ def _write_stations(
 
 
 def rebuild(db: Database) -> Built:
-    """Replace boardings, purchases and monthly_totals from the raw tables."""
+    """Replace boardings, purchases and monthly_totals from the raw tables.
+
+    Emits one ``rebuild`` event, with the row counts and database time.
+    """
+    with logs.event("rebuild") as ev:
+        built = _rebuild(db)
+        ev.update(
+            boardings=len(built.boardings),
+            purchases=len(built.purchases),
+            monthly_rows=len(built.totals),
+        )
+        return built
+
+
+def _rebuild(db: Database) -> Built:
     stations, pairs, fares = read_stations(), read_distances(), read_list_fares()
     resolver = Resolver(stations)
     table = FareTable(fares)
@@ -416,17 +428,11 @@ def rebuild(db: Database) -> Built:
                 len(built.purchases),
             ],
         )
-    log.info(
-        "Rebuilt %d boardings, %d purchases, %d monthly rows",
-        len(built.boardings),
-        len(built.purchases),
-        len(built.totals),
-    )
     return built
 
 
 def main(argv: list[str] | None = None) -> int:
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    logs.configure("rebuild")
     from clippertv.data.db import get_database
 
     rebuild(get_database())

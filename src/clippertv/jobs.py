@@ -9,11 +9,8 @@ lookup by the production name would start production's.
 
 from __future__ import annotations
 
-import logging
-
+from clippertv import logs
 from clippertv.config import EnvConfig
-
-log = logging.getLogger(__name__)
 
 APP_NAME = "clippertv"
 
@@ -30,8 +27,10 @@ def spawn(function_name: str, *args: object) -> bool:
         return False
     try:
         modal.Function.from_name(APP_NAME, function_name).spawn(*args)
-    except Exception:
+    except Exception as exc:
         # Callers fall back to the next scheduled run; their own work is stored.
-        log.exception("Could not start %s", function_name)
+        logs.annotate(spawn={"function": function_name, "started": False})
+        logs.error("spawn.failed", exc, function=function_name)
         return False
+    logs.annotate(spawn={"function": function_name, "started": True})
     return True
