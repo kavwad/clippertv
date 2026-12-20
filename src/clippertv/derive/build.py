@@ -30,7 +30,10 @@ Where sources overlap, each boarding is counted once:
    in time (within 60 days), else the published member rate, and is marked
    ``fare_estimated``. Bike rides belong to a
    person, not a card, so they sit under a per-user account key
-   (``bike_account``) and chain into journeys only with each other.
+   (``bike_account``). Each bike ride is a journey of its own: a second
+   ride soon after is a new trip, not a transfer. Receipt places are tidied
+   for display ("VIRTUAL STATION: X" -> "X", a full street address -> its
+   street line).
 
 A month of CSV rides on a monthly pass that no statement purchase of that
 system covers (see ``inferred_passes``) gets one pass purchase
@@ -637,6 +640,16 @@ def inferred_passes(
     return out
 
 
+def bike_place(text: str | None) -> str | None:
+    """A receipt's place, tidied: the dock, or the street line of an address."""
+    if not text:
+        return text
+    text = text.removeprefix("VIRTUAL STATION:").strip()
+    if text.endswith(", United States"):
+        return text.split(",", 1)[0].strip()
+    return text
+
+
 def _bike_boarding(
     user_id: str,
     ts: datetime,
@@ -653,12 +666,12 @@ def _bike_boarding(
         ts,
         LYFT_BIKE,
         LYFT_BIKE,
-        location,
+        bike_place(location),
         None,
         fare,
         "lyft",
         ref,
-        end_location=end_location,
+        end_location=bike_place(end_location),
         station_id=stations[0],
         end_station_id=stations[1],
         fare_estimated=estimated,
@@ -760,14 +773,16 @@ def add_journeys(boardings: list[Boarding]) -> None:
 
     Chains run per card, so hiding one card never takes away a journey that
     began on another. A hand-entered ride has only a date, so it is always its
-    own journey and never breaks up a chain of taps.
+    own journey and never breaks up a chain of taps. So is a bike ride: there
+    are no transfers between bikes.
     """
+    alone = ("manual", "lyft")
     boardings.sort(key=lambda b: (b.account_number, b.ts, b.source_ref))
     n = 0
     card = None
     start: datetime | None = None
     for b in boardings:
-        if b.source == "manual":
+        if b.source in alone:
             continue
         if b.account_number != card or start is None or b.ts - start > JOURNEY_WINDOW:
             n += 1
@@ -775,7 +790,7 @@ def add_journeys(boardings: list[Boarding]) -> None:
         card = b.account_number
         b.journey = n
     for b in boardings:
-        if b.source == "manual":
+        if b.source in alone:
             n += 1
             b.journey = n
 

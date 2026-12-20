@@ -14,7 +14,7 @@ from clippertv.data.user_store import UserStore
 from clippertv.derive.rebuild import rebuild
 from clippertv.web import auth as web_auth
 from clippertv.web.cf_access import HEADER_NAME, AccessVerifier
-from clippertv.web.deps import get_queries, get_user_store
+from clippertv.web.deps import get_db, get_queries, get_user_store
 from clippertv.web.main import app
 
 
@@ -28,6 +28,7 @@ def store(monkeypatch):
     )
     app.dependency_overrides[get_user_store] = lambda: store
     app.dependency_overrides[get_queries] = lambda: QueryLayer(conn)
+    app.dependency_overrides[get_db] = lambda: Database(lambda: conn)
     # Stand in for Cloudflare Access: the "token" is just the signed-in email.
     # Signature checks are covered in test_access_auth.py.
     monkeypatch.setattr(web_auth.EnvConfig, "CF_ACCESS_TEAM_DOMAIN", "t.example")

@@ -1,0 +1,97 @@
+"""Uploading a Lyft data download in Settings."""
+
+import io
+import zipfile
+from unittest.mock import patch
+
+from clippertv.derive.build import bike_account
+from tests.ingest.test_lyft_bike import DOWNLOAD
+from tests.web.test_bank_cards import _client, env  # noqa: F401  (fixture)
+
+
+def _zip(files: dict[str, str]) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        for name, text in files.items():
+            zf.writestr(name, text)
+    return buf.getvalue()
+
+
+def _upload(client, data: bytes, name="lyft_data.zip"):
+    return client.post(
+        "/settings/lyft/upload",
+        files={"file": (name, data, "application/zip")},
+    )
+
+
+@patch("clippertv.web.settings_routes.request_rebuild")
+def test_uploading_the_download_zip_stores_only_bike_rides(rebuild_soon, env):  # noqa: F811
+    store, db = env
+    user = store.create_user("a@example.com")
+    client = _client(user)
+    data = _zip(
+        {
+            "lyft_data/lyft_bike_scooters.csv": DOWNLOAD,
+            "lyft_data/rides.csv": "car rides that must never be read",
+        }
+    )
+
+    r = _upload(client, data)
+    assert r.status_code == 200
+    assert "3 bike rides in that download" in r.text
+    rebuild_soon.assert_called_once()
+    assert "3 bike rides from" in r.text
+    (card,) = store.get_user_clipper_cards(user.id)
+    assert (card.kind, card.account_number) == ("lyft", bike_account(user.id))
+
+    # The same file again adds nothing and needs no rebuild.
+    r = _upload(client, data)
+    assert "all already here" in r.text
+    assert rebuild_soon.call_count == 1
+
+
+@patch("clippertv.web.settings_routes.request_rebuild")
+def test_the_bare_bike_csv_works_too(_rebuild, env):  # noqa: F811
+    store, _db = env
+    user = store.create_user("a@example.com")
+    r = _upload(_client(user), DOWNLOAD.encode(), name="lyft_bike_scooters.csv")
+    assert "3 bike rides in that download" in r.text
+
+
+@patch("clippertv.web.settings_routes.request_rebuild")
+def test_another_file_is_explained_not_stored(rebuild_soon, env):  # noqa: F811
+    store, _db = env
+    user = store.create_user("a@example.com")
+    client = _client(user)
+    for data in (_zip({"rides.csv": "a,b\n1,2\n"}), b"\x89PNG\r\n", b"a,b\n1,2\n"):
+        r = _upload(client, data)
+        assert "a Lyft data download" in r.text and "banner-error" in r.text
+    rebuild_soon.assert_not_called()
+    assert store.get_user_clipper_cards(user.id) == []
+
+
+def test_settings_shows_the_lyft_section(env):  # noqa: F811
+    store, _db = env
+    user = store.create_user("a@example.com")
+    client = _client(user)
+    r = client.get("/settings")
+    assert "account.lyft.com/privacy/data" in r.text
+    assert "@clippertv.app" in r.text
+    address = r.text.split('<code id="tap-email">')[1].split("<")[0]
+    # Polled until something arrives; a new address replaces the old one.
+    assert address in client.get("/settings/tap").text
+    renewed = client.post("/settings/tap/renew").text
+    assert "@clippertv.app" in renewed and address not in renewed
+
+
+def test_deleting_the_account_removes_bike_data(env):  # noqa: F811
+    store, db = env
+    user = store.create_user("a@example.com")
+    from clippertv.ingest.lyft_bike import parse_download_csv, store_download
+    from clippertv.ingest.tap import tap_address
+
+    store_download(db, user.id, parse_download_csv(DOWNLOAD))
+    tap_address(db, user.id)
+    store.delete_user(user)
+    for table in ("raw_lyft_ride", "tap_addresses"):
+        assert db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0

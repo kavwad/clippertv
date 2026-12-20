@@ -1,0 +1,14 @@
+<div id="tap-status"
+     {% if not tap.confirm_code and not tap.last_receipt_at %}hx-get="/settings/tap" hx-trigger="every 10s" hx-swap="outerHTML"{% endif %}>
+    <div class="tap-address">
+        <code id="tap-email">{{ tap_email }}</code>
+        <button type="button" class="button button-secondary button-small"
+                data-copy="{{ tap_email }}">Copy</button>
+    </div>
+    {% if tap.confirm_code %}
+    <p class="banner banner-info">Gmail's confirmation code{% if tap.confirm_from %} for {{ tap.confirm_from }}{% endif %}: <strong>{{ tap.confirm_code }}</strong></p>
+    {% endif %}
+    {% if tap.last_receipt_at %}
+    <p class="text-muted">Last receipt received {{ tap.last_receipt_at[:10] | short_date }}.</p>
+    {% endif %}
+</div>

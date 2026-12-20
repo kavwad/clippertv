@@ -118,3 +118,9 @@ class EnvConfig:
 
     # App
     APP_URL: str = os.getenv("APP_URL", "http://localhost:8000")
+
+    # Forwarded receipts: riders forward to <token>@TAP_DOMAIN; the Cloudflare
+    # Email Worker posts each message to /inbound/email. With INBOUND_SECRET set,
+    # only a request carrying it (the Worker's) is accepted.
+    TAP_DOMAIN: str = os.getenv("TAP_DOMAIN", "clippertv.app")
+    INBOUND_SECRET: str | None = os.getenv("INBOUND_SECRET")

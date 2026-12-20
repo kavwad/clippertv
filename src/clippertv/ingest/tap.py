@@ -1,0 +1,148 @@
+"""Forwarded receipts: each rider's own address at the tap subdomain.
+
+A rider forwards receipts (today Lyft Bike's) to ``<token>@clippertv.app``.
+Cloudflare Email Routing hands every message for the domain to an Email Worker
+(``workers/tap-email``), which forwards a few personal names and posts the raw
+message and its envelope recipient for anything token-shaped to
+``/inbound/email``. The token says whose mail it is, so a receipt can only ever
+land in the account it was sent to, and a leaked address is fixed by issuing a
+new token. Knowing a token lets anyone mail that rider receipts, which is the
+same as emailing the address; it never reveals or changes another account.
+
+Before Gmail auto-forwards to a new address it mails that address a
+confirmation code; it is kept here so Settings can show it to the rider.
+"""
+
+from __future__ import annotations
+
+import email
+import email.policy
+import logging
+import re
+import secrets
+from dataclasses import dataclass
+from email.message import EmailMessage
+from email.utils import parseaddr
+
+from clippertv.data.db import Database
+from clippertv.ingest.lyft_bike import from_message, store_emails
+
+log = logging.getLogger(__name__)
+
+# Lowercase letters and digits that can't be misread for one another.
+_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
+TOKEN_LENGTH = 10
+MAX_MESSAGE_BYTES = 2 * 1024 * 1024
+
+GMAIL_CONFIRM_SENDER = "forwarding-noreply@google.com"
+_GMAIL_CODE = re.compile(r"\(#(\d{6,12})\)")
+_GMAIL_FROM = re.compile(r"Receive Mail from (\S+@\S+)")
+
+
+def new_token() -> str:
+    return "".join(secrets.choice(_ALPHABET) for _ in range(TOKEN_LENGTH))
+
+
+@dataclass(frozen=True)
+class TapAddress:
+    token: str
+    confirm_code: str | None
+    confirm_from: str | None
+    confirm_at: str | None
+    last_receipt_at: str | None
+
+    def address(self, domain: str) -> str:
+        return f"{self.token}@{domain}"
+
+
+_COLUMNS = "token, confirm_code, confirm_from, confirm_at, last_receipt_at"
+
+
+def tap_address(db: Database, user_id: str) -> TapAddress:
+    """The rider's forwarding address, made on first use."""
+    with db.transaction():
+        db.execute(
+            "INSERT OR IGNORE INTO tap_addresses (user_id, token) VALUES (?, ?)",
+            [user_id, new_token()],
+        )
+    row = db.execute(
+        f"SELECT {_COLUMNS} FROM tap_addresses WHERE user_id = ?", [user_id]
+    ).fetchone()
+    return TapAddress(*row)
+
+
+def renew_token(db: Database, user_id: str) -> TapAddress:
+    """A fresh address; mail to the old one is no longer accepted."""
+    tap_address(db, user_id)
+    with db.transaction():
+        db.execute(
+            "UPDATE tap_addresses SET token = ?, confirm_code = NULL,"
+            " confirm_from = NULL, confirm_at = NULL, last_receipt_at = NULL"
+            " WHERE user_id = ?",
+            [new_token(), user_id],
+        )
+    return tap_address(db, user_id)
+
+
+def token_of(recipient: str, domain: str) -> str | None:
+    """The token in ``token@domain`` (any case), or None for another address."""
+    local, _, host = parseaddr(recipient)[1].lower().rpartition("@")
+    if host != domain.lower() or not re.fullmatch(r"[a-z0-9]+", local or ""):
+        return None
+    return local
+
+
+def gmail_confirmation(msg: EmailMessage) -> tuple[str, str | None] | None:
+    """(code, the Gmail address asking) from Gmail's forwarding confirmation."""
+    if parseaddr(str(msg.get("From", "")))[1].lower() != GMAIL_CONFIRM_SENDER:
+        return None
+    subject = str(msg.get("Subject", ""))
+    code = _GMAIL_CODE.search(subject)
+    if code is None:
+        return None
+    asking = _GMAIL_FROM.search(subject)
+    return code[1], asking[1] if asking else None
+
+
+def receive(db: Database, recipient: str, raw: bytes, domain: str) -> str:
+    """Handle one message for the tap domain; say what was done with it.
+
+    Outcomes: ``unknown-address``, ``confirmation``, ``stored``, ``duplicate``
+    or ``ignored`` (mail that isn't a receipt we read).
+    """
+    token = token_of(recipient, domain)
+    row = (
+        db.execute("SELECT user_id FROM tap_addresses WHERE token = ?", [token])
+        if token
+        else None
+    )
+    found = row.fetchone() if row is not None else None
+    if found is None:
+        return "unknown-address"
+    user_id = found[0]
+    msg = email.message_from_bytes(raw, policy=email.policy.default)
+    assert isinstance(msg, EmailMessage)
+
+    confirmation = gmail_confirmation(msg)
+    if confirmation is not None:
+        with db.transaction():
+            db.execute(
+                "UPDATE tap_addresses SET confirm_code = ?, confirm_from = ?,"
+                " confirm_at = datetime('now') WHERE user_id = ?",
+                [confirmation[0], confirmation[1], user_id],
+            )
+        return "confirmation"
+
+    receipt = from_message(msg)
+    if receipt is None:
+        sender = parseaddr(str(msg.get("From", "")))[1]
+        log.info("tap: ignored mail from @%s", sender.rpartition("@")[2])
+        return "ignored"
+    new = store_emails(db, user_id, [receipt])
+    with db.transaction():
+        db.execute(
+            "UPDATE tap_addresses SET last_receipt_at = datetime('now')"
+            " WHERE user_id = ?",
+            [user_id],
+        )
+    return "stored" if new else "duplicate"

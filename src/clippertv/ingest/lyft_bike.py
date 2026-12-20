@@ -131,7 +131,19 @@ def _clock(day: datetime, text: str) -> datetime:
 
 
 def parse_ride(body: str) -> LyftRide | None:
-    """A ride receipt's fields, or None if the text is not one."""
+    """A ride receipt's fields, or None if the text is not one.
+
+    Never raises: bodies are stored as received, so a mangled or made-up
+    receipt (an impossible date) must not stop the rebuild for everyone. It
+    is counted as unreadable instead.
+    """
+    try:
+        return _parse_ride(body)
+    except (ValueError, OverflowError):
+        return None
+
+
+def _parse_ride(body: str) -> LyftRide | None:
     text = _clean(body)
     head = _HEADER.search(text)
     receipt = _RECEIPT.search(text)
@@ -193,7 +205,11 @@ def parse_renewal(body: str, received_at: datetime) -> LyftRenewal | None:
     if m is None:
         return None
     local = received_at.astimezone(PACIFIC).replace(tzinfo=None)
-    return LyftRenewal(local, m[2].strip(), money(m[3]), m[1])
+    try:
+        amount = money(m[3])
+    except ValueError:
+        return None
+    return LyftRenewal(local, m[2].strip(), amount, m[1])
 
 
 def is_weekly(body: str) -> bool:
@@ -251,11 +267,24 @@ def _body_text(msg: EmailMessage) -> str:
     return _clean(plain.get_content()) if plain is not None else ""
 
 
+# A forward by hand keeps the original's header in the body, e.g. Gmail's
+# "---------- Forwarded message --------- From: Lyft Bike <no-reply@...>".
+_FORWARDED_FROM = re.compile(r"From:\s*(?:[^<>\n]{0,80}<)?([\w.+-]+@[\w.-]+)>?")
+
+
 def from_message(msg: EmailMessage) -> LyftEmail | None:
-    """The receipt email inside msg, or None if it is not from Lyft Bike."""
+    """The receipt email inside msg, or None if it is not from Lyft Bike.
+
+    Takes a receipt as Lyft sent it (or auto-forwarded, which keeps Lyft's
+    From), or forwarded by hand, where the rider is the sender and Lyft's
+    header is quoted in the body.
+    """
     sender = str(msg.get("From", ""))
     if not is_lyft_bike(sender):
-        return None
+        quoted = _FORWARDED_FROM.search(_body_text(msg))
+        if quoted is None or not is_lyft_bike(quoted[1]):
+            return None
+        sender = quoted[1]
     date = msg.get("Date")
     message_id = str(msg.get("Message-ID", "")).strip()
     if not date or not message_id:
@@ -336,6 +365,9 @@ DOWNLOAD_COLUMNS = (
 )
 
 
+_TIME_COLUMNS = ("reserved_at", "cancelled_at", "dropped_off_at", "unlocked_at")
+
+
 class DownloadError(ValueError):
     """The file is not Lyft's lyft_bike_scooters.csv."""
 
@@ -346,20 +378,49 @@ def parse_download_csv(text: str) -> list[dict[str, str]]:
     missing = set(DOWNLOAD_COLUMNS) - set(reader.fieldnames or ())
     if missing:
         raise DownloadError(f"not a Lyft bike file: no {', '.join(sorted(missing))}")
-    return [{c: (row.get(c) or "").strip() for c in DOWNLOAD_COLUMNS} for row in reader]
+    rows = [{c: (row.get(c) or "").strip() for c in DOWNLOAD_COLUMNS} for row in reader]
+    for n, row in enumerate(rows, start=2):
+        for c in _TIME_COLUMNS:
+            if row[c] and utc_text(row[c]) is None:
+                raise DownloadError(f"line {n}: {c} {row[c][:40]!r} isn't a time")
+    return rows
+
+
+# A whole Lyft data download is a few MB; its bike file is far smaller.
+MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+MAX_CSV_BYTES = 10 * 1024 * 1024
 
 
 def read_download(path: Path) -> list[dict[str, str]]:
     """The bike rows in a data download: its folder, its zip, or the CSV."""
     if path.is_dir():
         return parse_download_csv((path / DOWNLOAD_FILE).read_text("utf-8"))
-    if path.suffix.lower() == ".zip":
-        with zipfile.ZipFile(path) as zf:
-            name = next((n for n in zf.namelist() if n.endswith(DOWNLOAD_FILE)), None)
-            if name is None:
-                raise DownloadError(f"no {DOWNLOAD_FILE} in {path.name}")
-            return parse_download_csv(zf.read(name).decode("utf-8"))
-    return parse_download_csv(path.read_text("utf-8"))
+    return read_download_bytes(path.read_bytes())
+
+
+def read_download_bytes(data: bytes) -> list[dict[str, str]]:
+    """The bike rows in an uploaded data download (its zip) or its bike CSV.
+
+    Only lyft_bike_scooters.csv is read; the download's other files (car
+    rides, payments, places) are never opened.
+    """
+    if not zipfile.is_zipfile(io.BytesIO(data)):
+        try:
+            return parse_download_csv(data.decode("utf-8-sig"))
+        except UnicodeDecodeError:
+            raise DownloadError("not a zip or CSV file") from None
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        info = next(
+            (i for i in zf.infolist() if i.filename.endswith(DOWNLOAD_FILE)), None
+        )
+        if info is None:
+            raise DownloadError(f"no {DOWNLOAD_FILE} in that zip")
+        if info.file_size > MAX_CSV_BYTES:
+            raise DownloadError(f"{DOWNLOAD_FILE} is too big")
+        try:
+            return parse_download_csv(zf.read(info).decode("utf-8-sig"))
+        except UnicodeDecodeError:
+            raise DownloadError(f"{DOWNLOAD_FILE} isn't readable text") from None
 
 
 def store_download(db: Database, user_id: str, rows: Sequence[dict[str, str]]) -> int:
@@ -382,18 +443,28 @@ def store_download(db: Database, user_id: str, rows: Sequence[dict[str, str]]) -
 
 
 def utc_text(text: str) -> datetime | None:
-    """'2026-12-17 02:03:26 UTC' -> that moment in Pacific time, naive."""
+    """'2026-12-17 02:03:26 UTC' -> that moment in Pacific time, naive.
+
+    None for blank or unreadable text, so one bad stored row is skipped
+    rather than stopping the rebuild.
+    """
     if not text:
         return None
-    moment = datetime.strptime(text.removesuffix(" UTC"), "%Y-%m-%d %H:%M:%S")
+    try:
+        moment = datetime.strptime(text.removesuffix(" UTC"), "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return None
     return moment.replace(tzinfo=UTC).astimezone(PACIFIC).replace(tzinfo=None)
 
 
 def coord(lat: str, lng: str) -> tuple[float, float] | None:
     try:
-        return float(lat), float(lng)
+        point = float(lat), float(lng)
     except ValueError:
         return None
+    if not (-90 <= point[0] <= 90 and -180 <= point[1] <= 180):  # also NaN
+        return None
+    return point
 
 
 # --- Files ---

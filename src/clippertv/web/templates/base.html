@@ -88,6 +88,17 @@
                 content.classList.toggle('active', content.id === tabName);
             });
         }
+
+        // Copy buttons: <button data-copy="text">
+        document.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-copy]');
+            if (!btn || !navigator.clipboard) return;
+            navigator.clipboard.writeText(btn.dataset.copy).then(() => {
+                const label = btn.textContent;
+                btn.textContent = 'Copied';
+                setTimeout(() => { btn.textContent = label; }, 1500);
+            });
+        });
     </script>
 
     {% block scripts %}{% endblock %}

@@ -8,6 +8,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from clippertv.config import EnvConfig
 from clippertv.web.auth import auth_exception_handlers
 from clippertv.web.auth_routes import router as auth_router
+from clippertv.web.inbound import router as inbound_router
 from clippertv.web.rides import router as rides_router
 from clippertv.web.routes import router
 from clippertv.web.same_origin import SameOriginMiddleware
@@ -43,6 +44,7 @@ app.include_router(auth_router)
 app.include_router(settings_router)
 app.include_router(router)
 app.include_router(rides_router)
+app.include_router(inbound_router)
 
 
 def run():

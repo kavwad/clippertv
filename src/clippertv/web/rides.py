@@ -263,6 +263,7 @@ def rides_json(
                 "from": r.location,
                 "to": r.end_location,
                 "fare": round(r.fare, 2),
+                "fare_estimated": r.fare_estimated,
                 "transfer": r.transfer,
                 "journey": r.journey,
                 "source": r.source,
@@ -521,6 +522,8 @@ def _items(page: Page, *, last_day: str | None, today: date | None = None) -> li
         )
         if r.source == "manual":
             note = "Added by hand" if note is None else f"{note}, added by hand"
+        if r.fare_estimated:
+            fare, note = f"~{fare}", "Estimated"
         items.append(
             {
                 "day": day,

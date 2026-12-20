@@ -20,12 +20,13 @@ def test_settings_chips_skip_spend_only_categories(monkeypatch):
     from fastapi.testclient import TestClient
 
     from clippertv.auth.crypto import CredentialEncryption
+    from clippertv.data.db import Database
     from clippertv.data.migrate import migrate
     from clippertv.data.queries import QueryLayer
     from clippertv.data.user_store import UserStore
     from clippertv.web import auth as web_auth
     from clippertv.web.cf_access import HEADER_NAME, AccessVerifier
-    from clippertv.web.deps import get_queries, get_user_store
+    from clippertv.web.deps import get_db, get_queries, get_user_store
     from clippertv.web.main import app
 
     conn = libsql.connect(":memory:")
@@ -43,6 +44,7 @@ def test_settings_chips_skip_spend_only_categories(monkeypatch):
     conn.commit()
     app.dependency_overrides[get_user_store] = lambda: store
     app.dependency_overrides[get_queries] = lambda: QueryLayer(conn)
+    app.dependency_overrides[get_db] = lambda: Database(lambda: conn)
     monkeypatch.setattr(web_auth.EnvConfig, "CF_ACCESS_TEAM_DOMAIN", "t.example")
     monkeypatch.setattr(web_auth.EnvConfig, "CF_ACCESS_AUD", "aud")
     monkeypatch.setattr(AccessVerifier, "email_from_token", lambda _self, t: t)

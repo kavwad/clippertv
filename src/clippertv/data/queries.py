@@ -334,7 +334,7 @@ class QueryLayer:
             )
             SELECT b.id, b.account_number, b.ts, b.operator, b.mode,
                    b.location, b.end_location, b.route, b.fare, b.source,
-                   b.journey, o.leg > 1, o.operator_leg > 1
+                   b.journey, o.leg > 1, o.operator_leg > 1, b.fare_estimated
             FROM boardings b JOIN ordered o ON o.id = b.id
             WHERE 1 = 1{cond}
             ORDER BY b.ts DESC, b.id DESC
@@ -357,6 +357,7 @@ class QueryLayer:
                 journey=r[10],
                 transfer=bool(r[11]),
                 operator_seen=bool(r[12]),
+                fare_estimated=bool(r[13]),
             )
             for r in rows
         ]
