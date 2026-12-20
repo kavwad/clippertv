@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import argparse
 import io
-import logging
 import os
 import sys
 import zipfile
@@ -24,6 +23,7 @@ from datetime import date
 
 import requests
 
+from clippertv import logs
 from clippertv.stations.aliases import SYSTEMS, Resolver
 from clippertv.stations.fares import FareTable, add_snapshot, charged_matches
 from clippertv.stations.gtfs import (
@@ -55,8 +55,6 @@ from clippertv.stations.reference import (
     write_list_fares,
     write_stations,
 )
-
-log = logging.getLogger(__name__)
 
 _MDB = "https://storage.googleapis.com/storage/v1/b/mdb-latest/o/{}.zip?alt=media"
 
@@ -188,7 +186,7 @@ def fetch(feed: Feed) -> bytes:
     except requests.RequestException as exc:
         if feed.mirror is None:
             raise
-        log.warning("%s: %s; using the Mobility Database mirror", feed.system, exc)
+        _feed(feed.system, source="mirror", error=f"{type(exc).__name__}: {exc}")
         return _get(feed.mirror)
 
 
@@ -212,13 +210,11 @@ def fetch_line_feed(feed: LineFeed) -> bytes:
         try:
             return _get(_mdb_latest(feed.mdb_id, token))
         except (requests.RequestException, KeyError) as exc:
-            log.warning("%s: %s; using the mirror", feed.operator, exc)
+            _feed(feed.operator, source="mirror", error=f"{type(exc).__name__}: {exc}")
     elif feed.mdb_id:
-        log.warning(
-            "%s: the mirror's copy may be old; set MOB_REFRESH_TOKEN (a Mobility"
-            " Database refresh token) to read the newest feed",
-            feed.operator,
-        )
+        # The mirror's copy may be old; set MOB_REFRESH_TOKEN (a Mobility
+        # Database refresh token) to read the newest feed.
+        _feed(feed.operator, source="mirror", reason="no MOB_REFRESH_TOKEN")
     return _get(_MDB.format(feed.mirror))
 
 
@@ -231,12 +227,12 @@ def refresh_lines() -> None:
             data = fetch_line_feed(feed)
             fresh[feed.operator] = read_routes(data, feed.operator, feed.route_types)
         except (requests.RequestException, KeyError, zipfile.BadZipFile) as exc:
-            log.warning("%s: %s; keeping its lines as they were", feed.operator, exc)
+            _feed(feed.operator, kept=True, error=f"{type(exc).__name__}: {exc}")
             continue
-        log.info("%s: %d lines", feed.operator, len(fresh[feed.operator]))
+        _feed(feed.operator, lines=len(fresh[feed.operator]))
     lines = merge(read_lines(), fresh)
     write_lines(lines)
-    log.info("Wrote %d lines", len(lines))
+    logs.annotate(lines=len(lines))
 
 
 @dataclass
@@ -263,7 +259,7 @@ def build_reference(gtfs: dict[str, bytes], bay_wheels: bytes | None) -> Referen
                 fares[feed.system] = (start, read_fares(parsed, prefix=feed.prefix))
             if feed.lines:
                 station_lines += read_feed_lines(parsed, feed.prefix)
-        log.info("%s: %d stations, %d hops", feed.system, len(s), len(h))
+        _feed(feed.system, stations=len(s), hops=len(h))
         stations += s
         hops.update(h)
     by_id = {s.station_id: s for s in stations}
@@ -301,7 +297,7 @@ def refresh() -> None:
     try:
         bay_wheels: bytes | None = _get(BAY_WHEELS_URL)
     except requests.RequestException as exc:
-        log.warning("Bay Wheels: %s; keeping the stations already checked in", exc)
+        _feed("Bay Wheels", kept=True, error=f"{type(exc).__name__}: {exc}")
         bay_wheels = None
     ref = build_reference(gtfs, bay_wheels)
     stations = ref.stations
@@ -316,18 +312,15 @@ def refresh() -> None:
         + [d for d in read_distances() if d.from_id in gone or d.to_id in gone]
     )
     write_station_lines(ref.station_lines)
-    log.info("Wrote %d stations and %d station pairs", len(stations), len(ref.pairs))
+    logs.annotate(stations=len(stations), station_pairs=len(ref.pairs))
 
     list_fares = read_list_fares()
     for system, (start, current) in sorted(ref.fares.items()):
         list_fares, added = add_snapshot(list_fares, system, start, current)
         if added:
-            log.warning(
-                "%s: new fares, dated %s (the feed's first service day). Check"
-                " the agency's announced date and fix effective_from in fares.csv.",
-                system,
-                start,
-            )
+            # Dated by the feed's first service day: check the agency's
+            # announced date and fix effective_from in fares.csv.
+            _feed(system, new_fares_from=start)
     write_list_fares(list_fares)
     refresh_lines()
 
@@ -404,17 +397,26 @@ def fares_check() -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    logs.configure("stations")
     parser = argparse.ArgumentParser(prog="clippertv-stations")
     parser.add_argument("command", choices=("refresh", "lines", "check", "fares"))
     args = parser.parse_args(argv)
     if args.command == "refresh":
-        refresh()
+        with logs.event("stations.refresh"):
+            refresh()
         return 0
     if args.command == "lines":
-        refresh_lines()
+        with logs.event("stations.lines"):
+            refresh_lines()
         return 0
     return fares_check() if args.command == "fares" else check()
+
+
+def _feed(name: str, **fields: object) -> None:
+    """Note what happened to one feed on the refresh's event."""
+    ev = logs.current()
+    if ev is not None:
+        ev.setdefault("feeds", {}).setdefault(name, {}).update(fields)
 
 
 if __name__ == "__main__":

@@ -21,11 +21,25 @@ from __future__ import annotations
 
 import contextlib
 import threading
+import time
 from collections.abc import Callable, Generator, Sequence
 from typing import Any
 
+from clippertv import logs
+
 # Statements that can't write. A CTE (WITH ...) may write, so it counts as one.
 _READ_PREFIXES = ("SELECT", "PRAGMA")
+
+
+@contextlib.contextmanager
+def _counted() -> Generator[None]:
+    """Count a statement (a round trip to Turso) and its time on the open event."""
+    start = time.perf_counter()
+    try:
+        yield
+    finally:
+        logs.incr("db.statements")
+        logs.incr("db.ms", (time.perf_counter() - start) * 1000)
 
 
 def _is_stream_lost(exc: Exception) -> bool:
@@ -73,12 +87,15 @@ class Database:
         writes = not sql.lstrip().upper().startswith(_READ_PREFIXES)
         try:
             try:
-                cursor = self.conn.execute(sql, params)
+                with _counted():
+                    cursor = self.conn.execute(sql, params)
             except Exception as exc:
                 if not _is_stream_lost(exc) or self._local.dirty:
                     raise
+                logs.incr("db.reconnects")
                 self._drop_connection()
-                cursor = self.conn.execute(sql, params)
+                with _counted():
+                    cursor = self.conn.execute(sql, params)
         except Exception as exc:
             if writes or self._local.dirty:
                 self._discard_pending(exc)
@@ -91,7 +108,8 @@ class Database:
 
     def executemany(self, sql: str, rows: Sequence[Sequence[Any]]) -> Any:
         try:
-            cursor = self.conn.executemany(sql, rows)
+            with _counted():
+                cursor = self.conn.executemany(sql, rows)
         except Exception as exc:
             self._discard_pending(exc)
             raise
@@ -101,7 +119,8 @@ class Database:
     def commit(self) -> None:
         """Commit this thread's pending writes. Never retried: see module doc."""
         try:
-            self.conn.commit()
+            with _counted():
+                self.conn.commit()
         except Exception as exc:
             self._discard_pending(exc)
             raise

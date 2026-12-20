@@ -19,17 +19,15 @@ from __future__ import annotations
 import email
 import email.policy
 import html
-import logging
 import re
 import secrets
 from dataclasses import dataclass
 from email.message import EmailMessage
 from email.utils import parseaddr
 
+from clippertv import logs
 from clippertv.data.db import Database
 from clippertv.ingest.lyft_bike import from_message, store_emails
-
-log = logging.getLogger(__name__)
 
 # Lowercase letters and digits that can't be misread for one another.
 _ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
@@ -158,6 +156,7 @@ def receive(db: Database, recipient: str, raw: bytes, domain: str) -> str:
     if found is None:
         return "unknown-address"
     user_id = found[0]
+    logs.annotate(user_id=user_id)
     msg = email.message_from_bytes(raw, policy=email.policy.default)
     assert isinstance(msg, EmailMessage)
 
@@ -174,7 +173,8 @@ def receive(db: Database, recipient: str, raw: bytes, domain: str) -> str:
     receipt = from_message(msg)
     if receipt is None:
         sender = parseaddr(str(msg.get("From", "")))[1]
-        log.info("tap: ignored mail from @%s", sender.rpartition("@")[2])
+        # The sender's domain only, to spot a new kind of receipt.
+        logs.annotate(tap_ignored_from="@" + sender.rpartition("@")[2])
         return "ignored"
     new = store_emails(db, user_id, [receipt])
     with db.transaction():

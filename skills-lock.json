@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "logging-best-practices": {
+      "commit": "8aa14dd16a1340a6049e6d7cd58e2ed52333a550",
+      "computedHash": "cca34d2c8b75cd9d9a2f3b4e704130e68c046a263325108a0b2740b328a39480",
+      "skillPath": "skills/logging-best-practices/SKILL.md",
+      "source": "boristane/agent-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

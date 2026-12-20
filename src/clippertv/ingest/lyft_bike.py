@@ -35,7 +35,6 @@ import csv
 import email
 import email.policy
 import io
-import logging
 import mailbox
 import re
 import sys
@@ -51,10 +50,9 @@ from zoneinfo import ZoneInfo
 
 from bs4 import BeautifulSoup
 
+from clippertv import logs
 from clippertv.data.db import Database, insert_rows
 from clippertv.derive.build import bike_account
-
-log = logging.getLogger(__name__)
 
 PACIFIC = ZoneInfo("America/Los_Angeles")
 SENDER_DOMAINS = ("lyftbikes.com", "baywheels.com")
@@ -548,42 +546,44 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("files", nargs="+", type=Path)
     parser.add_argument("--no-rebuild", action="store_true")
     args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    logs.configure("lyft-import")
 
     from clippertv.data.db import get_database
 
     db = get_database()
-    row = db.execute(
-        "SELECT id FROM users WHERE email = ?", [args.email.strip().lower()]
-    ).fetchone()
-    if row is None:
-        log.error("No user with email %s", args.email)
-        return 1
-    downloads = [
-        p for p in args.files if p.is_dir() or p.suffix.lower() in (".zip", ".csv")
-    ]
-    new = 0
-    for path in downloads:
-        rides = read_download(path)
-        added = store_download(db, row[0], rides)
-        log.info("Read %d Lyft Bike rides from %s, %d new", len(rides), path, added)
-        new += added
-    emails = read_files(p for p in args.files if p not in downloads)
-    if emails:
-        added = store_emails(db, row[0], emails)
-        log.info("Read %d Lyft Bike emails, %d new", len(emails), added)
-        new += added
-    if new and not args.no_rebuild:
-        from clippertv.derive.rebuild import rebuild
-
-        rebuild(db)
-    unread = unreadable_emails(db)
-    if unread:
-        log.warning(
-            "%d Lyft Bike email(s) no parser recognizes, newest %s",
-            len(unread),
-            unread[-1][1],
+    with logs.event("lyft.import", files=len(args.files)) as ev:
+        row = db.execute(
+            "SELECT id FROM users WHERE email = ?", [args.email.strip().lower()]
+        ).fetchone()
+        if row is None:
+            ev.fail("no user with that email")
+            return 1
+        ev["user_id"] = row[0]
+        downloads = [
+            p for p in args.files if p.is_dir() or p.suffix.lower() in (".zip", ".csv")
+        ]
+        rides = added_rides = 0
+        for path in downloads:
+            read = read_download(path)
+            rides += len(read)
+            added_rides += store_download(db, row[0], read)
+        emails = read_files(p for p in args.files if p not in downloads)
+        added_emails = store_emails(db, row[0], emails) if emails else 0
+        ev.update(
+            rides={"read": rides, "new": added_rides},
+            emails={"read": len(emails), "new": added_emails},
         )
+        if (added_rides or added_emails) and not args.no_rebuild:
+            from clippertv.derive.rebuild import rebuild
+
+            rebuild(db)
+        unread = unreadable_emails(db)
+        if unread:
+            ev.fail(
+                "Lyft Bike emails no parser recognizes",
+                count=len(unread),
+                newest=unread[-1][1],
+            )
     return 0
 
 

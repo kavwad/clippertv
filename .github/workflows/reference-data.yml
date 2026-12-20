@@ -52,6 +52,8 @@ jobs:
         shell: bash # -eo pipefail: a failed refresh stops the job, not tee
         env:
           MOB_REFRESH_TOKEN: ${{ secrets.MOB_REFRESH_TOKEN }}
+          # key=value lines rather than JSON: the log's tail goes in the PR.
+          LOG_FORMAT: text
         run: |
           uv run clippertv-stations refresh 2>&1 | tee refresh.log
           uv run clippertv-stations lines 2>&1 | tee -a refresh.log
