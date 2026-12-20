@@ -143,3 +143,78 @@ def test_a_4xx_is_not_an_error_but_a_crash_is(events):
     assert (missing["status"], missing["outcome"]) == (404, "ok")
     assert (boom["status"], boom["outcome"]) == (500, "error")
     assert boom["error"]["type"] == "RuntimeError"
+
+
+@pytest.fixture
+def pages(monkeypatch):
+    """Turn paging on as in production and record what would be sent."""
+    from clippertv import paging
+
+    monkeypatch.setenv("MODAL_IS_REMOTE", "1")
+    monkeypatch.delenv("CLIPPERTV_PREVIEW", raising=False)
+    monkeypatch.setenv("ONCALL_URL", "https://example.invalid/fire")
+    monkeypatch.setenv("ONCALL_TOKEN", "t")
+    monkeypatch.setattr(paging, "_last_paged", {})
+    sent: list[dict] = []
+
+    class Resp:
+        def raise_for_status(self) -> None:
+            pass
+
+    def post(url, *, headers, json, timeout):
+        assert headers["Authorization"] == "Bearer t"
+        sent.append(json)
+        return Resp()
+
+    monkeypatch.setattr(paging.requests, "post", post)
+    return sent
+
+
+def test_only_the_outermost_error_pages(pages):
+    with (
+        pytest.raises(RuntimeError),
+        logs.event("ingest.cron"),
+        logs.event("ingest.run"),
+    ):
+        with logs.event("ingest.user"):
+            logs.fail("Clipper refused the login", kind="auth")
+        raise RuntimeError("db down")
+    [page] = pages
+    assert '"event": "ingest.cron"' in page["text"]
+    assert "db down" in page["text"]
+
+
+def test_an_ok_event_with_an_error_inside_pages(pages):
+    with logs.event("request", route="/settings"):
+        logs.error("spawn.failed", function="rebuild")
+    [page] = pages
+    assert '"alerts": [\n  "spawn.failed"\n ]' in page["text"]
+
+
+def test_the_same_error_pages_once_an_hour(pages):
+    from clippertv import paging
+
+    line = {"event": "rebuild", "error": {"type": "ValueError"}}
+    assert paging.page(line, now=0)
+    assert not paging.page(line, now=600)
+    assert paging.page({"event": "rebuild", "error": {"type": "KeyError"}}, now=600)
+    assert paging.page(line, now=3601)
+    assert len(pages) == 3
+
+
+def test_nothing_pages_outside_production(pages, monkeypatch):
+    monkeypatch.setenv("CLIPPERTV_PREVIEW", "1")
+    with pytest.raises(ValueError), logs.event("request"):
+        raise ValueError("boom")
+    monkeypatch.delenv("CLIPPERTV_PREVIEW")
+    monkeypatch.delenv("MODAL_IS_REMOTE")
+    logs.error("auth.misconfigured")
+    assert pages == []
+
+
+def test_a_crashed_request_pages_but_a_404_does_not(pages, events):
+    client = TestClient(_app(), raise_server_exceptions=False)
+    client.get("/missing")
+    client.get("/boom")
+    [page] = pages
+    assert '"route": "/boom"' in page["text"]

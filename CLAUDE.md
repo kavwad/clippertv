@@ -142,6 +142,12 @@ Each process calls `logs.configure(service)` once. JSON lines, or `key=value` te
 or with `LOG_FORMAT=text`. Two levels: info, and error for something that needs a look. Never
 log Clipper sign-in emails, passwords, tokens or email bodies: riders are their user id.
 CLI reports (`clippertv-migrate`, `clippertv-stations check`) print for a person, not logs.
+**Paging** (`paging.py`): in production, an outermost event that ends in error (a 5xx request,
+the ingest cron, a rebuild or first import on its own), or one during which `logs.error` was
+called, POSTs the event to the "ClipperTV on-call" scheduled task's API trigger (`ONCALL_URL`,
+`ONCALL_TOKEN`), which starts a thread in the project to diagnose it and open a fix PR. Same
+error at most once an hour per container; nothing pages when they're unset, in the preview or
+locally.
 
 ### Configuration (`src/clippertv/config.py`)
 - `AppConfig` - App settings (transit categories, colors)
@@ -212,7 +218,8 @@ uv run modal run modal_app.py::ingest --only kavwad   # one user only
   (uv_sync installs deps but not the local package).
 - **Secrets**: a Modal secret named `clippertv` supplies `TURSO_DATABASE_URL`,
   `TURSO_AUTH_TOKEN`, `ENCRYPTION_KEY`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `APP_URL`, `INBOUND_SECRET`
-  (shared with the tap-email Worker) (+ optional `HEALTHCHECK_URL`).
+  (shared with the tap-email Worker) (+ optional `HEALTHCHECK_URL`, and `ONCALL_URL` /
+  `ONCALL_TOKEN` for paging).
 - **Public URL**: `https://clippertv.app` via a Cloudflare Worker reverse
   proxy (Modal gates custom domains behind a paid plan; the Worker fetches the
   `*.modal.run` origin so SNI/Host are correct and rewrites redirect headers).

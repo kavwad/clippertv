@@ -21,7 +21,8 @@ Every line carries the environment (service, commit, region, container), so a
 line can be tied to the deploy that wrote it. Output is one JSON object per
 line, or ``key=value`` text on a terminal (or with ``LOG_FORMAT=text``).
 
-Two levels only: info, and error for anything that needs a look.
+Two levels only: info, and error for anything that needs a look. In production
+an error pages the on-call Claude (``paging.py``).
 
 What never goes in a log: Clipper sign-in emails, passwords, tokens, card
 numbers, email bodies. Riders are identified by user id.
@@ -215,7 +216,11 @@ def event(name: str, **fields: Any) -> Generator[Event]:
         _current.reset(token)
         ev.setdefault("outcome", "ok")
         ev["duration_ms"] = round((time.perf_counter() - start) * 1000, 1)
-        _emit(dict(ev), error=ev["outcome"] == "error")
+        error = ev["outcome"] == "error"
+        _emit(dict(ev), error=error)
+        # Only the outermost event pages, so one incident is one page.
+        if (error or "alerts" in ev) and _current.get() is None:
+            _page(dict(ev))
 
 
 def current() -> Event | None:
@@ -243,10 +248,32 @@ def info(name: str, **fields: Any) -> None:
 
 
 def error(name: str, exc: BaseException | None = None, **fields: Any) -> None:
-    """A one-off error event, outside any unit of work that could carry it."""
+    """A one-off error event: something went wrong beside the work itself.
+
+    Inside an open event, that event is marked (``alerts``) so it pages when
+    it ends even if its own work succeeded; outside one, this pages itself.
+    """
     if exc is not None:
         fields["error"] = _error_fields(exc)
-    _emit({"event": name, **fields}, error=True)
+    line = {"event": name, **fields}
+    _emit(line, error=True)
+    ev = _current.get()
+    if ev is not None:
+        ev.setdefault("alerts", []).append(name)
+    else:
+        _page(line)
+
+
+def _page(line: dict[str, Any]) -> None:
+    """Hand an error to the on-call (``paging.py``); never raises."""
+    from clippertv import paging
+
+    try:
+        paging.page({**_env, **line})
+    except Exception as exc:
+        logging.getLogger("clippertv.paging").warning(
+            "paging failed: %s", type(exc).__name__
+        )
 
 
 def new_request_id() -> str:
