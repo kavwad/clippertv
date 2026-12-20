@@ -153,7 +153,7 @@ def lines_by_code() -> dict[tuple[str, str], Line]:
     return {(ln.operator, ln.code): ln for ln in read_lines()}
 
 
-# --- Train and ferry lines, by the stations they stop at ---
+# --- BART lines, by the stations they stop at ---
 
 STATION_LINES_CSV = DATA_DIR / "station_lines.csv"
 _STATION_LINE_COLS = ("station_id", "line", "color")
@@ -161,7 +161,7 @@ _STATION_LINE_COLS = ("station_id", "line", "color")
 
 @dataclass(frozen=True)
 class StationLine:
-    """A line (BART Yellow, the Vallejo ferry) and one station it stops at.
+    """A line (BART Yellow) and one station it stops at.
 
     Clipper records only where a train ride began and ended, not which line
     it took; the lines that stop at both ends are the ones it could have.

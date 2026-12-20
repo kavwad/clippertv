@@ -96,7 +96,6 @@ FEEDS = (
             "transportation-authority-gtfs-3143"
         ),
         ("4",),
-        lines=True,
     ),
     Feed(
         "Golden Gate Ferry",
