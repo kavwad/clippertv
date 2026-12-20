@@ -448,7 +448,7 @@ def upload_lyft_download(
             request,
             store,
             user,
-            error=f"Open the zip and upload just {DOWNLOAD_FILE}.",
+            error=f"Open the zip and upload only {DOWNLOAD_FILE}.",
         )
     if len(raw) > MAX_CSV_BYTES:
         return _lyft_result(

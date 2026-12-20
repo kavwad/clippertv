@@ -61,7 +61,7 @@ def test_the_whole_zip_is_refused_unopened(rebuild_soon, env):  # noqa: F811
         }
     )
     r = _upload(_client(user), data)
-    assert "upload just lyft_bike_scooters.csv" in r.text and "banner-error" in r.text
+    assert "upload only lyft_bike_scooters.csv" in r.text and "banner-error" in r.text
     rebuild_soon.assert_not_called()
     assert store.get_user_clipper_cards(user.id) == []
 
