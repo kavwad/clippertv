@@ -172,6 +172,17 @@ class StationLine:
     color: str  # "#ffff33"
 
 
+# BART's map colors; its feed's route_color uses pure web colors (#ff0000,
+# #ffff33) that look harsh next to them.
+BART_MAP_COLORS = {
+    "Red": "#ed1c24",
+    "Yellow": "#ffe800",
+    "Orange": "#faa61a",
+    "Green": "#4db848",
+    "Blue": "#00aeef",
+}
+
+
 def read_feed_lines(feed: GtfsFeed, prefix: str) -> list[StationLine]:
     """Each colored route's stations. BART names routes by color and
     direction ("Yellow-S"); one line is kept per color."""
@@ -187,9 +198,12 @@ def read_feed_lines(feed: GtfsFeed, prefix: str) -> list[StationLine]:
             name = short.split("-")[0]
         else:
             name = r.get("route_long_name") or short
+        hex_color = (
+            BART_MAP_COLORS.get(name, f"#{color}") if prefix == "bart" else f"#{color}"
+        )
         for stop in seq:
             sid = f"{prefix}:{feed.station_of(stop)}"
-            out[(name, sid)] = StationLine(sid, name, f"#{color}")
+            out[(name, sid)] = StationLine(sid, name, hex_color)
     return list(out.values())
 
 

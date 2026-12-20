@@ -1,43 +1,44 @@
 {# Routes tab: the lines and station pairs the rider takes, and how much of each system they've seen. #}
 {% set top_rows = 10 %}
 <div class="tab-content" id="routes">
-    <dl class="route-facts">
-        <div>
-            <dt>Transit systems</dt>
-            <dd><strong class="route-count">{{ routes.systems }}</strong> of {{ routes.systems_total }}</dd>
-        </div>
-        {% set shown = 5 %}
-        {% for c in routes.collections %}
-        <div{% if loop.index > shown %} class="route-fact-more"{% endif %}>
-            <dt>{{ c.system }} {{ c.unit }}</dt>
-            <dd><strong class="route-count">{{ c.seen }}</strong>{% if c.total %} of {{ c.total }}{% endif %}</dd>
-        </div>
-        {% endfor %}
-        {% if routes.collections|length > shown %}
-        {% set more = routes.collections[shown:] %}
-        <div class="route-fact-toggle">
-            <dt>&nbsp;</dt>
-            <dd><button type="button" class="cell-link" data-show-facts title="{{ more|map(attribute='system')|join(', ') }}">{{ more|length }} more {{ "system" if more|length == 1 else "systems" }}</button></dd>
-        </div>
-        {% endif %}
-        {% set s = routes.newest %}
-        <div class="route-wide">
-            <dt>Newest</dt>
-            <dd>{% include "partials/route_name.html" %}, {{ s.first.strftime("%B %Y") }}</dd>
-        </div>
-        {% if routes.top_station %}
-        {% set st_system, st_name, st_taps = routes.top_station %}
-        <div class="route-wide">
-            <dt>Top station</dt>
-            <dd><span class="route-system">{{ st_system }}</span> {{ st_name }}, {{ "{:,}".format(st_taps) }} rides</dd>
-        </div>
-        {% endif %}
-        <div>
-            <dt>New in {{ routes.latest_year }}</dt>
-            {% set new_routes = routes.routes|selectattr("first.year", "equalto", routes.latest_year|int)|map(attribute="label")|list %}
-            <dd><button type="button" class="cell-link" data-show-new="routes-table" aria-pressed="false" title="{{ new_routes|join(', ') }}"><strong class="route-count">{{ routes.new_this_year }}</strong> {{ "route" if routes.new_this_year == 1 else "routes" }}</button></dd>
-        </div>
-    </dl>
+    <div class="route-overview">
+        <section class="route-coverage">
+            <h3 class="table-heading">Coverage <span class="route-heading-note">{{ routes.systems }} of {{ routes.systems_total }} transit systems</span></h3>
+            {% set shown = 5 %}
+            <ul>
+                {% for c in routes.collections %}
+                <li{% if loop.index > shown %} class="route-fact-more"{% endif %}>
+                    <span class="cov-label" title="{{ c.system }} {{ c.unit }}">{{ c.label }}</span>
+                    <span class="cov-bar">{% if c.total %}<i style="width: {{ (100 * c.seen / c.total)|round(1) }}%"></i>{% endif %}</span>
+                    <span class="cov-num"><strong>{{ c.seen }}</strong>{% if c.total %} of {{ c.total }}{% endif %}</span>
+                </li>
+                {% endfor %}
+            </ul>
+            {% if routes.collections|length > shown %}
+            {% set more = routes.collections[shown:] %}
+            <button type="button" class="cell-link route-fact-toggle" data-show-facts title="{{ more|map(attribute='system')|join(', ') }}">{{ more|length }} more {{ "system" if more|length == 1 else "systems" }}</button>
+            {% endif %}
+        </section>
+        <dl class="route-highlights">
+            <div>
+                <dt>New in {{ routes.latest_year }}</dt>
+                {% set new_routes = routes.routes|selectattr("first.year", "equalto", routes.latest_year|int)|map(attribute="label")|list %}
+                <dd><button type="button" class="cell-link" data-show-new="routes-table" aria-pressed="false" title="{{ new_routes|join(', ') }}"><strong>{{ routes.new_this_year }}</strong> {{ "route" if routes.new_this_year == 1 else "routes" }}</button></dd>
+            </div>
+            {% set s = routes.newest %}
+            <div>
+                <dt>Newest</dt>
+                <dd>{% include "partials/route_name.html" %}, {{ s.first.strftime("%B %Y") }}</dd>
+            </div>
+            {% if routes.top_station %}
+            {% set st_system, st_name, st_taps = routes.top_station %}
+            <div>
+                <dt>Top station</dt>
+                <dd><span class="route-system">{{ st_system }}</span> {{ st_name }}, {{ "{:,}".format(st_taps) }} rides</dd>
+            </div>
+            {% endif %}
+        </dl>
+    </div>
 
     <h3 class="table-heading">Rides by route</h3>
     <div class="table-container">

@@ -254,7 +254,7 @@ document.body.addEventListener('click', event => {
 // "2 more systems": show the rest of the per-system counts.
 document.addEventListener('click', (event) => {
     const btn = event.target.closest('[data-show-facts]');
-    if (btn) btn.closest('.route-facts')?.classList.add('show-facts');
+    if (btn) btn.closest('.route-coverage')?.classList.add('show-facts');
 });
 
 // "New in 2026": show only the routes first taken that year, or all again.

@@ -1381,32 +1381,91 @@ tbody tr:hover td {
 
 /* ---------- Routes ---------- */
 
-.route-facts {
+.route-overview {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
-    gap: 14px 24px;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: 1.5rem 3rem;
     margin: 1.25rem 0 0.5rem;
+    align-items: start;
 }
 
-.route-facts:not(.show-facts) .route-fact-more,
-.route-facts.show-facts .route-fact-toggle {
+.route-overview .table-heading {
+    margin-top: 0;
+}
+
+.route-heading-note {
+    margin-left: 0.5em;
+    font-weight: 400;
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--muted);
+}
+
+.route-coverage ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.route-coverage li {
+    display: grid;
+    grid-template-columns: minmax(7rem, 11rem) minmax(3rem, 1fr) 5.5rem;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.45rem 0;
+    border-bottom: 1px solid var(--hairline);
+}
+
+.cov-label {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.cov-bar {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--hairline);
+    overflow: hidden;
+}
+
+.cov-bar:empty {
+    background: none;
+}
+
+.cov-bar i {
+    display: block;
+    height: 100%;
+    border-radius: 3px;
+    background: var(--clipper);
+}
+
+.cov-num {
+    text-align: right;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.cov-num strong {
+    color: var(--ink);
+}
+
+.route-coverage:not(.show-facts) .route-fact-more,
+.route-coverage.show-facts .route-fact-toggle {
     display: none;
 }
 
-.route-fact-toggle dd {
-    padding-top: 0.45rem;
+.route-fact-toggle {
+    margin-top: 0.5rem;
 }
 
-.route-facts .route-wide {
-    grid-column: span 2;
+.route-highlights {
+    margin: 0;
+    display: grid;
+    gap: 1rem;
 }
 
-.route-facts [data-show-new][aria-pressed="true"] {
-    text-decoration: underline;
-    text-underline-offset: 4px;
-}
-
-.route-facts dt {
+.route-highlights dt {
     font-size: 11px;
     font-weight: 600;
     text-transform: uppercase;
@@ -1414,26 +1473,39 @@ tbody tr:hover td {
     color: var(--muted);
 }
 
-.route-facts dd {
+.route-highlights dd {
     margin: 2px 0 0;
 }
 
-.route-facts .route-count {
-    font-size: 1.35rem;
+.route-highlights [data-show-new][aria-pressed="true"] {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+
+@media (max-width: 760px) {
+    .route-overview {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .route-highlights {
+        grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    }
 }
 
 .route-lines {
     display: inline-flex;
-    gap: 2px;
-    vertical-align: 0.05em;
+    align-items: center;
+    gap: 3px;
+    margin-left: 0.4em;
+    vertical-align: -0.05em;
 }
 
 .route-lines i {
-    width: 0.6em;
-    height: 0.6em;
+    flex: none;
+    width: 12px;
+    height: 12px;
     border-radius: 50%;
     background: var(--line);
-    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15);
 }
 
 .route-system {

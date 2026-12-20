@@ -49,12 +49,30 @@ class RouteStat:
         return " ".join(p for p in (self.system, self.code, self.name) if p)
 
 
+# Short names for the facts row, where the full one won't fit on a line.
+SHORT_NAMES = {
+    "Golden Gate Transit": "GGT",
+    "County Connection": "County Conn.",
+    "Sonoma County Transit": "Sonoma County",
+    "Santa Rosa CityBus": "CityBus",
+    "Tri Delta Transit": "Tri Delta",
+    "Union City Transit": "Union City",
+    "Petaluma Transit": "Petaluma",
+    "Vacaville City Coach": "City Coach",
+    "Dumbarton Express": "Dumbarton",
+}
+
+
 @dataclass(frozen=True)
 class Collection:
     system: str
     unit: str  # "lines", "stations", "terminals"
     seen: int
     total: int | None  # None where we don't have the system's list
+
+    @property
+    def label(self) -> str:
+        return f"{SHORT_NAMES.get(self.system, self.system)} {self.unit}"
 
 
 @dataclass(frozen=True)

@@ -1,3 +1,3 @@
 {#- One route's name; expects `top_route` or `s`. -#}
 {%- set r = s if s is defined else top_route -%}
-<span class="route-system">{{ r.system }}</span> {% if r.lines %}<span class="route-lines" title="{{ r.lines|map('first')|join(', ') }}">{% for line, color in r.lines %}<i style="--line: {{ color }}"></i>{% endfor %}</span> {% endif %}{% if r.code %}<strong>{{ r.code }}</strong>{% if r.name %} {{ r.name }}{% endif %}{% else %}{{ r.name }}{% endif %}
+<span class="route-system">{{ r.system }}</span> {% if r.code %}<strong>{{ r.code }}</strong>{% if r.name %} {{ r.name }}{% endif %}{% else %}{{ r.name }}{% endif %}{% if r.lines %} <span class="route-lines" title="{{ r.lines|map('first')|join(', ') }}">{% for line, color in r.lines %}<i style="--line: {{ color }}" aria-label="{{ line }}"></i>{% endfor %}</span>{% endif %}
