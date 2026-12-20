@@ -49,6 +49,7 @@ jobs:
       - run: uv sync --locked
 
       - name: Refresh from the feeds
+        shell: bash # -eo pipefail: a failed refresh stops the job, not tee
         env:
           MOB_REFRESH_TOKEN: ${{ secrets.MOB_REFRESH_TOKEN }}
         run: |
