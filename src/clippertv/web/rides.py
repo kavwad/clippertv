@@ -533,6 +533,7 @@ def _items(page: Page, *, last_day: str | None, today: date | None = None) -> li
             note = "Added manually" if note is None else f"{note}, added manually"
         if r.fare_estimated:
             fare, note = f"~{fare}", "Estimated"
+        card = page.cards.get(r.account_number)
         items.append(
             {
                 "day": day,
@@ -549,7 +550,8 @@ def _items(page: Page, *, last_day: str | None, today: date | None = None) -> li
                 "fare": fare,
                 "note": note,
                 "transfer": r.transfer,
-                "card": page.cards.get(r.account_number) if show_card else None,
+                # A card named like its mode (the Lyft Bike card) would repeat it.
+                "card": card if show_card and card != r.mode else None,
             }
         )
         prev = day

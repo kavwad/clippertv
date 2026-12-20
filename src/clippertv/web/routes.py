@@ -273,7 +273,8 @@ def get_comparison_data(
     if [u.id for u, _ in people] == [user.id]:
         card_accounts: dict[str, list[str]] = defaultdict(list)
         for card in store.get_user_clipper_cards(user.id):
-            card_accounts[card.card_name].append(card.account_number)
+            if card.kind != "lyft":
+                card_accounts[card.card_name].append(card.account_number)
         for name, accounts in card_accounts.items():
             rider_counts[name] = ql.monthly_trip_counts(accounts)
     else:

@@ -65,6 +65,10 @@ function monthIndex(label) {
 }
 
 function loadCharts() {
+    // Friends is the first tab for a rider with no routes yet.
+    if (document.querySelector('#comparison.tab-content.active')) {
+        loadComparisonChart();
+    }
     destroyChart('activity');
     const canvas = document.getElementById('activity');
     if (!canvas) return;

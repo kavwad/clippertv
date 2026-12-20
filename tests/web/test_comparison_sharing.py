@@ -85,6 +85,20 @@ def test_unlinked_user_sees_only_own_cards(store, people):
     assert _labels(_client(store, alice)) == ["Card 1"]
 
 
+def test_lyft_bike_rides_stay_out_of_friends(store, people):
+    alice, _, _ = people
+    from clippertv.derive.build import bike_account
+    from clippertv.ingest.lyft_bike import ensure_bike_card
+
+    conn = store.client
+    ensure_bike_card(Database(lambda: conn), alice.id)
+    _add_trips(store, bike_account(alice.id), ["2026-01"])
+    client = _client(store, alice)
+    assert _labels(client) == ["Card 1"]
+    data = client.get("/api/comparison").json()["datasets"][0]["data"]
+    assert data == [1, 1]
+
+
 def test_invite_accept_then_both_see_each_other(store, people):
     alice, bob, carol = people
     alice_client, bob_client = _client(store, alice), _client(store, bob)

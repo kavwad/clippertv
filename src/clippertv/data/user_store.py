@@ -631,12 +631,17 @@ class UserStore:
         """The viewer plus users linked with them, each with account numbers.
 
         The viewer comes first, then linked users in the order they linked.
-        Users without cards are omitted. Nobody else is ever included.
+        Users without cards are omitted. Nobody else is ever included. Lyft
+        Bike rides are left out: friends compare transit rides.
         """
         pairs = []
         for uid in [user_id, *self._linked_user_ids(user_id)]:
             user = self.get_user_by_id(uid)
-            accounts = [c.account_number for c in self.get_user_clipper_cards(uid)]
+            accounts = [
+                c.account_number
+                for c in self.get_user_clipper_cards(uid)
+                if c.kind != "lyft"
+            ]
             if user is not None and accounts:
                 pairs.append((user, accounts))
         return pairs

@@ -328,6 +328,10 @@ def test_estimated_bike_fares_say_so(store):
     assert "~$" in html
     rides = client.get("/api/rides").json()["rides"]
     assert {r["fare_estimated"] for r in rides} == {True}
+    # With a second card, rows name their card, but not "Lyft Bike" twice.
+    store.create_bank_card(user.id, "Visa")
+    html = _list(client.get("/partials/rides", params={"period": "2026-12"}).text)
+    assert "ride-card" not in html
 
 
 def test_clipper_placeholder_9999_is_not_a_stop(store):
