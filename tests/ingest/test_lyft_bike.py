@@ -321,3 +321,27 @@ def test_flags_lyft_emails_no_parser_recognizes(db):
         ],
     )
     assert [m for m, _ in unreadable_emails(db)] == ["<3@x>"]
+
+
+def test_one_riders_bad_rows_never_stop_the_rebuild(db):
+    """Stored input is untrusted: a bad row is skipped, not fatal for everyone."""
+    store_download(db, "u1", parse_download_csv(DOWNLOAD))
+    db.execute(
+        "INSERT INTO raw_lyft_ride (user_id, reserved_at, cancelled_at, unlocked_at,"
+        " dropped_off_at, start_lat, start_lng, destination_lat, destination_lng,"
+        " distance_travelled_meters) VALUES"
+        " ('u1', '', '', 'invalid', 'nope', 'nan', '1e999', '', '', '')"
+    )
+    db.commit()
+    impossible = RIDE_2026.replace("DECEMBER 3, 2026", "FEBRUARY 30, 2026")
+    sender = "Lyft Bike Receipts <no-reply@updates.lyftbikes.com>"
+    store_emails(db, "u1", [from_message(_message(impossible, sender, "<bad@x>"))])
+    built = rebuild(db)
+    assert len([b for b in built.boardings if b.source == "lyft"]) == 3
+    assert [m for m, _ in unreadable_emails(db)] == ["<bad@x>"]
+
+
+def test_upload_refuses_rows_whose_times_are_not_times():
+    bad = DOWNLOAD + ",,,yesterday,37.7,-122.4,37.7,-122.4,\n"
+    with pytest.raises(DownloadError, match="isn't a time"):
+        parse_download_csv(bad)

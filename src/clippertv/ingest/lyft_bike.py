@@ -131,7 +131,19 @@ def _clock(day: datetime, text: str) -> datetime:
 
 
 def parse_ride(body: str) -> LyftRide | None:
-    """A ride receipt's fields, or None if the text is not one."""
+    """A ride receipt's fields, or None if the text is not one.
+
+    Never raises: bodies are stored as received, so a mangled or made-up
+    receipt (an impossible date) must not stop the rebuild for everyone. It
+    is counted as unreadable instead.
+    """
+    try:
+        return _parse_ride(body)
+    except (ValueError, OverflowError):
+        return None
+
+
+def _parse_ride(body: str) -> LyftRide | None:
     text = _clean(body)
     head = _HEADER.search(text)
     receipt = _RECEIPT.search(text)
@@ -193,7 +205,11 @@ def parse_renewal(body: str, received_at: datetime) -> LyftRenewal | None:
     if m is None:
         return None
     local = received_at.astimezone(PACIFIC).replace(tzinfo=None)
-    return LyftRenewal(local, m[2].strip(), money(m[3]), m[1])
+    try:
+        amount = money(m[3])
+    except ValueError:
+        return None
+    return LyftRenewal(local, m[2].strip(), amount, m[1])
 
 
 def is_weekly(body: str) -> bool:
@@ -349,6 +365,9 @@ DOWNLOAD_COLUMNS = (
 )
 
 
+_TIME_COLUMNS = ("reserved_at", "cancelled_at", "dropped_off_at", "unlocked_at")
+
+
 class DownloadError(ValueError):
     """The file is not Lyft's lyft_bike_scooters.csv."""
 
@@ -359,7 +378,12 @@ def parse_download_csv(text: str) -> list[dict[str, str]]:
     missing = set(DOWNLOAD_COLUMNS) - set(reader.fieldnames or ())
     if missing:
         raise DownloadError(f"not a Lyft bike file: no {', '.join(sorted(missing))}")
-    return [{c: (row.get(c) or "").strip() for c in DOWNLOAD_COLUMNS} for row in reader]
+    rows = [{c: (row.get(c) or "").strip() for c in DOWNLOAD_COLUMNS} for row in reader]
+    for n, row in enumerate(rows, start=2):
+        for c in _TIME_COLUMNS:
+            if row[c] and utc_text(row[c]) is None:
+                raise DownloadError(f"line {n}: {c} {row[c][:40]!r} isn't a time")
+    return rows
 
 
 # A whole Lyft data download is a few MB; its bike file is far smaller.
@@ -419,18 +443,28 @@ def store_download(db: Database, user_id: str, rows: Sequence[dict[str, str]]) -
 
 
 def utc_text(text: str) -> datetime | None:
-    """'2026-12-17 02:03:26 UTC' -> that moment in Pacific time, naive."""
+    """'2026-12-17 02:03:26 UTC' -> that moment in Pacific time, naive.
+
+    None for blank or unreadable text, so one bad stored row is skipped
+    rather than stopping the rebuild.
+    """
     if not text:
         return None
-    moment = datetime.strptime(text.removesuffix(" UTC"), "%Y-%m-%d %H:%M:%S")
+    try:
+        moment = datetime.strptime(text.removesuffix(" UTC"), "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return None
     return moment.replace(tzinfo=UTC).astimezone(PACIFIC).replace(tzinfo=None)
 
 
 def coord(lat: str, lng: str) -> tuple[float, float] | None:
     try:
-        return float(lat), float(lng)
+        point = float(lat), float(lng)
     except ValueError:
         return None
+    if not (-90 <= point[0] <= 90 and -180 <= point[1] <= 180):  # also NaN
+        return None
+    return point
 
 
 # --- Files ---
