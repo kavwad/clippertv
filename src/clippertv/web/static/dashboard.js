@@ -91,9 +91,12 @@ function loadCharts() {
         const start = months ? source.labels.findIndex(label => monthIndex(label) > last - months) : 0;
         const labels = source.labels.slice(start);
         const periods = source.periods.slice(start);
+        // Lyft Bike isn't transit: it gets its own bar beside the transit stack.
         const datasets = source.datasets.map(series => ({
-            ...themedSeries(series), data: series.data.slice(start)
+            ...themedSeries(series), data: series.data.slice(start),
+            stack: series.label === 'Lyft Bike' ? 'bike' : 'transit'
         })).filter(series => series.data.some(Boolean));
+        const sideBar = datasets.some(series => series.stack === 'bike');
 
         destroyChart('activity');
         status.hidden = true;
@@ -105,7 +108,7 @@ function loadCharts() {
             options: {
                 maintainAspectRatio: false,
                 animation: matchMedia('(prefers-reduced-motion: reduce)').matches ? false : { duration: 320 },
-                datasets: { bar: { borderRadius: 0, maxBarThickness: 42, categoryPercentage: .71 } },
+                datasets: { bar: { borderRadius: 0, maxBarThickness: 42, categoryPercentage: sideBar ? .82 : .71, barPercentage: sideBar ? .94 : .9 } },
                 interaction: { mode: 'index', intersect: false },
                 // Tapping a bar opens that month's rides in that service;
                 // tapping elsewhere in the month opens all of them.
@@ -129,7 +132,11 @@ function loadCharts() {
                         filter: item => item.raw !== 0,
                         callbacks: {
                             label: ctx => ctx.dataset.label + ': ' + format(ctx.raw),
-                            footer: items => 'Total: ' + format(items.reduce((sum, item) => sum + item.raw, 0))
+                            footer: items => {
+                                const transit = items.filter(item => item.dataset.stack !== 'bike');
+                                return (sideBar ? 'Transit: ' : 'Total: ')
+                                    + format(transit.reduce((sum, item) => sum + item.raw, 0));
+                            }
                         }
                     }
                 },
