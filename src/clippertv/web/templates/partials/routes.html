@@ -6,12 +6,20 @@
             <dt>Transit systems</dt>
             <dd><strong class="route-count">{{ routes.systems }}</strong> of {{ routes.systems_total }}</dd>
         </div>
+        {% set shown = 5 %}
         {% for c in routes.collections %}
-        <div>
+        <div{% if loop.index > shown %} class="route-fact-more"{% endif %}>
             <dt>{{ c.system }} {{ c.unit }}</dt>
             <dd><strong class="route-count">{{ c.seen }}</strong>{% if c.total %} of {{ c.total }}{% endif %}</dd>
         </div>
         {% endfor %}
+        {% if routes.collections|length > shown %}
+        {% set more = routes.collections[shown:] %}
+        <div class="route-fact-toggle">
+            <dt>&nbsp;</dt>
+            <dd><button type="button" class="cell-link" data-show-facts title="{{ more|map(attribute='system')|join(', ') }}">{{ more|length }} more {{ "system" if more|length == 1 else "systems" }}</button></dd>
+        </div>
+        {% endif %}
         {% set s = routes.newest %}
         <div class="route-wide">
             <dt>Newest</dt>

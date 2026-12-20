@@ -1388,6 +1388,15 @@ tbody tr:hover td {
     margin: 1.25rem 0 0.5rem;
 }
 
+.route-facts:not(.show-facts) .route-fact-more,
+.route-facts.show-facts .route-fact-toggle {
+    display: none;
+}
+
+.route-fact-toggle dd {
+    padding-top: 0.45rem;
+}
+
 .route-facts .route-wide {
     grid-column: span 2;
 }
