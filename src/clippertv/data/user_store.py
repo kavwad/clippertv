@@ -408,6 +408,15 @@ class UserStore:
         )
         return {r[0]: (r[1], r[2], r[3]) for r in result.fetchall()}
 
+    def lyft_rides(self, user_id: str) -> tuple[str, str, int] | None:
+        """(first unlock, last unlock, rides) from the user's Lyft download."""
+        row = self.client.execute(
+            "SELECT MIN(unlocked_at), MAX(unlocked_at), COUNT(*) FROM raw_lyft_ride"
+            " WHERE user_id = ? AND unlocked_at != ''",
+            [user_id],
+        ).fetchone()
+        return (row[0], row[1], row[2]) if row and row[2] else None
+
     def get_clipper_card(self, card_id: str) -> ClipperCard | None:
         """Get Clipper card by ID."""
         result = self.client.execute(

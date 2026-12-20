@@ -349,17 +349,41 @@ def parse_download_csv(text: str) -> list[dict[str, str]]:
     return [{c: (row.get(c) or "").strip() for c in DOWNLOAD_COLUMNS} for row in reader]
 
 
+# A whole Lyft data download is a few MB; its bike file is far smaller.
+MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+MAX_CSV_BYTES = 10 * 1024 * 1024
+
+
 def read_download(path: Path) -> list[dict[str, str]]:
     """The bike rows in a data download: its folder, its zip, or the CSV."""
     if path.is_dir():
         return parse_download_csv((path / DOWNLOAD_FILE).read_text("utf-8"))
-    if path.suffix.lower() == ".zip":
-        with zipfile.ZipFile(path) as zf:
-            name = next((n for n in zf.namelist() if n.endswith(DOWNLOAD_FILE)), None)
-            if name is None:
-                raise DownloadError(f"no {DOWNLOAD_FILE} in {path.name}")
-            return parse_download_csv(zf.read(name).decode("utf-8"))
-    return parse_download_csv(path.read_text("utf-8"))
+    return read_download_bytes(path.read_bytes())
+
+
+def read_download_bytes(data: bytes) -> list[dict[str, str]]:
+    """The bike rows in an uploaded data download (its zip) or its bike CSV.
+
+    Only lyft_bike_scooters.csv is read; the download's other files (car
+    rides, payments, places) are never opened.
+    """
+    if not zipfile.is_zipfile(io.BytesIO(data)):
+        try:
+            return parse_download_csv(data.decode("utf-8-sig"))
+        except UnicodeDecodeError:
+            raise DownloadError("not a zip or CSV file") from None
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        info = next(
+            (i for i in zf.infolist() if i.filename.endswith(DOWNLOAD_FILE)), None
+        )
+        if info is None:
+            raise DownloadError(f"no {DOWNLOAD_FILE} in that zip")
+        if info.file_size > MAX_CSV_BYTES:
+            raise DownloadError(f"{DOWNLOAD_FILE} is too big")
+        try:
+            return parse_download_csv(zf.read(info).decode("utf-8-sig"))
+        except UnicodeDecodeError:
+            raise DownloadError(f"{DOWNLOAD_FILE} isn't readable text") from None
 
 
 def store_download(db: Database, user_id: str, rows: Sequence[dict[str, str]]) -> int:

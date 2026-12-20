@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import zipfile
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -24,6 +25,12 @@ from clippertv.ingest.bankcard import (
     store_bank_rides,
 )
 from clippertv.ingest.clipper import ClipperUnavailable, validate_and_discover
+from clippertv.ingest.lyft_bike import (
+    MAX_UPLOAD_BYTES,
+    DownloadError,
+    read_download_bytes,
+    store_download,
+)
 from clippertv.scheduler.first_import import request_first_import
 from clippertv.scheduler.service import REAUTH_AFTER_FAILURES
 from clippertv.web.auth import require_auth
@@ -94,6 +101,7 @@ def settings_page(
             "cards": cards,
             "all_categories": choices,
             **_bank_context(store, user.id, cards),
+            "lyft_rides": store.lyft_rides(user.id),
             "selected_categories": selected,
             "color_map": config.transit_categories.color_map,
             **_sharing_context(store, user),
@@ -361,6 +369,72 @@ def delete_account(
     behind_access = EnvConfig.CF_ACCESS_TEAM_DOMAIN and EnvConfig.CF_ACCESS_AUD
     target = ACCESS_LOGOUT_PATH if behind_access else "/"
     return Response(status_code=200, headers={"HX-Redirect": target})
+
+
+# --- Lyft Bike ---
+
+
+def _lyft_result(
+    request: Request,
+    store: UserStore,
+    user: User,
+    *,
+    error: str | None = None,
+    message: str | None = None,
+) -> HTMLResponse:
+    cards = store.get_user_clipper_cards(user.id, include_hidden=True)
+    return templates.TemplateResponse(
+        request,
+        "partials/lyft_upload_result.html",
+        {
+            "error": error,
+            "message": message,
+            "cards": cards,
+            "lyft_rides": store.lyft_rides(user.id),
+        },
+    )
+
+
+@router.post("/lyft/upload", response_class=HTMLResponse)
+def upload_lyft_download(
+    request: Request,
+    file: Annotated[UploadFile, File()],
+    user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
+    db: Database = Depends(get_db),
+):
+    """Store the bike rides in the rider's Lyft data download."""
+    raw = file.file.read(MAX_UPLOAD_BYTES + 1)
+    if len(raw) > MAX_UPLOAD_BYTES:
+        return _lyft_result(
+            request, store, user, error="That file is too big to be a Lyft download."
+        )
+    try:
+        rides = read_download_bytes(raw)
+    except (DownloadError, zipfile.BadZipFile):
+        return _lyft_result(
+            request,
+            store,
+            user,
+            error="That isn't a Lyft data download. Upload the zip Lyft sent you.",
+        )
+    unlocked = [r for r in rides if r["unlocked_at"]]
+    if not unlocked:
+        return _lyft_result(
+            request, store, user, error="That download has no bike rides in it."
+        )
+    new = min(store_download(db, user.id, rides), len(unlocked))
+    if new:
+        request_rebuild()
+    return _lyft_result(request, store, user, message=_lyft_message(len(unlocked), new))
+
+
+def _lyft_message(seen: int, new: int) -> str:
+    head = f"{_plural(seen, 'bike ride')} in that download"
+    if not new:
+        return f"{head}, all already here."
+    tail = "" if new == seen else f", {new} of them new"
+    return f"{head}{tail}. They'll show on your dashboard in a minute."
 
 
 # --- Contactless bank cards ---

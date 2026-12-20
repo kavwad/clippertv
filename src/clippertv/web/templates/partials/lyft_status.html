@@ -1,0 +1,3 @@
+{% if lyft_rides %}
+<p class="text-muted">{{ lyft_rides[2] }} bike ride{{ "s" if lyft_rides[2] != 1 }} from {{ lyft_rides[0][:10] | short_date }} to {{ lyft_rides[1][:10] | short_date }}.</p>
+{% endif %}
