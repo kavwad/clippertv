@@ -156,16 +156,27 @@ def test_muni_rows_name_the_line(store):
         [
             ("1", "2026-11-03T08:00:00", "Muni", "Haight/Noriega", None, 2.85),
             ("2", "2026-11-03T09:00:00", "Muni", "Castro", None, 2.85),
+            (
+                "3",
+                "2026-11-03T10:00:00",
+                "Muni",
+                "Ortega St & 48th Ave (15828)",
+                None,
+                2.85,
+            ),
         ],
     )
     client = _client(user)
     html = _list(client.get("/partials/rides", params={"period": "2026-11"}).text)
     assert "<b>7</b> Haight/Noriega" in html
-    assert "Unknown line" in html  # Castro, no line
+    assert "Unknown line at" not in html  # Castro shows the station alone
+    assert html.count("Unknown line") == 1  # the placeholder stop
+    assert "Ortega" not in html
     assert "Rides at Haight/Noriega" not in html  # a line, not a stop
     assert "Rides at Castro" in html
     rides = client.get("/api/rides").json()["rides"]
     assert [(r["route"], r["line"]) for r in rides] == [
+        (None, None),
         (None, None),
         ("7", "Haight/Noriega"),
     ]
