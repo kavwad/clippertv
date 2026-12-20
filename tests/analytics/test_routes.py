@@ -53,4 +53,4 @@ def test_systems_top_station_and_bart_lines():
     assert s.top_station == ("BART", "Civic Center", 11)
     bart = s.routes[1]
     # Red and Yellow run 12th Street to Civic Center; Orange stays in the East Bay
-    assert {line for line, _ in bart.lines} == {"Red", "Yellow"}
+    assert {b.line for b in bart.lines} == {"Red", "Yellow"}

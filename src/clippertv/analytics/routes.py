@@ -14,7 +14,7 @@ from datetime import datetime
 from functools import cache
 
 from clippertv.derive.modes import NO_LINE, OPERATORS, STATION_SYSTEMS, line_name
-from clippertv.stations.lines import lines_between, lines_by_code
+from clippertv.stations.lines import LineBadge, lines_between, lines_by_code
 from clippertv.stations.reference import read_stations
 
 YEARS_SHOWN = 3
@@ -41,8 +41,8 @@ class RouteStat:
     first: datetime
     by_year: dict[str, int] = field(default_factory=dict)
     rides: dict[str, str] = field(default_factory=dict)  # rides feed filter
-    # (line, color) of the lines stopping at both ends of a station pair
-    lines: list[tuple[str, str]] = field(default_factory=list)
+    # the lines stopping at both ends of a station pair
+    lines: list[LineBadge] = field(default_factory=list)
 
     @property
     def label(self) -> str:

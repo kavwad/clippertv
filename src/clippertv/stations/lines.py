@@ -238,7 +238,32 @@ def _lines_at() -> dict[str, dict[str, str]]:
     return at
 
 
-def lines_between(a: str, b: str) -> list[tuple[str, str]]:
-    """(line, color) for the lines that stop at both stations."""
+@dataclass(frozen=True)
+class LineBadge:
+    """How a line is drawn: a colored tile with a letter or two, so it reads
+    without telling colors apart."""
+
+    line: str  # "Yellow", "Oakland & Alameda"
+    color: str
+    text: str  # "Y", "OA"
+    dark_text: bool  # dark letters on a light tile (yellow), white otherwise
+
+
+def _badge_text(line: str) -> str:
+    words = [w for w in re.split(r"[\s&/-]+", line) if w[:1].isupper()]
+    return "".join(w[0] for w in words)[:3] or line[:1].upper()
+
+
+def _is_light(color: str) -> bool:
+    r, g, b = (int(color[i : i + 2], 16) / 255 for i in (1, 3, 5))
+    return 0.299 * r + 0.587 * g + 0.114 * b > 0.6
+
+
+def lines_between(a: str, b: str) -> list[LineBadge]:
+    """The lines that stop at both stations."""
     at_b = _lines_at().get(b, {})
-    return [(ln, c) for ln, c in _lines_at().get(a, {}).items() if ln in at_b]
+    return [
+        LineBadge(ln, c, _badge_text(ln), _is_light(c))
+        for ln, c in _lines_at().get(a, {}).items()
+        if ln in at_b
+    ]

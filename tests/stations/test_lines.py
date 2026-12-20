@@ -30,8 +30,15 @@ def test_merge_keeps_dropped_lines_inactive():
 
 
 def test_lines_between():
-    assert [ln for ln, _ in lines_between("bart:CIVC", "bart:SFIA")] == [
-        "Red",
-        "Yellow",
-    ]
+    red, yellow = lines_between("bart:CIVC", "bart:SFIA")
+    assert (red.line, red.text, red.dark_text) == ("Red", "R", False)
+    assert (yellow.line, yellow.text, yellow.dark_text) == ("Yellow", "Y", True)
     assert lines_between("bart:CIVC", "nowhere:X") == []
+
+
+def test_ferry_badge_text():
+    from clippertv.stations.lines import _badge_text
+
+    assert _badge_text("Oakland & Alameda") == "OA"
+    assert _badge_text("South San Francisco") == "SSF"
+    assert _badge_text("Vallejo") == "V"
