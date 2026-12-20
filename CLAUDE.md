@@ -112,7 +112,7 @@ Counts are boardings (every tap-on, $0 transfers included); journeys are a separ
 - `EnvConfig` - Environment variables (DB, JWT, encryption keys)
 
 ### Identity Model
-Sign-in is handled by **Cloudflare Access** in front of `transit.kavehwaddell.com`; the app has no passwords of its own. Each request carries a signed Access JWT (`Cf-Access-Jwt-Assertion` header / `CF_Authorization` cookie), which the app verifies and maps to a user by email, creating the user on first visit. Users then connect their Clipper account in Settings: the clippercard.com credentials are validated against Clipper, stored encrypted, and used by the daily ingest. Each user can have multiple cards; the dashboard is scoped to the authenticated user's cards. Local dev without Access: set `DEV_AUTH_EMAIL` to act as that user.
+Sign-in is handled by **Cloudflare Access** in front of `clippertv.app`; the app has no passwords of its own. Each request carries a signed Access JWT (`Cf-Access-Jwt-Assertion` header / `CF_Authorization` cookie), which the app verifies and maps to a user by email, creating the user on first visit. Users then connect their Clipper account in Settings: the clippercard.com credentials are validated against Clipper, stored encrypted, and used by the daily ingest. Each user can have multiple cards; the dashboard is scoped to the authenticated user's cards. Local dev without Access: set `DEV_AUTH_EMAIL` to act as that user.
 
 ### Identifier Conventions
 - **account_number** (long, e.g. `100000000002`): canonical Clipper account ID, stored in `trips.account_number` and `clipper_cards.account_number`. This is the join key.
@@ -166,12 +166,15 @@ uv run modal run modal_app.py::ingest --only kavwad   # one user only
   (uv_sync installs deps but not the local package).
 - **Secrets**: a Modal secret named `clippertv` supplies `TURSO_DATABASE_URL`,
   `TURSO_AUTH_TOKEN`, `ENCRYPTION_KEY`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `APP_URL` (+ optional `HEALTHCHECK_URL`).
-- **Public URL**: `https://transit.kavehwaddell.com` via a Cloudflare Worker reverse
+- **Public URL**: `https://clippertv.app` via a Cloudflare Worker reverse
   proxy (Modal gates custom domains behind a paid plan; the Worker fetches the
   `*.modal.run` origin so SNI/Host are correct and rewrites redirect headers).
   Cloudflare Access protects that hostname and handles sign-in; the Worker
   forwards Access's JWT header to Modal, and the app rejects requests without a
   valid one (so hitting `*.modal.run` directly gets the "not signed in" page).
+  `APP_URL` must be the public URL: it is the login page's "Sign in" link and the
+  trusted origin for state-changing requests. The old `transit.kavehwaddell.com`
+  only 301-redirects to `clippertv.app` (a Cloudflare redirect rule, outside Access).
 - **CI** (`.github/workflows/ci.yml`, on every PR and push to `main`): ruff lint,
   ruff format check, `ty check`, pytest, and a `uv audit` that fails a change only
   on advisories it adds. Dependabot (`.github/dependabot.yml`, weekly on Mondays)
