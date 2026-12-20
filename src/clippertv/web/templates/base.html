@@ -33,6 +33,9 @@
     {% block head_scripts %}{% endblock %}
 </head>
 <body>
+    {% if preview %}
+    <p class="preview-banner">Preview: real data, read-only. Saving anything here fails.</p>
+    {% endif %}
     <div class="masthead">
     <header class="site-header">
         <a class="brand" href="/">

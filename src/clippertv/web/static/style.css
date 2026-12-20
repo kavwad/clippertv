@@ -1592,3 +1592,13 @@ tbody tr:hover td {
     margin: 1.5rem 0 0.25rem;
     font-size: 1rem;
 }
+
+/* The read-only preview deployment (CLIPPERTV_PREVIEW=1). */
+.preview-banner {
+    margin: 0;
+    padding: 0.4rem 1rem;
+    background: #fde68a;
+    color: #422006;
+    font-size: 0.875rem;
+    text-align: center;
+}

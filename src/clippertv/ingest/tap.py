@@ -59,15 +59,20 @@ _COLUMNS = "token, confirm_code, confirm_from, confirm_at, last_receipt_at"
 
 
 def tap_address(db: Database, user_id: str) -> TapAddress:
-    """The rider's forwarding address, made on first use."""
-    with db.transaction():
-        db.execute(
-            "INSERT OR IGNORE INTO tap_addresses (user_id, token) VALUES (?, ?)",
-            [user_id, new_token()],
-        )
-    row = db.execute(
-        f"SELECT {_COLUMNS} FROM tap_addresses WHERE user_id = ?", [user_id]
-    ).fetchone()
+    """The rider's forwarding address, made on first use.
+
+    Reads before it writes, so showing Settings to a rider who has an address
+    writes nothing (the read-only preview depends on that).
+    """
+    query = f"SELECT {_COLUMNS} FROM tap_addresses WHERE user_id = ?"
+    row = db.execute(query, [user_id]).fetchone()
+    if row is None:
+        with db.transaction():
+            db.execute(
+                "INSERT OR IGNORE INTO tap_addresses (user_id, token) VALUES (?, ?)",
+                [user_id, new_token()],
+            )
+        row = db.execute(query, [user_id]).fetchone()
     return TapAddress(*row)
 
 

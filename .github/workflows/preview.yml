@@ -1,0 +1,40 @@
+name: Preview
+
+# Deploys the chosen branch to the read-only preview (modal_preview.py) at
+# https://preview.clippertv.app. Run it by hand: Actions > Preview > Run
+# workflow, and pick the branch. No migration runs: the preview reads the
+# production database with a read-only token, so a branch that adds a
+# migration can't be previewed until that migration is on production.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: modal-preview
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    name: Deploy preview
+    runs-on: ubuntu-latest
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Deploy
+        run: uv run --locked modal deploy modal_preview.py
+
+      - name: Summary
+        run: |
+          echo "Deployed \`${GITHUB_REF_NAME}\` (${GITHUB_SHA::7}) to" \
+            "https://preview.clippertv.app" >> "$GITHUB_STEP_SUMMARY"

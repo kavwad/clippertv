@@ -171,6 +171,16 @@ Hosted on **Modal** (serverless; warm by day, scale-to-zero overnight). Entry po
   their history back to 2023 (one at a time, `max_containers=1`).
 - `rebuild` — not scheduled; rebuilds the derived tables by hand.
 
+**Preview** (`modal_preview.py`, Modal app `clippertv-preview`): any branch's dashboard on the
+real data, read-only, at `https://preview.clippertv.app` (Kaveh only, its own Access app). Deploy
+with Actions > Preview > Run workflow (pick the branch); one preview at a time. Dashboard only: no
+crons, no warm container. Its secret `clippertv-preview` has a read-only Turso token and its own
+`ENCRYPTION_KEY` (stored Clipper passwords stay unreadable), plus `CF_ACCESS_TEAM_DOMAIN`,
+`CF_ACCESS_AUD` (the preview's Access app) and `APP_URL`. `CLIPPERTV_PREVIEW=1` shows a banner and
+stops `clippertv.jobs.spawn()` from starting production's functions. Pages must not write on GET,
+or they fail there. A branch with a new migration can't be previewed before it ships.
+The site Worker's source is `workers/site-proxy/worker.js` (hostname → Modal origin).
+
 The app lives in the `kavwad` Modal workspace, not the CLI's global default profile:
 `.envrc` (direnv) and `.claude/settings.json` set `MODAL_PROFILE=kavwad`.
 
