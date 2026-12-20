@@ -1,0 +1,9 @@
+name = "clippertv-tap-email"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+INBOUND_URL = "https://kavwad--clippertv-dashboard.us-west.modal.run/inbound/email"
+
+# The shared secret is not kept here: `npx wrangler secret put INBOUND_SECRET`
+# (the same value as INBOUND_SECRET in the Modal secret "clippertv").

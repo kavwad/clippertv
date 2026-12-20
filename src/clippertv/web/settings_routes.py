@@ -31,6 +31,7 @@ from clippertv.ingest.lyft_bike import (
     read_download_bytes,
     store_download,
 )
+from clippertv.ingest.tap import TapAddress, renew_token, tap_address
 from clippertv.scheduler.first_import import request_first_import
 from clippertv.scheduler.service import REAUTH_AFTER_FAILURES
 from clippertv.web.auth import require_auth
@@ -83,6 +84,7 @@ def settings_page(
     user: User = Depends(require_auth),
     store: UserStore = Depends(get_user_store),
     ql: QueryLayer = Depends(get_queries),
+    db: Database = Depends(get_db),
 ):
     """Render settings page with user's clipper cards."""
     cards = store.get_user_clipper_cards(user.id, include_hidden=True)
@@ -102,6 +104,7 @@ def settings_page(
             "all_categories": choices,
             **_bank_context(store, user.id, cards),
             "lyft_rides": store.lyft_rides(user.id),
+            **_tap_context(tap_address(db, user.id)),
             "selected_categories": selected,
             "color_map": config.transit_categories.color_map,
             **_sharing_context(store, user),
@@ -372,6 +375,34 @@ def delete_account(
 
 
 # --- Lyft Bike ---
+
+
+def _tap_context(tap: TapAddress) -> dict:
+    return {"tap": tap, "tap_email": tap.address(EnvConfig.TAP_DOMAIN)}
+
+
+@router.get("/tap", response_class=HTMLResponse)
+def tap_status(
+    request: Request,
+    user: User = Depends(require_auth),
+    db: Database = Depends(get_db),
+):
+    """The forwarding address panel, polled until Gmail's code or a receipt."""
+    return templates.TemplateResponse(
+        request, "partials/tap_status.html", _tap_context(tap_address(db, user.id))
+    )
+
+
+@router.post("/tap/renew", response_class=HTMLResponse)
+def tap_renew(
+    request: Request,
+    user: User = Depends(require_auth),
+    db: Database = Depends(get_db),
+):
+    """Replace the forwarding address; the old one stops working."""
+    return templates.TemplateResponse(
+        request, "partials/tap_status.html", _tap_context(renew_token(db, user.id))
+    )
 
 
 def _lyft_result(

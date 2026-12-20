@@ -249,6 +249,9 @@ class UserStore:
                 )
         # Bank-card rows belong to their uploader, whatever card they sit on.
         self.client.execute("DELETE FROM raw_bankcard WHERE user_id = ?", [user.id])
+        # So are Lyft Bike rides and receipts, and the forwarding address.
+        for table in ("raw_lyft_email", "raw_lyft_ride", "tap_addresses"):
+            self.client.execute(f"DELETE FROM {table} WHERE user_id = ?", [user.id])
         self.client.execute("DELETE FROM clipper_cards WHERE user_id = ?", [user.id])
         self.client.execute(
             "DELETE FROM comparison_shares WHERE inviter_user_id = ?"

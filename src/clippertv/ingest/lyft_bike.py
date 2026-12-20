@@ -251,11 +251,24 @@ def _body_text(msg: EmailMessage) -> str:
     return _clean(plain.get_content()) if plain is not None else ""
 
 
+# A forward by hand keeps the original's header in the body, e.g. Gmail's
+# "---------- Forwarded message --------- From: Lyft Bike <no-reply@...>".
+_FORWARDED_FROM = re.compile(r"From:\s*(?:[^<>\n]{0,80}<)?([\w.+-]+@[\w.-]+)>?")
+
+
 def from_message(msg: EmailMessage) -> LyftEmail | None:
-    """The receipt email inside msg, or None if it is not from Lyft Bike."""
+    """The receipt email inside msg, or None if it is not from Lyft Bike.
+
+    Takes a receipt as Lyft sent it (or auto-forwarded, which keeps Lyft's
+    From), or forwarded by hand, where the rider is the sender and Lyft's
+    header is quoted in the body.
+    """
     sender = str(msg.get("From", ""))
     if not is_lyft_bike(sender):
-        return None
+        quoted = _FORWARDED_FROM.search(_body_text(msg))
+        if quoted is None or not is_lyft_bike(quoted[1]):
+            return None
+        sender = quoted[1]
     date = msg.get("Date")
     message_id = str(msg.get("Message-ID", "")).strip()
     if not date or not message_id:

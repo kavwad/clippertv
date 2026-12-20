@@ -58,6 +58,12 @@ Dev/deploy tooling is in the `dev` dependency-group: `pytest`, `ruff`, `ty`, `mo
   `kind = 'lyft'` (account `lyftbike:<user_id>`). Riders upload their download in Settings (the
   zip or the bike CSV; only `lyft_bike_scooters.csv` is opened). A stored Lyft email no parser recognizes
   (`unreadable_emails()`) makes the daily ingest ping `/fail` until the parser learns it
+- `tap.py` - Forwarded receipts. Each rider gets `<token>@tap.clippertv.app` (table
+  `tap_addresses`, shown in Settings, renewable). Cloudflare Email Routing on that subdomain sends
+  all mail to the Email Worker in `workers/tap-email`, which posts the raw message to
+  `/inbound/email` (`web/inbound.py`, bearer `INBOUND_SECRET`, not behind Access; 404 bounces an
+  unknown address). Lyft receipts (auto-forwarded or forwarded by hand) are stored and start a
+  rebuild; Gmail's forwarding confirmation code is kept for Settings to show
 Raw tables hold each source exactly as Clipper delivered it; nothing derived is stored there.
 `raw_statement` (Card Transaction History PDFs) and `raw_monthly` (the old app's parsed
 monthly statements) hold history older than the CSV. They were loaded once in Dec 2026 and
@@ -175,7 +181,8 @@ uv run modal run modal_app.py::ingest --only kavwad   # one user only
   source is mounted with `add_local_dir("src", "/root/src")` + `PYTHONPATH=/root/src`
   (uv_sync installs deps but not the local package).
 - **Secrets**: a Modal secret named `clippertv` supplies `TURSO_DATABASE_URL`,
-  `TURSO_AUTH_TOKEN`, `ENCRYPTION_KEY`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `APP_URL` (+ optional `HEALTHCHECK_URL`).
+  `TURSO_AUTH_TOKEN`, `ENCRYPTION_KEY`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `APP_URL`, `INBOUND_SECRET`
+  (shared with the tap-email Worker) (+ optional `HEALTHCHECK_URL`).
 - **Public URL**: `https://clippertv.app` via a Cloudflare Worker reverse
   proxy (Modal gates custom domains behind a paid plan; the Worker fetches the
   `*.modal.run` origin so SNI/Host are correct and rewrites redirect headers).

@@ -136,8 +136,26 @@
 <section class="panel settings-section" id="lyft-bike">
     <h2 class="panel-title">Lyft Bike</h2>
     <p class="text-muted">
-        Bay Wheels rides aren't on Clipper. You can add them from your Lyft data.
+        Bay Wheels rides aren't on Clipper. Forward your ride receipts to your own address and they show up here.
     </p>
+
+    {% include "partials/tap_status.html" %}
+
+    <ol class="steps">
+        <li>In Gmail, open
+            <a href="https://mail.google.com/mail/u/0/#settings/fwdandpop"
+               target="_blank" rel="noopener">Forwarding settings</a>
+            and add the address above.</li>
+        <li>Gmail sends a confirmation code. It appears here; enter it in Gmail.</li>
+        <li>Make a filter for mail from <code>updates.lyftbikes.com</code> that forwards to this address.</li>
+    </ol>
+    <p class="text-muted">Other mail apps work too: forward receipts here by rule or by hand.
+        <button type="button" class="button-text"
+                hx-post="/settings/tap/renew" hx-target="#tap-status" hx-swap="outerHTML"
+                hx-confirm="Get a new address? Mail to the old one will bounce.">Get a new address</button>
+    </p>
+
+    <h3 class="panel-subtitle">Older rides</h3>
     <ol class="steps">
         <li>Request your data at
             <a href="https://account.lyft.com/privacy/data"
@@ -145,7 +163,7 @@
         <li>Lyft emails you a download link, usually within a few days.</li>
         <li>Upload the zip below. Only the bike rides are read.</li>
     </ol>
-    <p class="text-muted">Lyft's file has no prices, so fares are estimated from Lyft's rates.</p>
+    <p class="text-muted">Lyft's file has no prices, so rides without a receipt get an estimated fare.</p>
 
     <div id="lyft-status">{% include "partials/lyft_status.html" %}</div>
 
