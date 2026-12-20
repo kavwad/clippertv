@@ -27,5 +27,5 @@ def test_tab_title_spells_out_the_name():
     from clippertv.web.main import app
 
     html = TestClient(app).get("/").text
-    assert "<title>Clipper Transit Viewer</title>" in html
+    assert "<title>ClipperTV</title>" in html
     assert 'name="robots" content="noindex' in html
