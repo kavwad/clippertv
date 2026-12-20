@@ -7,7 +7,7 @@
             {% set shown = 5 %}
             <ul>
                 {% for c in routes.collections %}
-                <li{% if loop.index > shown %} class="route-fact-more"{% endif %}>
+                <li{% if loop.index > shown %} class="route-fact-more"{% endif %} style="--mode: {{ config_color('Muni Bus' if c.system == 'Muni' else c.system) }}">
                     <span class="cov-label" title="{{ c.system }} {{ c.unit }}">{{ c.label }}</span>
                     <span class="cov-bar">{% if c.total %}<i style="width: {{ (100 * c.seen / c.total)|round(1) }}%"></i>{% endif %}</span>
                     <span class="cov-num"><strong>{{ c.seen }}</strong>{% if c.total %} of {{ c.total }}{% endif %}</span>
