@@ -86,9 +86,8 @@ function loadCharts() {
     function render() {
         const source = cache[metric];
         const money = metric === 'costs';
-        const format = value => (money ? '$' : '') + value.toLocaleString('en-US', {
-            maximumFractionDigits: money ? 2 : 0
-        });
+        const format = value => (value < 0 ? '−' : '') + (money ? '$' : '')
+            + Math.abs(value).toLocaleString('en-US', { maximumFractionDigits: money ? 2 : 0 });
         const months = Number(range.value);
         const last = monthIndex(source.labels.at(-1));
         const start = months ? source.labels.findIndex(label => monthIndex(label) > last - months) : 0;

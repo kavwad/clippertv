@@ -189,6 +189,35 @@ def test_caltrain_rebate_without_exit_row_nets_the_fare():
     assert b.mode == "Caltrain"
 
 
+def test_a_late_booked_credit_refunds_the_entry_it_belongs_to():
+    # Two Caltrain entries with no exit row; weeks later MTC books the two
+    # rebates the card paid at the time, then a full refund of a later ride.
+    def entry(when, value, location):
+        return stmt(K1, when, "Entry Tag", "Caltrain", value, location=location)
+
+    def credit(when, value):
+        return stmt(K1, when, "Missing Credit Transaction", "MTC", value)
+
+    built = run(
+        statements=[
+            entry("2023-09-26T09:03:00", "$14.45", "4th and King (Caltrain)"),
+            entry("2023-09-26T17:13:00", "$9.95", "Palo Alto"),
+            entry("2023-11-07T10:05:00", "$14.45", "4th and King (Caltrain)"),
+            credit("2023-10-18T00:45:00", "$6.75"),
+            credit("2023-10-19T00:44:00", "$2.25"),
+            credit("2023-12-05T00:37:00", "$14.45"),
+            credit("2023-12-06T00:37:00", "$1.00"),  # nothing left to refund
+        ]
+    )
+    fares = [b.fare for b in sorted(built.boardings, key=lambda b: b.ts)]
+    assert fares == pytest.approx([7.70, 7.70, 0.0])
+    [leftover] = built.purchases
+    assert leftover.amount == -1.0
+    totals = {(k[1], k[2]): v for k, v in built.totals.items()}
+    assert totals[("2023-09", "Caltrain")].fares == pytest.approx(15.40)
+    assert totals[("2023-11", "Caltrain")].fares == 0.0
+
+
 def test_bart_entry_and_exit_with_hvd_purse():
     built = run(
         statements=[
