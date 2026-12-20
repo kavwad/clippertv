@@ -51,11 +51,12 @@ class Ride:
     end_location: str | None
     route: str | None
     fare: float
-    source: str  # csv | statement | monthly | manual
+    source: str  # csv | statement | monthly | manual | bankcard | lyft
     journey: int
     transfer: bool  # not the first boarding of its journey
     # an earlier boarding of the same journey was on this operator
     operator_seen: bool = False
+    fare_estimated: bool = False  # a Lyft Bike ride with no receipt
 
 
 @dataclass(frozen=True)

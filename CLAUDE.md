@@ -55,7 +55,8 @@ Dev/deploy tooling is in the `dev` dependency-group: `pytest`, `ruff`, `ty`, `mo
   re-reads every stored email. `clippertv-lyft-import --email <user> <files>` loads either. The
   rebuild pairs receipts to rides; a ride with no receipt gets an estimated fare
   (`derive/bike_prices.py`, `boardings.fare_estimated`). Rides land on a `clipper_cards` row with
-  `kind = 'lyft'` (account `lyftbike:<user_id>`). A stored Lyft email no parser recognizes
+  `kind = 'lyft'` (account `lyftbike:<user_id>`). Riders upload their download in Settings (the
+  zip or the bike CSV; only `lyft_bike_scooters.csv` is opened). A stored Lyft email no parser recognizes
   (`unreadable_emails()`) makes the daily ingest ping `/fail` until the parser learns it
 Raw tables hold each source exactly as Clipper delivered it; nothing derived is stored there.
 `raw_statement` (Card Transaction History PDFs) and `raw_monthly` (the old app's parsed
@@ -112,7 +113,7 @@ Counts are boardings (every tap-on, $0 transfers included); journeys are a separ
 - `auth_routes.py` - "Not signed in" page and logout (ends the Access session)
 - `settings_routes.py` - Connect or disconnect Clipper, card rename/hide, categories (chips are the categories the rider has ridden), delete account (removes the user, cards, shares and the rides of cards no other user has). Clipper logins from the web are capped per user and overall (`clipper_limit.py`)
 - `routes.py` - Dashboard and API endpoints (reads `monthly_totals` through queries). The headline compares month to date (same days last month) while the data's last fetch falls inside the latest month, whole months otherwise. The page renders everything (chart data, rides panel, tables) in one response from a handful of batched queries; each query is a round trip to Turso, so keep new reads batched (`freshness()`, `totals_for_spans()`). `/api/freshness` gives a per-rider `version` that the open dashboard polls (5 s during an import or a pending upload rebuild, 60 s otherwise, only while visible, idle after 30 min) and reloads on change
-- `rides.py` - Rides feed: `/api/rides` (JSON) and `/partials/rides` (HTMX panel), filtered by period, category (`Other` = modes the charts fold away), stop and card, paged by cursor (25 a page). Unfiltered, it opens on the last 2 days that had rides (at most 8). A filter form (mode, year, month, card, stop) sits on top. Chart bars, table cells and stops open it via `data-rides`
+- `rides.py` - Rides feed (an estimated Lyft Bike fare shows as `~$x` with "Estimated"): `/api/rides` (JSON) and `/partials/rides` (HTMX panel), filtered by period, category (`Other` = modes the charts fold away), stop and card, paged by cursor (25 a page). Unfiltered, it opens on the last 2 days that had rides (at most 8). A filter form (mode, year, month, card, stop) sits on top. Chart bars, table cells and stops open it via `data-rides`
 - `static/` - `dashboard.js`, `style.css`, `vendor/` (Chart.js, htmx, served by the app, not a CDN). `static_files.py` caches `?v=` fingerprinted files for a year
 - `templates/` - Jinja2 templates with Chart.js and HTMX
 

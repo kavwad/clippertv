@@ -278,3 +278,20 @@ def test_headline_shows_transfer_savings(store):
     assert "<strong>$3</strong> saved on transfers in November" in html
     assert "$3 saved on transfers</p>" in html
     assert "journey" not in html.lower().split("<section")[0]
+
+
+def test_estimated_bike_fares_say_so(store):
+    from clippertv.ingest.lyft_bike import parse_download_csv, store_download
+    from tests.ingest.test_lyft_bike import DOWNLOAD
+
+    user = store.create_user("bike@example.com")
+    conn = store.client
+    db = Database(lambda: conn)
+    store_download(db, user.id, parse_download_csv(DOWNLOAD))
+    rebuild(db)
+    client = _client(user)
+    html = _list(client.get("/partials/rides", params={"period": "2026-12"}).text)
+    assert html.count("Estimated") == 3  # no receipts, so every fare is a guess
+    assert "~$" in html
+    rides = client.get("/api/rides").json()["rides"]
+    assert {r["fare_estimated"] for r in rides} == {True}
