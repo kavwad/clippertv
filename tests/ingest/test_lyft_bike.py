@@ -8,7 +8,7 @@ import pytest
 
 from clippertv.data.db import Database
 from clippertv.data.migrate import migrate
-from clippertv.derive.build import bike_account
+from clippertv.derive.build import BIKE_GUEST_RIDE, BIKE_RESERVATION, bike_account
 from clippertv.derive.rebuild import rebuild
 from clippertv.ingest.lyft_bike import (
     DownloadError,
@@ -16,6 +16,7 @@ from clippertv.ingest.lyft_bike import (
     html_to_text,
     parse_download_csv,
     parse_renewal,
+    parse_reservation,
     parse_ride,
     store_download,
     store_emails,
@@ -60,6 +61,37 @@ RENEWAL = (
     " 2027. Happy riding! Cardholder name: Pat Rider Subscription Type: Bay"
     " Wheels Membership Subtotal $150 Taxes $12.75 TOTAL $162.75 Charged to"
     " Visa *0000"
+)
+
+
+def _group(rider: str, bike: str, receipt: str, fare: str) -> str:
+    """One rider's receipt from a group ride; the payer gets one per rider."""
+    return (
+        f"Lyft DECEMBER 5, 2026 AT 2:10 PM Bike ride total: {fare}{PAD}"
+        " DECEMBER 5, 2026 AT 2:10 PM Thanks for taking a Group ride with us!"
+        f" {bike} {rider}'s fare breakdown Free unlock $0.00"
+        " Ebike ride ($0.17 per min for 12 min) $2.04 SF Sales Tax $0.17"
+        f" Visa *0000 {fare} {rider}'s Trip Duboce Park Start 2:10 pm"
+        " Ferry Building End 2:22 pm Question about charges?"
+        f" Receipt # {receipt}"
+    )
+
+
+GROUP_PAT = _group("Pat", "555-0001", "2000000000000000001", "$2.21")
+GROUP_SAM = _group("Sam", "555-0002", "2000000000000000002", "$2.21")
+
+RESERVATION_CANCELLED = (
+    f"Lyft DECEMBER 6, 2026 AT 9:00 AM Bike ride total: $0.55 Visa *0000{PAD}"
+    " DECEMBER 6, 2026 AT 9:00 AM Your reservation was cancelled 555-0003"
+    " Reservation ($0.17 per min for 3 min) $0.51 SF Sales Tax $0.04"
+    " Visa *0000 $0.55 Member savings Saved this trip $1.05"
+    " 100 Main St, San Francisco, CA 94105, United States"
+    " Question about charges? Receipt # 3000000000000000001"
+)
+
+NEW_LOGIN = (
+    "New Login We noticed a new login to your account from an iPhone near"
+    " San Francisco, CA. If this was you, there's nothing to do."
 )
 
 WEEKLY = (
@@ -345,3 +377,76 @@ def test_upload_refuses_rows_whose_times_are_not_times():
     bad = DOWNLOAD + ",,,yesterday,37.7,-122.4,37.7,-122.4,\n"
     with pytest.raises(DownloadError, match="isn't a time"):
         parse_download_csv(bad)
+
+
+def test_parses_a_group_ride_receipt_with_its_rider():
+    ride = parse_ride(GROUP_SAM)
+    assert ride is not None
+    assert ride.rider == "Sam"
+    assert ride.bike == "555-0002"
+    assert ride.start_location == "Duboce Park"
+    assert ride.end_location == "Ferry Building"
+    assert ride.end == datetime(2026, 12, 5, 14, 22)
+    assert ride.total == 2.21
+    assert parse_ride(RIDE_2026).rider is None
+
+
+def test_parses_a_cancelled_reservation_in_local_time():
+    sent = datetime(2026, 12, 6, 17, 1, tzinfo=UTC)
+    held = parse_reservation(RESERVATION_CANCELLED, sent)
+    assert held is not None
+    assert held.ts == datetime(2026, 12, 6, 9, 0)  # its header, not when sent
+    assert held.total == 0.55
+    assert held.receipt == "3000000000000000001"
+    assert parse_ride(RESERVATION_CANCELLED) is None
+    assert parse_reservation(RIDE_WITH_EXTRAS, sent) is None
+
+
+def test_drops_lyft_emails_that_are_not_receipts():
+    sender = "Lyft Bike <no-reply@updates.lyftbikes.com>"
+    msg = _message(NEW_LOGIN, sender, "<login@x>")
+    msg.replace_header("Subject", "New Login")
+    assert from_message(msg) is None
+
+
+def test_group_ride_is_the_riders_own_receipt_and_guests_are_spend(db):
+    db.execute("UPDATE users SET name = 'Pat Rider' WHERE id = 'u1'")
+    sender = "Lyft Bike Receipts <no-reply@updates.lyftbikes.com>"
+    # Sam's receipt and the reservation forwarded twice count once.
+    bodies = [GROUP_PAT, GROUP_SAM, RESERVATION_CANCELLED, GROUP_SAM]
+    bodies.append(RESERVATION_CANCELLED)
+    store_emails(
+        db,
+        "u1",
+        [from_message(_message(b, sender, f"<g{n}@x>")) for n, b in enumerate(bodies)],
+    )
+    assert unreadable_emails(db) == []
+
+    built = rebuild(db)
+    bikes = [b for b in built.boardings if b.source == "lyft"]
+    assert [(b.ts.hour, b.fare) for b in bikes] == [(14, 2.21)]
+    spend = sorted(
+        (p.kind, p.product, p.amount) for p in built.purchases if p.source == "lyft"
+    )
+    assert spend == [
+        ("adjustment", BIKE_GUEST_RIDE, 2.21),
+        ("adjustment", BIKE_RESERVATION, 0.55),
+    ]
+
+
+def test_group_rider_falls_back_to_the_name_on_most_receipts(db):
+    """No name on file: the payer is on every group ride, guests come and go."""
+    sender = "Lyft Bike Receipts <no-reply@updates.lyftbikes.com>"
+    later = GROUP_PAT.replace("DECEMBER 5", "DECEMBER 9").replace(
+        "2000000000000000001", "2000000000000000009"
+    )
+    bodies = [GROUP_PAT, GROUP_SAM, later]
+    store_emails(
+        db,
+        "u1",
+        [from_message(_message(b, sender, f"<f{n}@x>")) for n, b in enumerate(bodies)],
+    )
+    built = rebuild(db)
+    assert len([b for b in built.boardings if b.source == "lyft"]) == 2
+    guests = [p for p in built.purchases if p.product == BIKE_GUEST_RIDE]
+    assert len(guests) == 1

@@ -12,11 +12,14 @@ from __future__ import annotations
 
 import logging
 import sys
+from collections import Counter, defaultdict
 from datetime import UTC, date, datetime
 
 from clippertv.data.db import Database, insert_rows
 from clippertv.derive.bike_prices import BikeRate
 from clippertv.derive.build import (
+    BIKE_GUEST_RIDE,
+    BIKE_RESERVATION,
     BikeMembership,
     BikeRide,
     BikeTrip,
@@ -27,7 +30,13 @@ from clippertv.derive.build import (
     StatementRow,
     build,
 )
-from clippertv.ingest.lyft_bike import coord, parse_renewal, parse_ride, utc_text
+from clippertv.ingest.lyft_bike import (
+    coord,
+    parse_renewal,
+    parse_reservation,
+    parse_ride,
+    utc_text,
+)
 from clippertv.stations.aliases import Resolver
 from clippertv.stations.fares import FareTable
 from clippertv.stations.gtfs import Distance, Station, nearest
@@ -55,15 +64,64 @@ def _owners(db: Database) -> dict[str, str]:
     return {account: user for account, user in rows}
 
 
+def _own_rider(first_name: str | None, riders: list[str]) -> str | None:
+    """Which name on a rider's group-ride receipts is theirs.
+
+    Whoever pays for a group ride gets every rider's receipt. Theirs carries
+    their Lyft first name: the one matching their ClipperTV name, else the
+    name on more of their group receipts than any other (they are on every
+    group ride). None when that's a tie, and every receipt then counts as
+    one of their rides.
+    """
+    names = {r.casefold() for r in riders}
+    if first_name and first_name.casefold() in names:
+        return first_name.casefold()
+    top = Counter(r.casefold() for r in riders).most_common(2)
+    if not top or (len(top) == 2 and top[0][1] == top[1][1]):
+        return None
+    return top[0][0]
+
+
 def _bikes(db: Database) -> tuple[list[BikeRide], list[BikeMembership]]:
-    """Ride and membership receipts among the stored Lyft Bike emails."""
+    """Ride, reservation and membership receipts among the stored Lyft Bike
+    emails. A friend's fare on a group ride the rider paid for is spend, not
+    one of their rides."""
     rides: list[BikeRide] = []
     memberships: list[BikeMembership] = []
     rows = db.execute(
         "SELECT message_id, user_id, received_at, body FROM raw_lyft_email"
     ).fetchall()
-    for message_id, user_id, received_at, body in rows:
-        ride = parse_ride(body)
+    names: dict[str, str | None] = {}
+    for user_id, name in db.execute("SELECT id, name FROM users").fetchall():
+        names[user_id] = (name or "").split()[0] if (name or "").strip() else None
+    # The same receipt forwarded twice arrives with a new message id: keep one,
+    # so a friend's fare or a reservation isn't counted twice.
+    seen: set[tuple[str, str]] = set()
+    parsed = []
+    for row in rows:
+        ride = parse_ride(row[3])
+        if ride is not None:
+            key = (row[1], ride.receipt)
+            if key in seen:
+                continue
+            seen.add(key)
+        parsed.append((row, ride))
+    group: dict[str, list[str]] = defaultdict(list)
+    for (_, user_id, _, _), ride in parsed:
+        if ride is not None and ride.rider:
+            group[user_id].append(ride.rider)
+    own = {u: _own_rider(names.get(u), riders) for u, riders in group.items()}
+
+    for (message_id, user_id, received_at, body), ride in parsed:
+        ref = f"lyft-email:{message_id}"
+        mine = own.get(user_id)
+        if ride and ride.rider and mine and ride.rider.casefold() != mine:
+            memberships.append(
+                BikeMembership(
+                    user_id, ref, ride.start, BIKE_GUEST_RIDE, ride.cost, "adjustment"
+                )
+            )
+            continue
         if ride is not None:
             rides.append(
                 BikeRide(
@@ -79,15 +137,19 @@ def _bikes(db: Database) -> tuple[list[BikeRide], list[BikeMembership]]:
                 )
             )
             continue
-        renewal = parse_renewal(body, datetime.fromisoformat(received_at))
+        sent = datetime.fromisoformat(received_at)
+        renewal = parse_renewal(body, sent)
         if renewal is not None:
             memberships.append(
+                BikeMembership(user_id, ref, renewal.ts, renewal.product, renewal.total)
+            )
+            continue
+        held = parse_reservation(body, sent)
+        if held is not None and (user_id, held.receipt) not in seen:
+            seen.add((user_id, held.receipt))
+            memberships.append(
                 BikeMembership(
-                    user_id,
-                    f"lyft-email:{message_id}",
-                    renewal.ts,
-                    renewal.product,
-                    renewal.total,
+                    user_id, ref, held.ts, BIKE_RESERVATION, held.total, "adjustment"
                 )
             )
     return rides, memberships
