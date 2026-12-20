@@ -54,6 +54,7 @@ from clippertv.derive.modes import (
     MUNI_BUS,
     OPERATORS,
     SUBWAY_STATIONS,
+    csv_bus_route,
     csv_muni_route,
     manual_mode,
     mode,
@@ -386,7 +387,11 @@ def from_csv(
         fare = (r.fare or 0.0) * (
             HVD_RATE if "BART Value" in (r.pass_type or "") else 1
         )
-        route = csv_muni_route(r.start_location) if op == "Muni" else None
+        route = (
+            csv_muni_route(r.start_location)
+            if op == "Muni"
+            else csv_bus_route(op, r.start_location)
+        )
         out.append(
             Boarding(
                 r.account_number,

@@ -1379,16 +1379,16 @@ tbody tr:hover td {
     display: none;
 }
 
-/* ---------- Muni lines ---------- */
+/* ---------- Routes ---------- */
 
-.line-facts {
+.route-facts {
     display: flex;
     flex-wrap: wrap;
     gap: 12px 32px;
     margin: 1.25rem 0 0.5rem;
 }
 
-.line-facts dt {
+.route-facts dt {
     font-size: 11px;
     font-weight: 600;
     text-transform: uppercase;
@@ -1396,24 +1396,34 @@ tbody tr:hover td {
     color: var(--muted);
 }
 
-.line-facts dd {
+.route-facts dd {
     margin: 2px 0 0;
 }
 
-.line-facts strong {
+.route-facts .route-count {
     font-size: 1.35rem;
 }
 
-.lines-table td:first-child b,
-.lines-missing b {
+.route-system {
+    color: var(--muted);
+    font-size: 0.85em;
+}
+
+.routes-table td:first-child {
+    box-shadow: inset 3px 0 0 var(--mode, var(--rule));
+    padding-left: 10px;
+}
+
+.routes-table td:first-child strong,
+.routes-missing b {
     font-weight: 700;
 }
 
-.lines-table:not(.show-all) .line-more {
+.routes-table:not(.show-all) .route-more {
     display: none;
 }
 
-.lines-show-all {
+.routes-show-all {
     margin-top: 0.5rem;
 }
 
@@ -1421,16 +1431,16 @@ tbody tr:hover td {
     margin-left: 0;
 }
 
-.lines-missing {
+.routes-missing {
     margin-top: 1rem;
 }
 
-.lines-missing summary {
+.routes-missing summary {
     cursor: pointer;
     font-weight: 600;
 }
 
-.lines-missing ul {
+.routes-missing ul {
     columns: 14em;
     column-gap: 2rem;
     list-style: none;
@@ -1439,6 +1449,6 @@ tbody tr:hover td {
     font-size: 0.9rem;
 }
 
-.lines-missing li {
+.routes-missing li {
     padding: 2px 0;
 }

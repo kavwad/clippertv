@@ -14,6 +14,7 @@ from clippertv.derive.build import (
     money,
 )
 from clippertv.derive.modes import (
+    csv_bus_route,
     csv_muni_route,
     manual_mode,
     muni_line_name,
@@ -560,3 +561,11 @@ def test_a_ride_without_receipt_uses_a_near_receipts_rate_else_the_published():
     )
     fares = {b.ts.year: b.fare for b in built.boardings if b.fare_estimated}
     assert fares == {2026: 3.26, 2022: 2.17}  # $0.30 own rate; $0.20 published
+
+
+def test_csv_bus_route():
+    assert csv_bus_route("Golden Gate Transit", "150") == "150"
+    assert csv_bus_route("SamTrans", "CX") == "CX"
+    assert csv_bus_route("AC Transit", "Telegraph & 40th") is None
+    assert csv_bus_route("BART", "MONT") is None
+    assert csv_bus_route("Muni", "7") is None

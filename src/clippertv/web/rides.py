@@ -8,7 +8,9 @@ in the feed can open the rides behind it:
 - ``category``: a chart category; ``Other`` is every mode the charts fold away
 - ``location``: a stop, matched against where a ride started or ended
 - ``card``: one of the user's account numbers
-- ``line``: a Muni line's code ("7", "N")
+- ``line``: a line, as ``operator:code`` ("Muni:7", "AC Transit:6"); a bare
+  code is Muni's
+- ``trip``: two station ids, ``a|b``, taken in either direction
 - ``cursor``: where the previous page ended (``next_cursor`` from it)
 
 The panel's filter form sends ``year`` and ``month`` instead of ``period``.
@@ -27,12 +29,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 
 from clippertv.analytics.categories import kept_categories
+from clippertv.analytics.routes import trip_name
 from clippertv.analytics.transfers import discounted_transfer
 from clippertv.config import LOCAL_TZ, config
 from clippertv.data.domain import AggregateBucket, Purchase, Ride
 from clippertv.data.models import ClipperCard, User
 from clippertv.data.queries import QueryLayer, RideFilter
-from clippertv.derive.modes import MUNI_BUS, csv_muni_route, muni_line_name
+from clippertv.derive.modes import MUNI_BUS, NO_LINE, csv_muni_route, muni_line_name
 from clippertv.web.auth import require_auth, visible_cards
 from clippertv.web.deps import get_queries
 from clippertv.web.templating import make_templates
@@ -46,7 +49,7 @@ RECENT_CAP = 8
 MAX_PAGE_SIZE = 100
 OTHER = "Other"
 # Route values that name no line.
-_NO_ROUTE = {"", "MTANONE", "NONE", "NBUS", "FERRY", "9999"}
+_NO_ROUTE = NO_LINE
 _MUNI_MODES = ("Muni", "Historic Streetcar", "Cable Car")
 
 
@@ -59,6 +62,7 @@ class Filters:
     location: str | None = None
     card: str | None = None
     line: str | None = None
+    trip: str | None = None
 
     def params(self, **extra: str | None) -> str:
         """Query string for these filters plus ``extra``, skipping blanks."""
@@ -68,6 +72,7 @@ class Filters:
             "location": self.location,
             "card": self.card,
             "line": self.line,
+            "trip": self.trip,
             **extra,
         }
         return urlencode({k: v for k, v in values.items() if v})
@@ -75,7 +80,12 @@ class Filters:
     @property
     def any(self) -> bool:
         return bool(
-            self.period or self.category or self.location or self.card or self.line
+            self.period
+            or self.category
+            or self.location
+            or self.card
+            or self.line
+            or self.trip
         )
 
 
@@ -156,7 +166,8 @@ def _page(
         modes=modes,
         exclude_modes=exclude,
         location=filters.location,
-        line=filters.line,
+        line=_parse_line(filters.line),
+        trip=_parse_trip(filters.trip),
     )
     rides = ql.rides(accounts, where, before=_parse_cursor(cursor), limit=limit + 1)
     more = len(rides) > limit
@@ -176,7 +187,8 @@ def _filters(
     category: str | None = Query(None, max_length=60),
     location: str | None = Query(None, max_length=120),
     card: str | None = Query(None, max_length=40),
-    line: str | None = Query(None, max_length=8),
+    line: str | None = Query(None, max_length=60),
+    trip: str | None = Query(None, max_length=120),
     year: str | None = Query(None, max_length=4),
     month: str | None = Query(None, max_length=2),
 ) -> Filters:
@@ -187,8 +199,24 @@ def _filters(
         category=category or None,
         location=(location or "").strip() or None,
         card=card or None,
-        line=(line or "").strip().upper() or None,
+        line=(line or "").strip() or None,
+        trip=(trip or "").strip() or None,
     )
+
+
+def _parse_line(value: str | None) -> tuple[str, str] | None:
+    """'AC Transit:6' -> ('AC Transit', '6'); a bare '7' is Muni's."""
+    if not value:
+        return None
+    op, _, code = value.rpartition(":")
+    return (op or "Muni", code.strip().upper())
+
+
+def _parse_trip(value: str | None) -> tuple[str, str] | None:
+    a, sep, b = (value or "").partition("|")
+    if not (sep and a and b):
+        return None
+    return (a, b)
 
 
 def _recent(page: Page) -> Page:
@@ -317,6 +345,7 @@ def _panel(
         for part in (
             filters.category,
             _line_title(filters.line),
+            _trip_title(filters.trip),
             filters.location,
             page.cards.get(filters.card) if filters.card else None,
         )
@@ -378,6 +407,7 @@ def _form(
         "location": filters.location or "",
         "card": filters.card or "",
         "line": filters.line or "",
+        "trip": filters.trip or "",
     }
 
 
@@ -413,12 +443,21 @@ def _route(r: Ride) -> str | None:
     return route
 
 
-def _line_title(code: str | None) -> str | None:
-    """'7 Haight/Noriega' for the line filter's heading."""
-    if not code:
+def _line_title(value: str | None) -> str | None:
+    """'7 Haight/Noriega', 'AC Transit 6': the line filter's heading."""
+    line = _parse_line(value)
+    if not line:
         return None
-    name = muni_line_name(code)
-    return f"{code} {name}" if name else code
+    op, code = line
+    if op == "Muni":
+        name = muni_line_name(code)
+        return f"{code} {name}" if name else code
+    return f"{op} {code}"
+
+
+def _trip_title(value: str | None) -> str | None:
+    trip = _parse_trip(value)
+    return trip_name(*trip) if trip else None
 
 
 def _line(r: Ride) -> str | None:
@@ -479,7 +518,9 @@ def _items(page: Page, *, last_day: str | None, today: date | None = None) -> li
         fare, note = _fare(r)
         line = _line(r)
         # The CSV puts a Muni line's name where the stop would be.
-        names_line = line is not None and csv_muni_route(r.location) == r.route
+        names_line = (line is not None and csv_muni_route(r.location) == r.route) or (
+            r.operator != "Muni" and bool(r.route) and r.location == r.route
+        )
         if r.source == "manual":
             note = "Added by hand" if note is None else f"{note}, added by hand"
         items.append(
@@ -490,6 +531,7 @@ def _items(page: Page, *, last_day: str | None, today: date | None = None) -> li
                 "mode": r.mode,
                 "route": _route(r),
                 "line": line,
+                "line_filter": f"{r.operator}:{_route(r)}" if _route(r) else None,
                 "unknown_line": r.operator == "Muni" and line is None,
                 "color": config.transit_categories.get_color(r.mode),
                 "start": None if names_line else _stop(r.location),

@@ -252,6 +252,26 @@ def csv_muni_route(start_location: str | None) -> str | None:
     return _LINES_BY_NAME.get(_line_key(start_location or ""))
 
 
+# Operators whose rides have two ends (tap in, tap out) and no line.
+STATION_SYSTEMS = {"BART", "Caltrain", "Ferry", "SMART"}
+# Route codes that name no line (statements' catch-alls).
+NO_LINE = {"", "MTANONE", "NONE", "NBUS", "FERRY", "9999", "LOC"}
+
+
+def csv_bus_route(op: str, start_location: str | None) -> str | None:
+    """A bus line's code where the CSV gives it as the start ("150", "CX").
+
+    Muni has its own names (``csv_muni_route``); trains and ferries have
+    stations.
+    """
+    code = (start_location or "").strip().upper()
+    if op == "Muni" or op in STATION_SYSTEMS:
+        return None
+    if re.fullmatch(r"[A-Z0-9]{1,4}", code) and code not in NO_LINE:
+        return code
+    return None
+
+
 def muni_line_name(route: str | None) -> str | None:
     """'Haight/Noriega' for route '7'; None for a code that is not a line."""
     return MUNI_LINES.get((route or "").strip().upper())

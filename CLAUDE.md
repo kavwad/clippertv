@@ -98,7 +98,7 @@ Counts are boardings (every tap-on, $0 transfers included); journeys are a separ
 - `categories.py` - Category collapsing (top N / "Other")
 - `comparison.py` - Cross-rider month alignment
 - `summary.py` - Dashboard summary stats, `month_to_date()` spans
-- `lines.py` - `summarize()`: a rider's Muni lines (by year, first ridden, collection of `COLLECTABLE`), `top_line()` for a month; feeds the Muni lines tab and the summary
+- `routes.py` - `summarize()`: a rider's routes on every system (bus lines by code, train/ferry station pairs either direction), by year, first taken, and how many of each system's lines/stations they've seen; `top_route()` for a month; feeds the Routes tab and the summary
 - `transfers.py` - `transfer_savings()`: free and reduced-fare transfers priced against the rider's own nearest full fare for the same ride (pass months excluded)
 
 ### Authentication (`src/clippertv/auth/`)
@@ -113,7 +113,7 @@ Counts are boardings (every tap-on, $0 transfers included); journeys are a separ
 - `auth_routes.py` - "Not signed in" page and logout (ends the Access session)
 - `settings_routes.py` - Connect or disconnect Clipper, card rename/hide, categories (chips are the categories the rider has ridden), delete account (removes the user, cards, shares and the rides of cards no other user has). Clipper logins from the web are capped per user and overall (`clipper_limit.py`)
 - `routes.py` - Dashboard and API endpoints (reads `monthly_totals` through queries). The headline compares month to date (same days last month) while the data's last fetch falls inside the latest month, whole months otherwise. The page renders everything (chart data, rides panel, tables) in one response from a handful of batched queries; each query is a round trip to Turso, so keep new reads batched (`freshness()`, `totals_for_spans()`). `/api/freshness` gives a per-rider `version` that the open dashboard polls (5 s during an import or a pending upload rebuild, 60 s otherwise, only while visible, idle after 30 min) and reloads on change
-- `rides.py` - Rides feed: `/api/rides` (JSON) and `/partials/rides` (HTMX panel), filtered by period, category (`Other` = modes the charts fold away), stop, card and Muni line, paged by cursor (25 a page). Unfiltered, it opens on the last 2 days that had rides (at most 8). A filter form (mode, year, month, card, stop) sits on top. Chart bars, table cells and stops open it via `data-rides`
+- `rides.py` - Rides feed: `/api/rides` (JSON) and `/partials/rides` (HTMX panel), filtered by period, category (`Other` = modes the charts fold away), stop, card, line (`line=AC Transit:6`) and station pair (`trip=a|b`), paged by cursor (25 a page). Unfiltered, it opens on the last 2 days that had rides (at most 8). A filter form (mode, year, month, card, stop) sits on top. Chart bars, table cells and stops open it via `data-rides`
 - `static/` - `dashboard.js`, `style.css`, `vendor/` (Chart.js, htmx, served by the app, not a CDN). `static_files.py` caches `?v=` fingerprinted files for a year
 - `templates/` - Jinja2 templates with Chart.js and HTMX
 

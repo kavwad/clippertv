@@ -12,8 +12,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from clippertv.analytics.categories import collapse_categories
 from clippertv.analytics.comparison import align_riders
-from clippertv.analytics.lines import summarize as summarize_lines
-from clippertv.analytics.lines import top_line
+from clippertv.analytics.routes import summarize as summarize_routes
+from clippertv.analytics.routes import top_route
 from clippertv.analytics.summary import compare_totals, compute_summary, month_to_date
 from clippertv.analytics.transfers import TransferSavings, transfer_savings
 from clippertv.config import LOCAL_TZ, config
@@ -112,7 +112,7 @@ def _dashboard_context(
         ql, accounts, current_period, mtd.end if mtd else None
     )
 
-    line_rows = ql.muni_lines(accounts)
+    route_rows = ql.route_counts(accounts)
     stats_dict = dataclasses.asdict(stats)
     stats_dict["year"] = year_str
     stats_dict["previous"] = _format_period(prev_period) if prev_period else None
@@ -141,8 +141,8 @@ def _dashboard_context(
         "saved_year": year_saved,
         "yearly_trip_total": yearly_trip_total,
         "yearly_cost_total": yearly_cost_total,
-        "lines": summarize_lines(line_rows),
-        "top_line": top_line(line_rows, current_period),
+        "routes": summarize_routes(route_rows),
+        "top_route": top_route(route_rows, current_period),
         "current_period": current_period,
         "color_map": config.transit_categories.color_map,
     }

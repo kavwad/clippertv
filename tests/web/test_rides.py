@@ -182,7 +182,7 @@ def test_muni_rows_name_the_line(store):
     ]
 
 
-def test_line_filter_and_lines_tab(store):
+def test_line_and_trip_filters_and_routes_tab(store):
     user = store.create_user("lines@example.com")
     store.set_clipper_credentials(user.id, "lines-clipper@example.com", "pw")
     store.discover_and_sync_cards(user.id, ["400"])
@@ -193,16 +193,26 @@ def test_line_filter_and_lines_tab(store):
             ("1", "2026-11-03T08:00:00", "Muni", "Haight/Noriega", None, 2.85),
             ("2", "2026-11-04T08:00:00", "Muni", "Haight/Noriega", None, 2.85),
             ("3", "2026-11-05T08:00:00", "Muni", "Judah", None, 2.85),
+            ("4", "2026-11-06T08:00:00", "AC Transit", "6", None, 2.5),
+            ("5", "2026-11-07T08:00:00", "BART", "Fruitvale", "16th St Mission", 4.4),
+            ("6", "2026-11-08T08:00:00", "BART", "16th St Mission", "Fruitvale", 4.4),
         ],
     )
     client = _client(user)
     rides = client.get("/api/rides", params={"line": "7"}).json()["rides"]
     assert len(rides) == 2 and {r["route"] for r in rides} == {"7"}
-    html = client.get("/partials/rides", params={"line": "n"}).text
-    assert "N Judah" in html and 'name="line" value="N"' in html
+    html = client.get("/partials/rides", params={"line": "Muni:N"}).text
+    assert "N Judah" in html and 'name="line" value="Muni:N"' in html
+    ac = client.get("/api/rides", params={"line": "AC Transit:6"}).json()["rides"]
+    assert [r["route"] for r in ac] == ["6"]
+    trip = client.get("/api/rides", params={"trip": "bart:FTVL|bart:16TH"}).json()
+    assert len(trip["rides"]) == 2  # both directions
     page = client.get("/").text
-    assert 'data-tab="lines"' in page
-    assert "<strong>2</strong> of" in page  # lines ridden
+    assert 'data-tab="routes"' in page
+    assert "Muni lines" in page and "BART stations" in page
+    assert (
+        "Fruitvale ↔ 16th Street / Mission" in page or "16th Street ↔ Fruitvale" in page
+    )
 
 
 def test_old_cross_operator_ride_is_not_called_a_transfer(store):

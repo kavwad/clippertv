@@ -68,7 +68,8 @@ class RideFilter:
 
     ``modes`` keeps only those modes; ``exclude_modes`` drops them (the chart's
     "Other" is every mode it doesn't show). ``location`` matches a boarding's
-    start or end stop; ``line`` is a Muni line's code ("7", "N").
+    start or end stop; ``line`` is (operator, line code), ``trip`` two station
+    ids taken in either direction.
     """
 
     start: date | None = None
@@ -76,7 +77,8 @@ class RideFilter:
     modes: Sequence[str] = ()
     exclude_modes: Sequence[str] = ()
     location: str | None = None
-    line: str | None = None
+    line: tuple[str, str] | None = None
+    trip: tuple[str, str] | None = None
 
     def where(self, alias: str = "") -> tuple[str, list]:
         """SQL conditions (joined with AND, leading ' AND ') and their params."""
@@ -99,8 +101,15 @@ class RideFilter:
             sql.append(f"({col}location = ? OR {col}end_location = ?)")
             params.extend([self.location, self.location])
         if self.line:
-            sql.append(f"{col}operator = 'Muni' AND {col}route = ?")
-            params.append(self.line)
+            sql.append(f"{col}operator = ? AND {col}route = ?")
+            params.extend(self.line)
+        if self.trip:
+            a, b = self.trip
+            sql.append(
+                f"(({col}station_id = ? AND {col}end_station_id = ?)"
+                f" OR ({col}station_id = ? AND {col}end_station_id = ?))"
+            )
+            params.extend([a, b, b, a])
         return "".join(f" AND {c}" for c in sql), params
 
 
@@ -391,20 +400,23 @@ class QueryLayer:
         ).fetchall()
         return [r[0] for r in rows]
 
-    def muni_lines(self, account_numbers: list[str]) -> list[tuple]:
-        """(route, month, rides, first ride's ts) for the cards' Muni boardings.
+    def route_counts(self, account_numbers: list[str]) -> list[tuple]:
+        """Boardings counted by operator, mode, route, stations and month.
 
-        Every route value comes back, codes that name no line and NULL
-        included, so the caller can say how many rides have a known line.
+        Rows are (operator, mode, route, station, end station, YYYY-MM,
+        rides, first ride's ts), every boarding included, so the caller can
+        say how many have a known route.
         """
         if not account_numbers:
             return []
         ph = _placeholders(len(account_numbers))
         rows = self.conn.execute(
             f"""
-            SELECT route, SUBSTR(ts, 1, 7), COUNT(*), MIN(ts) FROM boardings
-            WHERE account_number IN ({ph}) AND operator = 'Muni'
-            GROUP BY route, SUBSTR(ts, 1, 7)
+            SELECT operator, mode, route, station_id, end_station_id,
+                   SUBSTR(ts, 1, 7), COUNT(*), MIN(ts)
+            FROM boardings WHERE account_number IN ({ph})
+            GROUP BY operator, mode, route, station_id, end_station_id,
+                     SUBSTR(ts, 1, 7)
             """,
             account_numbers,
         ).fetchall()
@@ -473,7 +485,7 @@ _REMEMBERED = (
     "rides",
     "ride_totals",
     "ride_stops",
-    "muni_lines",
+    "route_counts",
     "purchases",
 )
 
