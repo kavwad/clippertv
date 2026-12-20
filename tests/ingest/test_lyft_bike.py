@@ -281,7 +281,7 @@ def test_download_rides_take_cost_and_names_from_receipts(db):
             datetime(2026, 12, 8, 23, 59, 40),
             5.08,
             "Page St at Masonic Ave",
-            "100 Main St, San Francisco, CA 94105, United States",
+            "100 Main St",
         ),
     ]
     assert [b.fare_estimated for b in bikes] == [False, True, False, False]
