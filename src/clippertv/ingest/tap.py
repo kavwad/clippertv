@@ -77,7 +77,8 @@ def renew_token(db: Database, user_id: str) -> TapAddress:
     with db.transaction():
         db.execute(
             "UPDATE tap_addresses SET token = ?, confirm_code = NULL,"
-            " confirm_from = NULL, confirm_at = NULL WHERE user_id = ?",
+            " confirm_from = NULL, confirm_at = NULL, last_receipt_at = NULL"
+            " WHERE user_id = ?",
             [new_token(), user_id],
         )
     return tap_address(db, user_id)

@@ -79,7 +79,9 @@ def test_other_mail_and_unknown_addresses(db):
     stranger = f"zzzzzzzzzz@{DOMAIN}"
     assert receive(db, stranger, _mail(LYFT, RIDE_2026), DOMAIN) == "unknown-address"
     old = to
-    renew_token(db, "u1")
+    receive(db, to, _mail(LYFT, RIDE_2026), DOMAIN)
+    # A new address starts fresh, so Settings polls for its Gmail code again.
+    assert renew_token(db, "u1").last_receipt_at is None
     assert receive(db, old, _mail(LYFT, RIDE_2026), DOMAIN) == "unknown-address"
 
 
