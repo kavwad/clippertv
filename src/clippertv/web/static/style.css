@@ -531,8 +531,8 @@ h2 {
 [data-theme="dark"] .bay-scene [fill="#17434c"],
 [data-theme="dark"] .bay-scene [fill="#133c47"] { fill: #427780; }
 [data-theme="dark"] .bay-scene #bay-bird { fill: #9abdc5; }
-[data-theme="dark"] .bay-scene #bay-glass rect { fill: #ffcf74; }
-[data-theme="dark"] .bay-scene #bay-glass path { fill: #fff3c2; }
+[data-theme="dark"] .bay-scene .bay-pane { fill: #ffcf74; }
+[data-theme="dark"] .bay-scene .bay-glint { fill: #fff3c2; }
 [data-theme="dark"] .bay-scene [fill="url(#bay-windows)"] { opacity: 1; }
 
 .panorama > :not(.panorama-art) {
@@ -2597,28 +2597,16 @@ tbody tr:hover td {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-    /* Living Bay panorama + layered CSS translate parallax */
-    .bay-sun,
-    .bay-clouds,
-    .bay-water-glint,
-    .bay-ferry-bob {
-        transition: translate 420ms cubic-bezier(0.22, 1, 0.36, 1);
-    }
-    .bay-sun {
-        translate: calc(var(--px, 0) * -8px) calc(var(--py, 0) * -4px);
-    }
+    /* Living Bay panorama ambient animations */
     .bay-clouds {
-        translate: calc(var(--px, 0) * -14px) calc(var(--py, 0) * -3px);
         animation: bay-cloud-drift 14s ease-in-out infinite alternate;
     }
     .bay-water-glint {
-        translate: calc(var(--px, 0) * 6px) 0;
         animation: bay-glint-drift 6.5s ease-in-out infinite alternate;
     }
     .bay-ferry-bob {
         transform-box: fill-box;
         transform-origin: center bottom;
-        translate: calc(var(--px, 0) * 12px) calc(var(--py, 0) * 4px);
         animation: bay-ferry-bob 5s ease-in-out infinite alternate;
     }
     .bay-wake {

@@ -518,35 +518,8 @@ function bindScrollReveals() {
     window.addEventListener('scroll', revealPassed, { passive: true });
 }
 
-// Subtle pointer parallax for the Bay panorama on hover-capable devices.
-function bindBayParallax() {
-    if (!matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)').matches) return;
-    document.addEventListener('pointermove', (e) => {
-        const hero = e.target.closest('.panorama');
-        if (!hero) return;
-        const scene = hero.querySelector('.bay-scene');
-        if (!scene) return;
-        const rect = hero.getBoundingClientRect();
-        const px = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
-        const py = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
-        scene.style.setProperty('--px', Math.max(-1, Math.min(1, px)).toFixed(3));
-        scene.style.setProperty('--py', Math.max(-1, Math.min(1, py)).toFixed(3));
-    }, { passive: true });
-    document.addEventListener('pointerout', (e) => {
-        const hero = e.target.closest('.panorama');
-        if (hero && !hero.contains(e.relatedTarget)) {
-            const scene = hero.querySelector('.bay-scene');
-            if (scene) {
-                scene.style.setProperty('--px', '0');
-                scene.style.setProperty('--py', '0');
-            }
-        }
-    });
-}
-
 // Scripts are deferred: the page has been parsed by the time this runs.
 if (window.Chart) loadCharts();
 animateHeroNumbers();
 bindScrollReveals();
-bindBayParallax();
 watchFreshness();

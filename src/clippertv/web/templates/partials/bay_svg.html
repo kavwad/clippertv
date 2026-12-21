@@ -7,10 +7,6 @@
   <pattern id="bay-windows" width="7" height="6" patternUnits="userSpaceOnUse">
    <path fill="#f5cf8d" d="M1 1h3v2H1z"/>
   </pattern>
-  <pattern id="bay-glass" width="12" height="16" patternUnits="userSpaceOnUse">
-   <rect width="10" height="15" fill="#113744" rx="1.4"/>
-   <path fill="#326370" d="M1 2h8L1 7z"/>
-  </pattern>
   <g id="bay-tower" stroke="#17434c" fill="none">
    <path stroke-width="4" d="M0 0l-3 148M17 0l3 148M0 5h17M0 36h17M0 69h17M0 101h18"/>
    <path stroke-width="2.5" d="M0 6l17 30H0L17 6M0 36l18 33H-1l18-33M-1 69l19 32H-1l19-32m-20 43 21 29H-2l21-29"/>
@@ -92,7 +88,12 @@
    <path fill="#fff5d7" d="M55 100l31-34h30L99 34h108l20 30h78l23 37z"/>
    <path fill="#ed512e" d="M88 31h126l6 7H97zM83 62h228l8 6H76z"/>
    <path fill="#123a46" d="M102 39h20l6 17h-17zm24 0h17l1 17h-13zm22 0h58l11 17h-69zM70 73h20l-12 19H52z"/>
-   <path fill="url(#bay-glass)" d="M96 76h208v15H96z"/>
+   <g class="bay-ferry-windows">
+    <g class="bay-pane" fill="#113744">
+     <rect x="96" y="76" width="10" height="15" rx="1.4"/><rect x="108" y="76" width="10" height="15" rx="1.4"/><rect x="120" y="76" width="10" height="15" rx="1.4"/><rect x="132" y="76" width="10" height="15" rx="1.4"/><rect x="144" y="76" width="10" height="15" rx="1.4"/><rect x="156" y="76" width="10" height="15" rx="1.4"/><rect x="168" y="76" width="10" height="15" rx="1.4"/><rect x="180" y="76" width="10" height="15" rx="1.4"/><rect x="192" y="76" width="10" height="15" rx="1.4"/><rect x="204" y="76" width="10" height="15" rx="1.4"/><rect x="216" y="76" width="10" height="15" rx="1.4"/><rect x="228" y="76" width="10" height="15" rx="1.4"/><rect x="240" y="76" width="10" height="15" rx="1.4"/><rect x="252" y="76" width="10" height="15" rx="1.4"/><rect x="264" y="76" width="10" height="15" rx="1.4"/><rect x="276" y="76" width="10" height="15" rx="1.4"/><rect x="288" y="76" width="10" height="15" rx="1.4"/>
+    </g>
+    <path class="bay-glint" fill="#326370" d="M97 78h8l-8 5zm12 0h8l-8 5zm12 0h8l-8 5zm12 0h8l-8 5zm12 0h8l-8 5zm12 0h8l-8 5zm12 0h8l-8 5zm12 0h8l-8 5zm12 0h8l-8 5zm12 0h8l-8 5zm12 0h8l-8 5zm12 0h8l-8 5zm12 0h8l-8 5zm12 0h8l-8 5zm12 0h8l-8 5zm12 0h8l-8 5zm12 0h8l-8 5z"/>
+   </g>
    <path fill="#db4527" d="M273 67l-9-24h25l17 24z"/>
    <path fill="#103542" d="M261 42h29l4 6h-31z"/>
    <path stroke="#123845" stroke-width="2" fill="none" d="M10 102V87h48m-35 0v16m16-16v16m274-27h37v30m-14-30v24m-8-24v21"/>
