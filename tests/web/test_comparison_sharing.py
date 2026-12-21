@@ -252,7 +252,7 @@ def test_signed_out_home_page_is_the_link_preview(store):
     assert 'rel="apple-touch-icon" href="/static/apple-touch-icon.png?v=' in html
     assert 'rel="manifest" href="/static/manifest.webmanifest?v=' in html
     assert 'name="twitter:card" content="summary_large_image"' in html
-    assert '/login">Sign in</a>' in html
+    assert '/login">Tap on</a>' in html
 
 
 def test_page_shows_signed_in_user_and_reauth_banner(store):
@@ -260,6 +260,7 @@ def test_page_shows_signed_in_user_and_reauth_banner(store):
     store.set_needs_reauth(user.id, True)
     html = _client(store, user).get("/settings").text
     assert "Signed in as banner@example.com" in html
+    assert "<span>Tap off</span>" in html
     html = _client(store, user).get("/").text
     assert "Your Clipper password needs updating" in html
 

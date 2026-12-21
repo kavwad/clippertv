@@ -6,7 +6,7 @@ sign-out, which ends the Cloudflare Access session.
 
 The home page ``/`` and ``/static/*`` are public paths in Access, so chat apps
 can read the link preview tags and image: a signed-out visit to ``/`` gets the
-signed-out page (``signed_out_page``), whose "Sign in" goes to ``/login``,
+signed-out page (``signed_out_page``), whose "Tap on" goes to ``/login``,
 which Access still protects.
 """
 
@@ -67,7 +67,7 @@ _FERRY_COLORS = {
 
 
 def signed_out_page(request: Request, status_code: int) -> HTMLResponse:
-    """The signed-out page, with a "Sign in" link to the Access-protected URL."""
+    """The signed-out page, with a "Tap on" link to the Access-protected URL."""
     return templates.TemplateResponse(
         request,
         "login.html",
