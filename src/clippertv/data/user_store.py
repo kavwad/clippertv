@@ -627,12 +627,15 @@ class UserStore:
                 )
         return views
 
-    def get_comparison_accounts(self, user_id: str) -> list[tuple[User, list[str]]]:
+    def get_comparison_accounts(
+        self, user_id: str, *, lyft: bool = False
+    ) -> list[tuple[User, list[str]]]:
         """The viewer plus users linked with them, each with account numbers.
 
         The viewer comes first, then linked users in the order they linked.
-        Users without cards are omitted. Nobody else is ever included. Lyft
-        Bike rides are left out: friends compare transit rides.
+        Users without cards are omitted. Nobody else is ever included. Transit
+        and Lyft Bike are raced apart: by default only transit cards, with
+        ``lyft`` only Lyft Bike ones.
         """
         pairs = []
         for uid in [user_id, *self._linked_user_ids(user_id)]:
@@ -640,7 +643,7 @@ class UserStore:
             accounts = [
                 c.account_number
                 for c in self.get_user_clipper_cards(uid)
-                if c.kind != "lyft"
+                if (c.kind == "lyft") == lyft
             ]
             if user is not None and accounts:
                 pairs.append((user, accounts))

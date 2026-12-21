@@ -17,6 +17,7 @@ from datetime import UTC, date, datetime, timedelta
 
 import requests
 
+from clippertv import logs
 from clippertv.ingest.clipper import (
     ClipperAuthError,
     ClipperSession,
@@ -26,9 +27,6 @@ from clippertv.ingest.clipper import (
     parse_csv,
 )
 from clippertv.ingest.pipeline import StoreResult, store_rides
-
-log = logging.getLogger(__name__)
-
 
 # A run reaches back at least ``days``, and further when the last successful
 # fetch is older, so a missed day (or week) backfills on its own. Capped so a
@@ -185,16 +183,56 @@ def run_ingestion(
         Per-account results with row counts or errors.
     """
     args = (days, dry_run, retry_flagged, pause, only, user_id, retry_after)
-    if dry_run:
-        return _run(*args, chunk_pause)
-    run_id = _start_run(trigger, only)
-    try:
-        results = _run(*args, chunk_pause)
-    except BaseException:
-        _finish_run(run_id, [], crashed=True)
-        raise
-    _finish_run(run_id, results)
-    return results
+    with logs.event(
+        "ingest.run",
+        trigger=trigger,
+        days=days,
+        dry_run=dry_run,
+        retry_flagged=retry_flagged,
+        # The email prefix itself stays out of the log; the user id goes in.
+        only=bool(only or user_id),
+    ) as ev:
+        if dry_run:
+            results = _run(*args, chunk_pause)
+            _summarize(ev, results)
+            return results
+        run_id = _start_run(trigger, only)
+        ev["run_id"] = run_id
+        try:
+            results = _run(*args, chunk_pause)
+        except BaseException:
+            _finish_run(run_id, [], crashed=True)
+            raise
+        _finish_run(run_id, results)
+        _summarize(ev, results)
+        return results
+
+
+def _summarize(ev: logs.Event, results: list[IngestionResult]) -> None:
+    """Put a run's totals on its event; an error if a failure needs a look.
+
+    Each account's own detail is on its ``ingest.user`` event. A first-time
+    Clipper hiccup (``transient``) retries tomorrow, so it isn't an error.
+    """
+    failures = [r for r in results if r.error]
+    alarming = [r for r in failures if not r.transient]
+    newest = [w for r in results for w in r.newest.values()]
+    ev.update(
+        accounts=len(results),
+        rows={
+            "seen": sum(r.seen_rows for r in results),
+            "new": sum(r.new_rows for r in results),
+        },
+        newest_ride=max(newest, default=None),
+        failures=len(failures),
+        failed_user_ids=[r.user_id or r.account for r in failures],
+        first_sightings=sorted({f for r in results for f in r.first_sightings}),
+    )
+    if alarming:
+        ev.fail(
+            f"{len(alarming)} account(s) failed",
+            errors=[r.error for r in alarming],
+        )
 
 
 def _run(
@@ -225,14 +263,12 @@ def _run(
         users = matches
         retry_flagged = True  # asked for by name
     if not retry_flagged:
-        for user in users:
-            if user.needs_reauth:
-                # Clipper has turned this login away for days. Don't keep
-                # trying a password that may be wrong; the weekly run retries.
-                log.info("Skipping user %s until they reconnect Clipper", user.id)
+        # Clipper has turned these logins away for days. Don't keep trying
+        # a password that may be wrong; the weekly run retries.
+        logs.annotate(skipped_needs_reauth=[u.id for u in users if u.needs_reauth])
         users = [u for u in users if not u.needs_reauth]
+    logs.annotate(users=len(users))
     if not users:
-        log.warning("No users to fetch")
         return []
 
     today = date.today()
@@ -249,7 +285,7 @@ def _run(
     # failure isn't counted again: one bad morning is one failure.
     retry = [u for u in users if by_user[u.id].retryable]
     if retry and retry_after >= 0:
-        log.info("Retrying %d account(s) in %ds", len(retry), retry_after)
+        logs.annotate(retried_user_ids=[u.id for u in retry])
         time.sleep(retry_after)
         for user in retry:
             again = _fetch_user(
@@ -283,13 +319,43 @@ def _fetch_user(
     """Log in as one user, download their recent rides and store them.
 
     Clipper's own failures count toward the user's failure streak (with
-    ``count``); a refused login can lead to a reconnect request.
+    ``count``); a refused login can lead to a reconnect request. Emits one
+    ``ingest.user`` event for the attempt.
     """
+    with logs.event(
+        "ingest.user", user_id=user.id, attempt=1 if count else 2, dry_run=dry_run
+    ) as ev:
+        result = _fetch(store, user, today, days, dry_run, count, chunk_pause)
+        ev.update(
+            rows={"seen": result.seen_rows, "new": result.new_rows},
+            newest_by_card={a[-4:]: w for a, w in sorted(result.newest.items())},
+            first_sightings=result.first_sightings,
+        )
+        if result.error and "error" in ev:
+            ev["error"].update(retryable=result.retryable, transient=result.transient)
+        return result
+
+
+def _fetch(
+    store,
+    user,
+    today: date,
+    days: int,
+    dry_run: bool,
+    count: bool,
+    chunk_pause: float,
+) -> IngestionResult:
     result = IngestionResult(account=user.id, new_rows=0, user_id=user.id)
 
-    def failed(error: str, *, auth: bool | None) -> IngestionResult:
+    def failed(
+        error: str, *, auth: bool | None, exc: BaseException | None = None
+    ) -> IngestionResult:
         result.error = error
-        if auth is None:  # our bug or the database: not Clipper's, not counted
+        # auth: Clipper refused the login. False: Clipper or the network.
+        # None: our bug or the database, not Clipper's, so not counted.
+        kind = {True: "auth", False: "clipper", None: "ours"}[auth]
+        logs.fail(exc or error, kind=kind)
+        if auth is None:
             return result
         result.retryable = not auth
         if count:
@@ -297,9 +363,10 @@ def _fetch_user(
                 streak = store.record_fetch_failure(
                     user.id, flag_reauth_at=REAUTH_AFTER_FAILURES if auth else None
                 )
-            except Exception:
-                log.exception("Failed to record the failure for user %s", user.id)
+            except Exception as e:
+                logs.annotate(record_failure_error=f"{type(e).__name__}: {e}")
                 streak = 0
+            logs.annotate(failure_streak=streak)
             result.transient = streak == 1
         return result
 
@@ -310,26 +377,24 @@ def _fetch_user(
         return fresh is not None and bool(fresh.credentials_encrypted)
 
     if not still_connected():
-        log.info("User %s disconnected Clipper since the run started", user.id)
+        logs.annotate(skipped="disconnected before the fetch")
         return result
 
     creds = store.decrypt_user_credentials(user)
     if not creds:
         # Counted as a failure, so a rotated ENCRYPTION_KEY fails the run's
         # health check instead of reporting "0 failure(s)".
-        log.warning("Failed to decrypt credentials for user %s", user.id)
         return failed("could not decrypt stored credentials", auth=None)
 
+    # The Clipper email stays out of logs and ingest_runs: they use the user id.
     email = creds["username"]
     result.account = email
     first = user.last_fetched_at is None
     start = lookback_start(today, days, user.last_fetched_at).isoformat()
-    log.info(
-        "Fetching %s (%s to %s)%s",
-        email,
-        start,
-        today.isoformat(),
-        ", first import" if first else "",
+    logs.annotate(
+        first_import=first,
+        window={"start": start, "end": today.isoformat()},
+        last_fetched_at=user.last_fetched_at,
     )
 
     # Each chunk is stored as it arrives. A first import goes newest month
@@ -338,7 +403,9 @@ def _fetch_user(
     stored = StoreResult()
     session = ClipperSession()
     try:
+        began = time.perf_counter()
         login(session, email, creds["password"])
+        logs.annotate(login_ms=round((time.perf_counter() - began) * 1000))
         if dry_run:
             return result
         chunks = iter_transactions(
@@ -346,7 +413,7 @@ def _fetch_user(
         )
         for n, text in enumerate(chunks, start=1):
             if not still_connected():
-                log.info("User %s disconnected Clipper mid-fetch", user.id)
+                logs.annotate(skipped="disconnected mid-fetch", chunks_stored=n - 1)
                 return result
             try:
                 _add(stored, _store_downloads(store, user.id, [text]))
@@ -357,42 +424,28 @@ def _fetch_user(
                 _rebuild()
     except _StoreFailed as e:
         # A bad CSV or a database error fails this account, not the run.
-        log.exception("Storing rides failed for %s", email)
-        return failed(str(e), auth=None)
+        return failed(str(e), auth=None, exc=e.__cause__ or e)
     except ClipperAuthError as e:
-        log.error("Clipper turned away %s: %s", email, e)
         return failed(str(e), auth=True)
     except (requests.RequestException, ClipperUnavailable) as e:
         # Clipper or the network failed, not the credentials.
-        log.error("Clipper/network error for %s: %s", email, e)
         return failed(str(e), auth=False)
     except Exception as e:
-        log.exception("Download failed for %s", email)
-        return failed(f"{type(e).__name__}: {e}", auth=None)
+        return failed(f"{type(e).__name__}: {e}", auth=None, exc=e)
 
     try:
         # Login, download and store succeeded: the data is current as of
         # now, and any reauth flag left by past failures is stale.
         store.record_fetch_success(user.id, datetime.now(UTC))
     except Exception as e:
-        log.exception("Recording the fetch failed for %s", email)
-        return failed(f"{type(e).__name__}: {e}", auth=None)
+        return failed(f"{type(e).__name__}: {e}", auth=None, exc=e)
 
-    log.info(
-        "%s: %d row(s) from Clipper, %d new, %d corrected; newest %s",
-        email,
-        stored.seen,
-        stored.new,
-        stored.updated,
-        stored.newest or "none",
-    )
+    logs.annotate(updated_rows=stored.updated, cards=len(stored.accounts))
     result.new_rows = stored.new
     result.seen_rows = stored.seen
     result.newest = stored.newest
     result.new_operators = stored.new_operators
     result.new_passes = stored.new_passes
-    if result.first_sightings:
-        log.warning("First time seen: %s", ", ".join(result.first_sightings))
     return result
 
 
@@ -403,30 +456,37 @@ def ingest_files(paths: list[str]) -> list[IngestionResult]:
     aren't added (a file doesn't say whose they are); connect the account in
     Settings for that. Logged in ingest_runs like any run.
     """
-    run_id = _start_run("file", None)
-    try:
-        results = []
-        for path in paths:
-            with open(path) as f:
-                stored = _store_downloads(None, None, [f.read()])
-            log.info("%s: %d row(s), %d new", path, stored.seen, stored.new)
-            results.append(
-                IngestionResult(
-                    account=path,
-                    new_rows=stored.new,
-                    seen_rows=stored.seen,
-                    newest=stored.newest,
-                    new_operators=stored.new_operators,
-                    new_passes=stored.new_passes,
-                )
+    with logs.event("ingest.run", trigger="file", files=len(paths)) as ev:
+        run_id = _start_run("file", None)
+        ev["run_id"] = run_id
+        try:
+            results = _store_files(paths)
+        except BaseException:
+            _finish_run(run_id, [], crashed=True)
+            raise
+        _finish_run(run_id, results)
+        _summarize(ev, results)
+        return results
+
+
+def _store_files(paths: list[str]) -> list[IngestionResult]:
+    results = []
+    for path in paths:
+        with open(path) as f:
+            stored = _store_downloads(None, None, [f.read()])
+        results.append(
+            IngestionResult(
+                account=path,
+                new_rows=stored.new,
+                seen_rows=stored.seen,
+                newest=stored.newest,
+                new_operators=stored.new_operators,
+                new_passes=stored.new_passes,
             )
-        failed = _rebuild()
-        if failed:
-            results.append(failed)
-    except BaseException:
-        _finish_run(run_id, [], crashed=True)
-        raise
-    _finish_run(run_id, results)
+        )
+    failed = _rebuild()
+    if failed:
+        results.append(failed)
     return results
 
 
@@ -448,8 +508,8 @@ def _start_run(trigger: str, only: str | None) -> int | None:
                 [_now(), label],
             )
         return cur.lastrowid
-    except Exception:
-        log.exception("Could not log the start of the run")
+    except Exception as e:
+        logs.annotate(run_log_error=f"{type(e).__name__}: {e}")
         return None
 
 
@@ -484,8 +544,8 @@ def _finish_run(
                     run_id,
                 ],
             )
-    except Exception:
-        log.exception("Could not log the end of run %s", run_id)
+    except Exception as e:
+        logs.annotate(run_log_error=f"{type(e).__name__}: {e}")
 
 
 REBUILD_TRIES = 2
@@ -504,7 +564,7 @@ def _rebuild() -> IngestionResult | None:
             rebuild(get_database())
             return None
         except Exception as e:
-            log.exception("Rebuilding the derived tables failed")
+            # The rebuild's own event has the traceback.
             if attempt + 1 == REBUILD_TRIES:
                 return IngestionResult(
                     account="(rebuild)", new_rows=0, error=f"{type(e).__name__}: {e}"
@@ -542,11 +602,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--verbose", "-v", action="store_true", help="Verbose logging")
     args = parser.parse_args(argv)
 
-    logging.basicConfig(
-        level=logging.DEBUG if args.verbose else logging.INFO,
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-        datefmt="%Y-%m-%d %H:%M:%S",
-    )
+    logs.configure("ingest", level=logging.DEBUG if args.verbose else logging.INFO)
 
     if args.file and args.dry_run:
         parser.error("--dry-run only checks logins; it can't be used with --file")
@@ -554,34 +610,8 @@ def main(argv: list[str] | None = None) -> int:
         results = ingest_files(args.file)
     else:
         results = run_ingestion(days=args.days, dry_run=args.dry_run, only=args.only)
-
-    total_new = 0
-    failures = 0
-    for r in results:
-        if r.error:
-            failures += 1
-            log.error("FAIL %s: %s", r.account, r.error)
-        else:
-            total_new += r.new_rows
-            log.info(
-                "OK   %s: %d row(s) from Clipper, %d new; newest %s",
-                r.account,
-                r.seen_rows,
-                r.new_rows,
-                r.newest or "none",
-            )
-
-    firsts = sorted({f for r in results for f in r.first_sightings})
-    if firsts:
-        log.warning("First time seen (check how it displays): %s", ", ".join(firsts))
-    log.info(
-        "Done: %d account(s), %d new rows, %d failure(s)",
-        len(results),
-        total_new,
-        failures,
-    )
-
-    return 1 if failures else 0
+    # Each account's outcome, and the run's totals, are in the events above.
+    return 1 if any(r.error for r in results) else 0
 
 
 if __name__ == "__main__":

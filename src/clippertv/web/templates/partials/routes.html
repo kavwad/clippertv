@@ -35,7 +35,7 @@
 
     <div class="route-overview">
         <section class="route-coverage">
-            <h3 class="table-heading heading-split" title="All time"><span>Your reach</span><span class="route-heading-note">{{ routes.systems }} of {{ routes.systems_total }} systems</span></h3>
+            <h3 class="table-heading heading-split" title="All time"><span>Your reach</span>{% if routes.systems %}<span class="route-heading-note">{{ routes.systems }} of {{ routes.systems_total }} systems</span>{% endif %}</h3>
             <ul>
                 {% for c in routes.collections %}
                 <li{% if loop.index > shown %} class="route-fact-more"{% endif %} style="--mode: {{ agency_color(c.system) }}">
@@ -109,5 +109,7 @@
     </div>
     {% endif %}
 
+    {% if routes.known < routes.rides_total %}
     <p class="text-muted fine-print">Routes are known for {{ "{:,}".format(routes.known) }} of your {{ "{:,}".format(routes.rides_total) }} rides. Clipper doesn't always record the route you rode.</p>
+    {% endif %}
 </div>

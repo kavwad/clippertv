@@ -13,11 +13,13 @@ from clippertv.data.migrate import migrate
 from clippertv.data.queries import QueryLayer
 from clippertv.data.user_store import UserStore
 from clippertv.derive.rebuild import rebuild
+from clippertv.ingest.lyft_bike import read_download_bytes, store_download
 from clippertv.web import auth as web_auth
 from clippertv.web.cf_access import HEADER_NAME, AccessVerifier
 from clippertv.web.deps import get_queries, get_user_store
 from clippertv.web.main import app
 from clippertv.web.templating import static_url
+from tests.ingest.test_lyft_bike import DOWNLOAD
 
 
 class CountingDatabase(Database):
@@ -95,6 +97,18 @@ def test_page_carries_charts_rides_and_tables(env, rider):
     # Dashboard reads are batched: each statement is a round trip (the eighth
     # is the Muni lines tab).
     assert db.count <= 8
+
+
+def test_headline_says_rides_for_a_lyft_bike_only_rider(env, rider):
+    store, conn, _db = env
+    assert "’s <em>transit</em>" in _client(rider).get("/").text
+
+    biker = store.create_user("b@example.com")
+    db = Database(lambda: conn)
+    store_download(db, biker.id, read_download_bytes(DOWNLOAD.encode()))
+    rebuild(db)
+    page = _client(biker).get("/").text
+    assert "’s <em>rides</em>" in page
 
 
 def test_freshness_moves_when_new_rides_land(env, rider):

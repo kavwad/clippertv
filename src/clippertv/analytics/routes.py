@@ -1,7 +1,7 @@
 """The routes a rider takes, on every system, and how much of each they've seen.
 
 A route is a bus or streetcar line ("Muni 7", "AC Transit 6") or, on systems
-you tap in and out of (BART, Caltrain, ferries), a pair of stations taken in
+you tap on and off at (BART, Caltrain, ferries), a pair of stations taken in
 either direction. Clipper names the line for most bus rides and both stations
 for most train rides; rides without one count toward the total only.
 """

@@ -146,6 +146,8 @@ def _dashboard_context(
             "costs": _buckets_to_chartjs(monthly, value="fare"),
         },
         "stats": stats_dict,
+        # Someone with only Lyft Bike rides gets "Name's rides", not "transit".
+        "bike_only": all(b.category == LYFT_BIKE for b in raw_monthly if b.count),
         "most_used_count": most_used_count,
         "saved_month": month_saved,
         "saved_year": year_saved,
@@ -269,18 +271,34 @@ def get_comparison_data(
 ):
     """Return comparison chart data as JSON for Chart.js.
 
-    Compares monthly trip totals between the authenticated user and the
+    Compares monthly ride totals between the authenticated user and the
     people they've linked with (mutual, accepted shares only), one line per
     person summing all of that person's cards. The viewer is listed first.
     With no links yet, falls back to comparing the viewer's own cards, one
-    line per card name.
+    line per card name. Transit is the top level; Lyft Bike is a race of its
+    own under ``bike``, and a person keeps their color in both.
     """
-    people = store.get_comparison_accounts(user.id)
+    colors: dict[str, str] = {}
+    transit = _comparison_chart(user, store, ql, colors, lyft=False)
+    return {**transit, "bike": _comparison_chart(user, store, ql, colors, lyft=True)}
+
+
+def _comparison_chart(
+    user: User,
+    store: UserStore,
+    ql: QueryLayer,
+    colors: dict[str, str],
+    *,
+    lyft: bool,
+) -> dict:
+    """One comparison chart's labels and datasets; ``colors`` is shared."""
+    people = store.get_comparison_accounts(user.id, lyft=lyft)
     if not people:
         return {"labels": [], "datasets": []}
 
     rider_counts: dict[str, list[tuple[str, int]]] = {}
-    if [u.id for u, _ in people] == [user.id]:
+    # Alone, transit compares the rider's own cards (one Lyft Bike card each).
+    if not lyft and [u.id for u, _ in people] == [user.id]:
         card_accounts: dict[str, list[str]] = defaultdict(list)
         for card in store.get_user_clipper_cards(user.id):
             if card.kind != "lyft":
@@ -300,8 +318,8 @@ def get_comparison_data(
     labels = [_format_period(p) for p in periods]
     datasets = []
 
-    for i, name in enumerate(rider_counts):
-        color = RIDER_COLORS[i % len(RIDER_COLORS)]
+    for name in rider_counts:
+        color = colors.setdefault(name, RIDER_COLORS[len(colors) % len(RIDER_COLORS)])
         rider_points = {p.period: p.count for p in points if p.rider_name == name}
         datasets.append(
             {

@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
+from clippertv import logs
 from clippertv.config import EnvConfig
 from clippertv.data.db import Database
 from clippertv.derive.background import request_rebuild
@@ -45,6 +46,7 @@ async def inbound_email(request: Request, db: Database = Depends(get_db)):
         if len(raw) > MAX_MESSAGE_BYTES:
             return JSONResponse({"error": "too big"}, status_code=413)
     outcome = await run_in_threadpool(receive, db, recipient, raw, EnvConfig.TAP_DOMAIN)
+    logs.annotate(tap_outcome=outcome, tap_bytes=len(raw))
     if outcome == "stored":
         await run_in_threadpool(request_rebuild)
     status = 404 if outcome == "unknown-address" else 200

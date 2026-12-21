@@ -8,12 +8,11 @@ CSRF check never touch the database.
 
 from __future__ import annotations
 
-import logging
-
 from fastapi import Depends, Request
 from fastapi.responses import RedirectResponse, Response
 from starlette.requests import HTTPConnection
 
+from clippertv import logs
 from clippertv.config import EnvConfig
 from clippertv.data.models import ClipperCard, User
 from clippertv.data.user_store import UserStore
@@ -21,8 +20,6 @@ from clippertv.web.cf_access import COOKIE_NAME as ACCESS_COOKIE
 from clippertv.web.cf_access import HEADER_NAME as ACCESS_HEADER
 from clippertv.web.cf_access import AccessVerifier
 from clippertv.web.deps import get_user_store
-
-log = logging.getLogger(__name__)
 
 
 class AccessIdentity:
@@ -48,7 +45,11 @@ class AccessIdentity:
         if verifier is None:
             if EnvConfig.CF_ACCESS_TEAM_DOMAIN or EnvConfig.CF_ACCESS_AUD:
                 # Half-configured Access: fail closed rather than fall back.
-                log.error("Set both CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD")
+                logs.annotate(auth={"misconfigured": True})
+                logs.error(
+                    "auth.misconfigured",
+                    message="Set both CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD",
+                )
                 return None
             # Not behind Cloudflare Access: only local dev may stand in an email.
             dev_email = EnvConfig.DEV_AUTH_EMAIL
@@ -87,6 +88,8 @@ def current_user(
     email = identity.email_for(request)
     user = _user_store(request).get_or_create_user_by_email(email) if email else None
     request.state.user = user
+    if user is not None:
+        logs.annotate(user_id=user.id)
     return user
 
 

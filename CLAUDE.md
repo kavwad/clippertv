@@ -127,6 +127,28 @@ Counts are boardings (every tap-on, $0 transfers included); journeys are a separ
 - `static/` - `dashboard.js`, `style.css`, `vendor/` (Chart.js, htmx, served by the app, not a CDN). `static_files.py` caches `?v=` fingerprinted files for a year
 - `templates/` - Jinja2 templates with Chart.js and HTMX
 
+### Logging (`src/clippertv/logs.py`)
+One logger and **wide events** (the `logging-best-practices` skill in `.claude/skills/`): each
+unit of work emits one structured line when it ends, not a trail of messages. `logs.event(name)`
+opens one (timed; an exception marks it `outcome=error` with the traceback); code underneath adds
+to the open event with `logs.annotate()` / `logs.incr()` / `logs.fail()`. Events: `request` (one
+per web request, from `web/request_log.py`; `request_id` is Cloudflare's `cf-ray`; the route's
+pattern, status, `user_id`, query parameter names only), `ingest.run`, `ingest.user` (one per
+fetch attempt), `ingest.cron` (what the health check was told), `rebuild`, `keep_warm`,
+`lyft.import`, `stations.refresh`. `Database` counts `db.statements` / `db.ms` onto whatever
+event is open. Every line carries `service`, `environment` (production/preview/local),
+`commit` (`GIT_COMMIT`, baked into the Modal image at deploy), `region` and `instance`.
+Each process calls `logs.configure(service)` once. JSON lines, or `key=value` text on a terminal
+or with `LOG_FORMAT=text`. Two levels: info, and error for something that needs a look. Never
+log Clipper sign-in emails, passwords, tokens or email bodies: riders are their user id.
+CLI reports (`clippertv-migrate`, `clippertv-stations check`) print for a person, not logs.
+**Paging** (`paging.py`): in production, an outermost event that ends in error (a 5xx request,
+the ingest cron, a rebuild or first import on its own), or one during which `logs.error` was
+called, POSTs the event to the "ClipperTV on-call" scheduled task's API trigger (`ONCALL_URL`,
+`ONCALL_TOKEN`), which starts a thread in the project to diagnose it and open a fix PR. Same
+error at most once an hour per container; nothing pages when they're unset, in the preview or
+locally.
+
 ### Configuration (`src/clippertv/config.py`)
 - `AppConfig` - App settings (transit categories, colors)
 - `EnvConfig` - Environment variables (DB, JWT, encryption keys)
@@ -196,7 +218,8 @@ uv run modal run modal_app.py::ingest --only kavwad   # one user only
   (uv_sync installs deps but not the local package).
 - **Secrets**: a Modal secret named `clippertv` supplies `TURSO_DATABASE_URL`,
   `TURSO_AUTH_TOKEN`, `ENCRYPTION_KEY`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `APP_URL`, `INBOUND_SECRET`
-  (shared with the tap-email Worker) (+ optional `HEALTHCHECK_URL`).
+  (shared with the tap-email Worker) (+ optional `HEALTHCHECK_URL`, and `ONCALL_URL` /
+  `ONCALL_TOKEN` for paging).
 - **Public URL**: `https://clippertv.app` via a Cloudflare Worker reverse
   proxy (Modal gates custom domains behind a paid plan; the Worker fetches the
   `*.modal.run` origin so SNI/Host are correct and rewrites redirect headers).
