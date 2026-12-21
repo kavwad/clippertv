@@ -984,21 +984,10 @@ h2 {
     max-width: 250px;
 }
 
-.mini-badges {
-    margin-left: 0;
-    gap: 5px;
-}
-
-.mini-badges i {
-    min-width: 1.75em;
-    height: 1.75em;
-    font-size: 0.76em;
-}
-
 .mini-cov-row {
     width: 100%;
     display: grid;
-    grid-template-columns: 5.8rem 1fr;
+    grid-template-columns: 7rem 1fr;
     align-items: center;
     gap: 10px;
     font-size: 0.78rem;
