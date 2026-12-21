@@ -858,11 +858,6 @@ h2 {
     transform: translateX(3px);
 }
 
-.splash-note {
-    font-size: 0.8rem;
-    color: var(--faint);
-}
-
 .splash-systems {
     list-style: none;
     display: flex;
@@ -2435,9 +2430,6 @@ tbody tr:hover td {
         width: 100%;
         justify-content: center;
         padding-block: 0.85rem;
-    }
-    .splash-note {
-        text-align: center;
     }
     .splash-systems {
         gap: 8px 14px;
