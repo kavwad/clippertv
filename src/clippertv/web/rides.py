@@ -29,7 +29,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 
 from clippertv.analytics.categories import kept_categories
-from clippertv.analytics.routes import trip_name
+from clippertv.analytics.routes import station_name, trip_name
 from clippertv.analytics.transfers import discounted_transfer
 from clippertv.config import LOCAL_TZ, config
 from clippertv.data.domain import AggregateBucket, Purchase, Ride
@@ -62,6 +62,8 @@ class Filters:
     category: str | None = None
     location: str | None = None
     card: str | None = None
+    operator: str | None = None
+    station: str | None = None
     line: str | None = None
     trip: str | None = None
 
@@ -72,6 +74,8 @@ class Filters:
             "category": self.category,
             "location": self.location,
             "card": self.card,
+            "operator": self.operator,
+            "station": self.station,
             "line": self.line,
             "trip": self.trip,
             **extra,
@@ -85,6 +89,8 @@ class Filters:
             or self.category
             or self.location
             or self.card
+            or self.operator
+            or self.station
             or self.line
             or self.trip
         )
@@ -167,6 +173,8 @@ def _page(
         modes=modes,
         exclude_modes=exclude,
         location=filters.location,
+        operator=filters.operator,
+        station=filters.station,
         line=_parse_line(filters.line),
         trip=_parse_trip(filters.trip),
     )
@@ -188,6 +196,8 @@ def _filters(
     category: str | None = Query(None, max_length=60),
     location: str | None = Query(None, max_length=120),
     card: str | None = Query(None, max_length=40),
+    operator: str | None = Query(None, max_length=60),
+    station: str | None = Query(None, max_length=80),
     line: str | None = Query(None, max_length=60),
     trip: str | None = Query(None, max_length=120),
     year: str | None = Query(None, max_length=4),
@@ -200,6 +210,8 @@ def _filters(
         category=category or None,
         location=(location or "").strip() or None,
         card=card or None,
+        operator=(operator or "").strip() or None,
+        station=(station or "").strip() or None,
         line=(line or "").strip() or None,
         trip=(trip or "").strip() or None,
     )
@@ -346,8 +358,10 @@ def _panel(
         part
         for part in (
             filters.category,
+            filters.operator if not filters.category else None,
             _line_title(filters.line),
             _trip_title(filters.trip),
+            station_name(filters.station) if filters.station else None,
             filters.location,
             page.cards.get(filters.card) if filters.card else None,
         )
@@ -367,7 +381,7 @@ def _panel(
 
     count, fares = ql.ride_totals(page.accounts, page.where)
     ctx["total"] = {"count": count, "fares": fares}
-    if filters.period and not filters.location:
+    if filters.period and not filters.location and not filters.station:
         start, end = period_span(filters.period)
         ctx["passes"] = [
             p
@@ -410,6 +424,8 @@ def _form(
         "month": period[5:7],
         "location": filters.location or "",
         "card": filters.card or "",
+        "operator": filters.operator or "",
+        "station": filters.station or "",
         "line": filters.line or "",
         "trip": filters.trip or "",
     }

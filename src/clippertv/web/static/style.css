@@ -492,6 +492,7 @@ h2 {
     align-items: center;
     justify-content: flex-end;
     pointer-events: none;
+    overflow: clip;
     z-index: 0;
 }
 
@@ -1387,22 +1388,16 @@ h2 {
 }
 
 .ride-day h3 {
-    display: flex;
-    align-items: center;
-    gap: 12px;
     font-size: 0.78rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.08em;
     color: var(--date);
-    margin: 22px 0 6px;
+    margin: 22px 0 8px;
 }
 
-.ride-day h3::after {
-    content: "";
-    flex: 1;
-    height: 1px;
-    background: var(--hairline);
+.ride-day:first-child h3 {
+    margin-top: 8px;
 }
 
 .ride {
@@ -1415,6 +1410,11 @@ h2 {
     border-left: 3px solid var(--mode, var(--rule));
     cursor: pointer;
     transition: background-color 140ms ease;
+}
+
+.ride-day + .ride,
+.ride-list > .ride:first-child {
+    border-top: 1px solid var(--hairline);
 }
 
 .ride:hover {
@@ -1441,6 +1441,7 @@ h2 {
     grid-column: 2;
     display: inline-flex;
     align-items: center;
+    min-height: 22px;
     padding-top: 1px;
 }
 
@@ -1485,6 +1486,20 @@ h2 {
     text-underline-offset: 3px;
 }
 
+.cell-link.badge-btn {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
+}
+
+.cell-link.badge-btn:hover {
+    text-decoration: none;
+}
+
+.cell-link.badge-btn:hover .agency-badge {
+    filter: brightness(1.08);
+}
+
 .ride-meta {
     grid-column: 4;
     display: inline-flex;
@@ -1492,7 +1507,8 @@ h2 {
     justify-content: flex-end;
     gap: 8px;
     white-space: nowrap;
-    padding-top: 2px;
+    min-height: 22px;
+    padding-top: 1px;
     min-width: 0;
 }
 
@@ -1541,7 +1557,7 @@ h2 {
     align-items: center;
     justify-content: center;
     width: 16px;
-    height: 20px;
+    height: 22px;
     padding: 0;
     margin-top: 1px;
     border: none;
@@ -2937,11 +2953,29 @@ tbody tr:hover td {
     border-bottom: 1px solid var(--hairline);
 }
 
+.highlight-link {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+}
+
+.route-systems li .badge-btn {
+    justify-self: start;
+    max-width: 100%;
+    overflow: hidden;
+}
+
 .route-systems li .agency-badge {
     justify-self: start;
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+.route-systems li .cov-num {
+    justify-self: end;
+    text-align: right;
 }
 
 .route-coverage li:last-child,
@@ -3062,11 +3096,6 @@ tbody tr:hover td {
     letter-spacing: 0;
     /* a darker rim so yellow holds its edge on the cream page */
     box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.22);
-    transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.routes-table .cell-link:hover .route-lines i {
-    transform: translateY(-1px);
 }
 
 .routes-table tbody tr:hover td {

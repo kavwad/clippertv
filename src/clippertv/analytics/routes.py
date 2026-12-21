@@ -100,6 +100,7 @@ class RouteSummary:
     systems: int  # operators ridden
     systems_total: int  # operators that take Clipper
     top_station: tuple[str, str, int] | None  # (system, name, rides in or out)
+    top_station_id: str | None = None
     system_totals: list[tuple[str, int]] = field(default_factory=list)
 
 
@@ -186,6 +187,7 @@ def summarize(rows: Iterable[tuple]) -> RouteSummary | None:
         ),
         key=lambda s: (-s.total, s.first),
     )
+    top_st = _top_station(at_station)
     return RouteSummary(
         routes=routes,
         years=sorted({y for s in routes for y in s.by_year})[-YEARS_SHOWN:],
@@ -197,7 +199,8 @@ def summarize(rows: Iterable[tuple]) -> RouteSummary | None:
         latest_year=latest,
         systems=len(systems & _CLIPPER_SYSTEMS),
         systems_total=len(_CLIPPER_SYSTEMS),
-        top_station=_top_station(at_station),
+        top_station=top_st[:3] if top_st else None,
+        top_station_id=top_st[3] if top_st else None,
         system_totals=sorted(system_rides.items(), key=lambda kv: (-kv[1], kv[0])),
     )
 
@@ -218,7 +221,7 @@ def _top_station(at_station: dict[tuple[str, str], int]):
     if not at_station:
         return None
     (op, sid), n = max(sorted(at_station.items()), key=lambda kv: kv[1])
-    return op, station_name(sid), n
+    return op, station_name(sid), n, sid
 
 
 def _stat(key: tuple, total: int, first: str, by_year, by_mode) -> RouteStat:

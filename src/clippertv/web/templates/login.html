@@ -84,3 +84,25 @@
     </section>
 </div>
 {% endblock %}
+
+{% block scripts %}
+<script>
+    if (matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+        const hero = document.querySelector('.panorama');
+        const scene = hero && hero.querySelector('.bay-scene');
+        if (hero && scene) {
+            let raf = 0;
+            const update = () => {
+                raf = 0;
+                const span = Math.max(240, hero.offsetHeight + 80);
+                const p = Math.max(0, Math.min(1, window.scrollY / span));
+                scene.style.transform = `translate3d(0, ${(p * 26).toFixed(1)}px, 0)`;
+            };
+            window.addEventListener('scroll', () => {
+                if (!raf) raf = requestAnimationFrame(update);
+            }, { passive: true });
+            update();
+        }
+    }
+</script>
+{% endblock %}

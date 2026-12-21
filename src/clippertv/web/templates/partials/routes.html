@@ -17,7 +17,7 @@
         {% set s = routes.newest %}
         <div class="highlight-cell">
             <dt><span>Newest route</span><span class="scope-note">{{ s.first.strftime("%b %Y") }}</span></dt>
-            <dd class="highlight-primary">{% include "partials/route_name.html" %}</dd>
+            <dd class="highlight-primary"><button type="button" class="cell-link highlight-link" data-rides="{{ s.rides|urlencode }}" title="Rides on {{ s.label }}">{% include "partials/route_name.html" %}</button></dd>
         </div>
         {% if routes.top_station %}
         {% set st_system, st_name, st_taps = routes.top_station %}
@@ -25,9 +25,17 @@
         <div class="highlight-cell">
             <dt><span>Top station</span><span class="scope-note">All time</span></dt>
             <dd class="highlight-primary">
+                {% if routes.top_station_id %}
+                <button type="button" class="cell-link highlight-link" data-rides="{{ {'station': routes.top_station_id}|urlencode }}" title="Rides at {{ st_name }}">
+                    <span class="agency-badge{% if is_light_color(_st_col) %} is-light{% endif %}" style="--agency: {{ _st_col }}" title="{{ st_system }}">{{ agency_label(st_system) }}</span>
+                    <strong>{{ st_name }}</strong>
+                    <span class="highlight-stat">{{ "{:,}".format(st_taps) }} rides</span>
+                </button>
+                {% else %}
                 <span class="agency-badge{% if is_light_color(_st_col) %} is-light{% endif %}" style="--agency: {{ _st_col }}" title="{{ st_system }}">{{ agency_label(st_system) }}</span>
                 <strong>{{ st_name }}</strong>
                 <span class="highlight-stat">{{ "{:,}".format(st_taps) }} rides</span>
+                {% endif %}
             </dd>
         </div>
         {% endif %}
@@ -39,7 +47,7 @@
             <ul>
                 {% for c in routes.collections %}
                 <li{% if loop.index > shown %} class="route-fact-more"{% endif %} style="--mode: {{ agency_color(c.system) }}">
-                    <span class="cov-label" title="{{ c.system }} {{ c.unit }}">{{ c.label }}</span>
+                    <button type="button" class="cell-link cov-label" data-rides="{{ {'operator': c.system}|urlencode }}" title="{{ c.system }} rides">{{ c.label }}</button>
                     <span class="cov-bar">{% if c.total %}<i style="width: {{ (100 * c.seen / c.total)|round(1) }}%"></i>{% endif %}</span>
                     <span class="cov-num"><strong>{{ c.seen }}</strong>{% if c.total %} of {{ c.total }}{% endif %}</span>
                 </li>
@@ -59,9 +67,9 @@
                 {% for sys, count in routes.system_totals %}
                 {% set _sys_col = agency_color(sys) %}
                 <li{% if loop.index > shown %} class="route-fact-more"{% endif %} style="--mode: {{ _sys_col }}">
-                    <span class="agency-badge{% if is_light_color(_sys_col) %} is-light{% endif %}" style="--agency: {{ _sys_col }}" title="{{ sys }}">{{ agency_label(sys) }}</span>
+                    <button type="button" class="cell-link badge-btn" data-rides="{{ {'operator': sys}|urlencode }}" title="{{ sys }} rides"><span class="agency-badge{% if is_light_color(_sys_col) %} is-light{% endif %}" style="--agency: {{ _sys_col }}">{{ agency_label(sys) }}</span></button>
                     <span class="cov-bar"><i style="width: {{ (100 * count / max_sys)|round(1) if max_sys else 0 }}%"></i></span>
-                    <span class="cov-num"><strong>{{ "{:,}".format(count) }}</strong></span>
+                    <button type="button" class="cell-link cov-num" data-rides="{{ {'operator': sys}|urlencode }}" title="{{ sys }} rides"><strong>{{ "{:,}".format(count) }}</strong></button>
                 </li>
                 {% endfor %}
             </ul>
@@ -89,14 +97,14 @@
                 {% for s in routes.routes %}
                 {% set _row_col = agency_color(s.system) %}
                 <tr{% if loop.index > page_size %} class="route-more"{% endif %}{% if s in routes.new_routes %} data-new{% endif %} style="--mode: {{ config_color(s.category) }}">
-                    <td class="col-agency"><span class="agency-badge{% if is_light_color(_row_col) %} is-light{% endif %}" style="--agency: {{ _row_col }}" title="{{ s.system }}">{{ agency_label(s.system) }}</span></td>
+                    <td class="col-agency"><button type="button" class="cell-link badge-btn" data-rides="{{ {'operator': s.system}|urlencode }}" title="{{ s.system }} rides"><span class="agency-badge{% if is_light_color(_row_col) %} is-light{% endif %}" style="--agency: {{ _row_col }}">{{ agency_label(s.system) }}</span></button></td>
                     <td class="col-route"><button type="button" class="cell-link" data-rides="{{ s.rides|urlencode }}" title="{{ s.label }}">{% if s.code %}<strong>{{ s.code }}</strong>{% if s.name %} {{ s.name }}{% endif %}{% else %}{{ s.name }}{% endif %}{% if s.lines %} <span class="route-lines" title="{{ s.lines|map(attribute='line')|join(', ') }}">{% for b in s.lines %}<i class="{{ 'is-light' if b.dark_text }}" style="--line: {{ b.color }}" aria-label="{{ b.line }}">{{ b.text }}</i>{% endfor %}</span>{% endif %}</button></td>
                     {% for y in routes.years %}
                     {% set n = s.by_year.get(y) %}
                     <td class="col-year{% if not n %} is-empty{% endif %}" data-label="{{ y }}">{% if n %}<button type="button" class="cell-link" data-rides="{{ dict(s.rides, period=y)|urlencode }}" title="{{ s.label }}, {{ y }}">{{ "{:,}".format(n) }}</button>{% else %}-{% endif %}</td>
                     {% endfor %}
-                    <td class="col-total">{{ "{:,}".format(s.total) }}</td>
-                    <td class="col-first">{{ s.first.strftime("%b %Y") }}</td>
+                    <td class="col-total"><button type="button" class="cell-link" data-rides="{{ s.rides|urlencode }}" title="{{ s.label }}, all time">{{ "{:,}".format(s.total) }}</button></td>
+                    <td class="col-first"><button type="button" class="cell-link" data-rides="{{ dict(s.rides, period=s.first.strftime('%Y-%m'))|urlencode }}" title="{{ s.label }}, {{ s.first.strftime('%b %Y') }}">{{ s.first.strftime("%b %Y") }}</button></td>
                 </tr>
                 {% endfor %}
             </tbody>

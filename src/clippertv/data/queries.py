@@ -77,6 +77,8 @@ class RideFilter:
     modes: Sequence[str] = ()
     exclude_modes: Sequence[str] = ()
     location: str | None = None
+    operator: str | None = None
+    station: str | None = None
     line: tuple[str, str] | None = None
     trip: tuple[str, str] | None = None
 
@@ -100,6 +102,12 @@ class RideFilter:
         if self.location:
             sql.append(f"({col}location = ? OR {col}end_location = ?)")
             params.extend([self.location, self.location])
+        if self.operator:
+            sql.append(f"{col}operator = ?")
+            params.append(self.operator)
+        if self.station:
+            sql.append(f"({col}station_id = ? OR {col}end_station_id = ?)")
+            params.extend([self.station, self.station])
         if self.line:
             sql.append(f"{col}operator = ? AND {col}route = ?")
             params.extend(self.line)

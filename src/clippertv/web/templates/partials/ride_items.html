@@ -5,7 +5,7 @@
 {% endif %}
 <li class="ride{% if r.transfer %} is-transfer{% endif %}" style="--mode: {{ r.color }}">
     <span class="ride-time">{{ r.time or "" }}</span>
-    <span class="ride-mode"><span class="agency-badge{% if is_light_color(r.color) %} is-light{% endif %}" style="--agency: {{ r.color }}" title="{{ r.mode }}">{{ agency_label(r.mode) }}</span></span>
+    <span class="ride-mode"><button type="button" class="cell-link badge-btn" data-rides="{{ {'category': r.mode}|urlencode }}" title="{{ r.mode }} rides"><span class="agency-badge{% if is_light_color(r.color) %} is-light{% endif %}" style="--agency: {{ r.color }}">{{ agency_label(r.mode) }}</span></button></span>
     <span class="ride-where">
         {%- if r.route %}<button type="button" class="ride-stop ride-line" data-rides="{{ {'line': r.line_filter}|urlencode }}" title="Rides on the {{ r.route }}"><b>{{ r.route }}</b>{% if r.line %} {{ r.line }}{% endif %}</button>
         {%- elif r.unknown_line %}<span class="ride-line is-unknown">Unknown line</span>{% endif %}

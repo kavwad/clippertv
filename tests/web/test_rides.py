@@ -390,3 +390,31 @@ def test_card_name_hidden_when_redundant(store):
         client.get("/partials/rides", params={"period": "2026-11", "card": "501"}).text
     )
     assert "ride-card" not in filtered
+
+
+def test_operator_and_station_filters(store):
+    user = store.create_user("filters@example.com")
+    store.set_clipper_credentials(user.id, "filters-clipper@example.com", "pw")
+    store.discover_and_sync_cards(user.id, ["601"])
+    _ingest(
+        store,
+        "601",
+        [
+            ("1", "2026-11-03T08:00:00", "BART", "Fruitvale", "16th St Mission", 4.4),
+            ("2", "2026-11-03T09:00:00", "Muni", "Castro", None, 2.85),
+        ],
+    )
+    client = _client(user)
+    by_op = client.get("/api/rides", params={"operator": "Muni"}).json()["rides"]
+    assert [r["operator"] for r in by_op] == ["Muni"]
+
+    by_station = client.get("/api/rides", params={"station": "bart:FTVL"}).json()[
+        "rides"
+    ]
+    assert [r["operator"] for r in by_station] == ["BART"]
+
+    html = client.get("/partials/rides", params={"station": "bart:FTVL"}).text
+    assert 'name="station" value="bart:FTVL"' in html
+    body = _list(html)
+    assert "Fruitvale" in body
+    assert "Castro" not in body

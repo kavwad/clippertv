@@ -518,8 +518,28 @@ function bindScrollReveals() {
     window.addEventListener('scroll', revealPassed, { passive: true });
 }
 
+// Smooth GPU-composited scroll parallax on the Bay SVG container.
+function bindScrollParallax() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let raf = 0;
+    function update() {
+        raf = 0;
+        const hero = document.querySelector('.panorama');
+        const scene = hero && hero.querySelector('.bay-scene');
+        if (!hero || !scene) return;
+        const span = Math.max(240, hero.offsetHeight + 80);
+        const progress = Math.max(0, Math.min(1, window.scrollY / span));
+        scene.style.transform = `translate3d(0, ${(progress * 26).toFixed(1)}px, 0)`;
+    }
+    window.addEventListener('scroll', () => {
+        if (!raf) raf = requestAnimationFrame(update);
+    }, { passive: true });
+    update();
+}
+
 // Scripts are deferred: the page has been parsed by the time this runs.
 if (window.Chart) loadCharts();
 animateHeroNumbers();
+bindScrollParallax();
 bindScrollReveals();
 watchFreshness();
