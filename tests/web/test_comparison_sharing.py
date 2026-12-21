@@ -257,7 +257,7 @@ def test_page_shows_signed_in_user_and_reauth_banner(store):
     user = _connected_user(store, "banner@example.com")
     store.set_needs_reauth(user.id, True)
     html = _client(store, user).get("/settings").text
-    assert "Tapped on as banner@example.com" in html
+    assert "Signed in as banner@example.com" in html
     assert "<span>Tap off</span>" in html
     html = _client(store, user).get("/").text
     assert "Your Clipper password needs updating" in html

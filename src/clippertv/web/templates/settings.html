@@ -225,7 +225,7 @@
 
 <section class="panel settings-section">
     <h2 class="panel-title">Account</h2>
-    <p class="text-muted">Tapped on as {{ user.email }}</p>
+    <p class="text-muted">Signed in as {{ user.email }}</p>
     <form hx-post="/settings/name"
           hx-swap="none"
           hx-on::after-request="if(event.detail.successful) this.querySelector('.save-status').textContent = 'Saved'"
@@ -246,7 +246,7 @@
 <section class="panel settings-section" id="your-data">
     <h2 class="panel-title">Your data</h2>
     <p class="text-muted">
-        ClipperTV keeps the email you tap on with, your Clipper email and password
+        ClipperTV keeps your sign-in email, your Clipper email and password
         (encrypted, and used only to download your ride history once a day),
         and the rides it imports. Friends you link with see your monthly ride
         counts, nothing else. The person who runs this site can see the
