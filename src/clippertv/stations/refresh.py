@@ -268,13 +268,17 @@ def build_reference(gtfs: dict[str, bytes], bay_wheels: bytes | None) -> Referen
         hops[(a, b)] = haversine_km(sa.lat, sa.lon, sb.lat, sb.lon)
 
     # Distances between the stations one Clipper operator serves: a ferry
-    # ride can't start at a BART station.
-    pairs: list[Distance] = []
+    # ride can't start at a BART station. Operators can share a station
+    # (Treasure Island's ferry docks at SF Bay Ferry's Ferry Building), so a
+    # pair two of them list is kept once.
+    by_pair: dict[tuple[str, str], Distance] = {}
     for systems in SYSTEMS.values():
         if "Bay Wheels" in systems:
             continue  # ~700 docks: bike distances come from coordinates
         group = [s for s in stations if s.system in systems]
-        pairs += distances(group, hops)
+        for d in distances(group, hops):
+            by_pair.setdefault((d.from_id, d.to_id), d)
+    pairs = list(by_pair.values())
 
     if bay_wheels is not None:
         stations += read_gbfs(bay_wheels, prefix="baywheels", system="Bay Wheels")

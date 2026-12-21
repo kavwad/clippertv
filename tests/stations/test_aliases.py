@@ -87,7 +87,7 @@ SEEN = {
         "San Mateo": "caltrain:san_mateo",
         "Sunnyvale": "caltrain:sunnyvale",
     },
-    "Ferry": {
+    "SF Bay Ferry": {
         "Alameda-Main St.": "sfbayferry:7208",
         "Main Street Alameda Ferry Term": "sfbayferry:7208",
         "Ferry Building /Downtown SF": "sfbayferry:7201",
@@ -102,7 +102,12 @@ SEEN = {
         "Vallejo Ferry Terminal": "sfbayferry:7212",
         "Mare Island": "sfbayferry:7213",
         "Mare Island Ferry Terminal": "sfbayferry:7213",
+    },
+    "Treasure Island Ferry": {
+        "Ferry Building/Downtown SF": "sfbayferry:7201",
         "Treasure Island": "tiferry:terminal",
+    },
+    "Golden Gate Ferry": {
         "Angel Island (GGF)": "ggferry:AIFT",
         "Angel Island": "ggferry:AIFT",
         "Larkspur (GGF)": "ggferry:LFT",
@@ -135,7 +140,7 @@ def test_every_alias_points_at_a_station_in_the_files(resolver):
 
 def test_the_same_name_on_another_operator_is_another_station(resolver):
     assert resolver.station("BART", "Richmond") == "bart:RICH"
-    assert resolver.station("Ferry", "Richmond") == "sfbayferry:7211"
+    assert resolver.station("SF Bay Ferry", "Richmond") == "sfbayferry:7211"
     assert resolver.station("Caltrain", "Millbrae") == "caltrain:place_MLBR"
 
 
@@ -150,25 +155,38 @@ def test_buses_and_unknown_places_have_no_station(resolver):
 def test_a_name_two_stations_share_is_not_guessed():
     twins = [
         Station("a:1", "SF Bay Ferry", "Pier 1", 0, 0, "1"),
-        Station("b:1", "Golden Gate Ferry", "Pier 1", 0, 0, "1"),
+        Station("b:1", "Treasure Island Ferry", "Pier 1", 0, 0, "1"),
     ]
-    assert Resolver(twins).station("Ferry", "Pier 1") is None
+    assert Resolver(twins).station("Treasure Island Ferry", "Pier 1") is None
 
 
 def test_golden_gate_route_code_names_the_end(resolver):
-    assert resolver.pair("Ferry", "Larkspur (GGF)", None, "L-SF") == (
+    assert resolver.pair("Golden Gate Ferry", "Larkspur (GGF)", None, "L-SF") == (
         "ggferry:LFT",
         "ggferry:SFFT",
     )
-    assert resolver.pair("Ferry", "SF Ferry (GGF)", None, "SF-A") == (
+    assert resolver.pair("Golden Gate Ferry", "SF Ferry (GGF)", None, "SF-A") == (
         "ggferry:SFFT",
         "ggferry:AIFT",
     )
     # A code that doesn't start where the rider tapped is ignored.
-    assert resolver.pair("Ferry", "Larkspur (GGF)", None, "SF-A") == (
+    assert resolver.pair("Golden Gate Ferry", "Larkspur (GGF)", None, "SF-A") == (
         "ggferry:LFT",
         None,
     )
+    # Only Golden Gate's codes name an end.
+    assert resolver.pair("SF Bay Ferry", "Oakland", None, "L-SF") == (
+        "sfbayferry:7209",
+        None,
+    )
+
+
+def test_ferries_keep_to_their_own_terminals(resolver):
+    assert resolver.station("Golden Gate Ferry", "Oakland") is None
+    assert resolver.station("SF Bay Ferry", "Larkspur (GGF)") is None
+    assert resolver.pair(
+        "Treasure Island Ferry", "Ferry Building/Downtown SF", "Treasure Island"
+    ) == ("sfbayferry:7201", "tiferry:terminal")
 
 
 def test_normalize():
