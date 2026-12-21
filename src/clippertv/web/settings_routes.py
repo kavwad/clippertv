@@ -134,7 +134,7 @@ def _render_sharing(
 
 
 _INVITE_MESSAGES = {
-    "invited": "Invite sent. They'll see it in Settings once they sign in.",
+    "invited": "Invite sent. They'll see it in Settings once they tap on.",
     "accepted": "They'd already invited you, so you're now linked.",
     "already_invited": "You've already invited that address.",
     "already_linked": "You're already linked with them.",
