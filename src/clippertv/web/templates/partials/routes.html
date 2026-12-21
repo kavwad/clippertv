@@ -102,14 +102,14 @@
             </tbody>
         </table>
     </div>
+    {% if routes.known < routes.rides_total %}
+    <p class="text-muted fine-print">Routes are known for {{ "{:,}".format(routes.known) }} of your {{ "{:,}".format(routes.rides_total) }} rides. Clipper doesn't always record the route you rode.</p>
+    {% endif %}
+
     {% if routes.routes|length > page_size %}
     {% set remaining = routes.routes|length - page_size %}
     <div class="more-bar">
         <button type="button" class="button button-secondary button-small button-more" data-show-more="routes-table" data-step="{{ page_size }}">Show {{ page_size if remaining > page_size else remaining }} more{% if remaining > page_size %} ({{ remaining }} left){% endif %}</button>
     </div>
-    {% endif %}
-
-    {% if routes.known < routes.rides_total %}
-    <p class="text-muted fine-print">Routes are known for {{ "{:,}".format(routes.known) }} of your {{ "{:,}".format(routes.rides_total) }} rides. Clipper doesn't always record the route you rode.</p>
     {% endif %}
 </div>
