@@ -29,13 +29,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 
 from clippertv.analytics.categories import kept_categories
-from clippertv.analytics.routes import trip_name
+from clippertv.analytics.routes import station_name, trip_name
 from clippertv.analytics.transfers import discounted_transfer
 from clippertv.config import LOCAL_TZ, config
 from clippertv.data.domain import AggregateBucket, Purchase, Ride
 from clippertv.data.models import ClipperCard, User
 from clippertv.data.queries import QueryLayer, RideFilter
-from clippertv.derive.build import BIKE_RESERVATION
+from clippertv.derive.build import BIKE_ACCOUNT_PREFIX, BIKE_RESERVATION
 from clippertv.derive.modes import MUNI_BUS, NO_LINE, csv_muni_route, line_name
 from clippertv.web.auth import require_auth, visible_cards
 from clippertv.web.deps import get_queries
@@ -62,6 +62,8 @@ class Filters:
     category: str | None = None
     location: str | None = None
     card: str | None = None
+    operator: str | None = None
+    station: str | None = None
     line: str | None = None
     trip: str | None = None
 
@@ -72,6 +74,8 @@ class Filters:
             "category": self.category,
             "location": self.location,
             "card": self.card,
+            "operator": self.operator,
+            "station": self.station,
             "line": self.line,
             "trip": self.trip,
             **extra,
@@ -85,6 +89,8 @@ class Filters:
             or self.category
             or self.location
             or self.card
+            or self.operator
+            or self.station
             or self.line
             or self.trip
         )
@@ -167,6 +173,8 @@ def _page(
         modes=modes,
         exclude_modes=exclude,
         location=filters.location,
+        operator=filters.operator,
+        station=filters.station,
         line=_parse_line(filters.line),
         trip=_parse_trip(filters.trip),
     )
@@ -188,6 +196,8 @@ def _filters(
     category: str | None = Query(None, max_length=60),
     location: str | None = Query(None, max_length=120),
     card: str | None = Query(None, max_length=40),
+    operator: str | None = Query(None, max_length=60),
+    station: str | None = Query(None, max_length=80),
     line: str | None = Query(None, max_length=60),
     trip: str | None = Query(None, max_length=120),
     year: str | None = Query(None, max_length=4),
@@ -200,6 +210,8 @@ def _filters(
         category=category or None,
         location=(location or "").strip() or None,
         card=card or None,
+        operator=(operator or "").strip() or None,
+        station=(station or "").strip() or None,
         line=(line or "").strip() or None,
         trip=(trip or "").strip() or None,
     )
@@ -346,8 +358,10 @@ def _panel(
         part
         for part in (
             filters.category,
+            filters.operator if not filters.category else None,
             _line_title(filters.line),
             _trip_title(filters.trip),
+            station_name(filters.station) if filters.station else None,
             filters.location,
             page.cards.get(filters.card) if filters.card else None,
         )
@@ -367,7 +381,7 @@ def _panel(
 
     count, fares = ql.ride_totals(page.accounts, page.where)
     ctx["total"] = {"count": count, "fares": fares}
-    if filters.period and not filters.location:
+    if filters.period and not filters.location and not filters.station:
         start, end = period_span(filters.period)
         ctx["passes"] = [
             p
@@ -410,6 +424,8 @@ def _form(
         "month": period[5:7],
         "location": filters.location or "",
         "card": filters.card or "",
+        "operator": filters.operator or "",
+        "station": filters.station or "",
         "line": filters.line or "",
         "trip": filters.trip or "",
     }
@@ -499,31 +515,33 @@ def _day_label(day: date, today: date) -> str:
     return label if day.year == today.year else f"{label}, {day.year}"
 
 
-def _fare(r: Ride) -> tuple[str, str | None]:
-    """Fare text and an optional note: transfers and $0 rides say so.
+def _fare(r: Ride) -> tuple[str, str | None, str | None]:
+    """Fare text, full note, and short pill note: transfers and $0 rides say so.
 
     Only a boarding that could have had a transfer discount is called a
     transfer: before regional transfers began, a BART ride after Muni was
     simply a full fare.
     """
     if discounted_transfer(r) and r.fare == 0:
-        return "Free", "Transfer"
+        return "Free", "Free transfer", "Xfer"
     if discounted_transfer(r):
-        return f"${r.fare:,.2f}", "Transfer"
+        return f"${r.fare:,.2f}", "Discounted transfer", "Xfer"
     if r.fare == 0:
-        return "$0", "No fare charged"
-    return f"${r.fare:,.2f}", None
+        return "$0", "No fare charged", None
+    return f"${r.fare:,.2f}", None, None
 
 
 def _items(page: Page, *, last_day: str | None, today: date | None = None) -> list:
     """Rows for the template: one per ride, each saying if it starts a day."""
     today = today or datetime.now(LOCAL_TZ).date()
-    show_card = len(page.cards) > 1
+    non_bike_cards = [a for a in page.cards if not a.startswith(BIKE_ACCOUNT_PREFIX)]
+    show_card = len(non_bike_cards) > 1 and not page.filters.card
     items = []
     prev = last_day
     for r in page.rides:
         day = r.ts.date().isoformat()
-        fare, note = _fare(r)
+        fare, note, short_note = _fare(r)
+        is_xfer = discounted_transfer(r)
         line = _line(r)
         # The CSV puts a Muni line's name where the stop would be.
         names_line = (line is not None and csv_muni_route(r.location) == r.route) or (
@@ -531,14 +549,27 @@ def _items(page: Page, *, last_day: str | None, today: date | None = None) -> li
         )
         if r.source == "manual":
             note = "Added manually" if note is None else f"{note}, added manually"
+            short_note = short_note or "Manual"
         if r.fare_estimated:
-            fare, note = f"~{fare}", "Estimated"
-        card = page.cards.get(r.account_number)
+            note = "Estimated fare"
+            short_note = "Est."
+        raw_card = page.cards.get(r.account_number)
+        is_bike_acct = r.account_number.startswith(BIKE_ACCOUNT_PREFIX)
+        # Hide card when redundant: filtered to one card, only one transit card,
+        # Lyft Bike pseudo-account, or a card named identically to its mode.
+        card = (
+            raw_card
+            if show_card and not is_bike_acct and raw_card and raw_card != r.mode
+            else None
+        )
+        day_label = _day_label(r.ts.date(), today)
         items.append(
             {
                 "day": day,
-                "day_label": _day_label(r.ts.date(), today) if day != prev else None,
+                "day_label": day_label if day != prev else None,
+                "day_full": day_label,
                 "time": _clock(r.ts) if r.source != "manual" else None,
+                "operator": r.operator,
                 "mode": r.mode,
                 "route": _route(r),
                 "line": line,
@@ -549,9 +580,10 @@ def _items(page: Page, *, last_day: str | None, today: date | None = None) -> li
                 "end": _stop(r.end_location),
                 "fare": fare,
                 "note": note,
+                "short_note": short_note,
+                "is_xfer": is_xfer,
                 "transfer": r.transfer,
-                # A card named like its mode (the Lyft Bike card) would repeat it.
-                "card": card if show_card and card != r.mode else None,
+                "card": card,
             }
         )
         prev = day

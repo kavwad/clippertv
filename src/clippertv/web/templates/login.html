@@ -1,9 +1,108 @@
 {% extends "base.html" %}
 
 {% block content %}
-<div class="panorama">
-    <h1>Your ride <em>history</em></h1>
-    <p>Track your rides and fares across the Bay Area.</p>
-    <a class="button" href="{{ sign_in_url }}">Sign in</a>
+<div class="splash">
+    <section class="panorama is-splash" aria-label="ClipperTV overview">
+        <p class="eyebrow">Bay Area transit log</p>
+        <h1>Your ride <em>history</em></h1>
+        <div class="panorama-art">{% include "partials/bay_svg.html" %}</div>
+        <div class="splash-body">
+            <p class="splash-lead">Every tap across BART, Muni, Caltrain, ferries, and Lyft Bike—tallied month by month from your Clipper card.</p>
+            <div class="splash-actions">
+                <a class="button button-cta" href="{{ sign_in_url }}">Sign in</a>
+                <span class="splash-note">Invite-only via Cloudflare Access</span>
+            </div>
+        </div>
+    </section>
+
+    <ul class="splash-systems" aria-label="Supported Bay Area transit systems">
+        <li style="--dot: #258BB4">BART</li>
+        <li style="--dot: #DF5134">Muni</li>
+        <li style="--dot: #165755">Caltrain</li>
+        <li style="--dot: #59934F">AC Transit</li>
+        <li style="--dot: #67C7C2">SF Bay Ferry</li>
+        <li style="--dot: #E58041">Golden Gate</li>
+        <li style="--dot: #29588C">VTA</li>
+        <li style="--dot: #6CA044">SMART</li>
+        <li style="--dot: #9B4F8C">Lyft Bike</li>
+    </ul>
+
+    <section class="splash-features" aria-label="What ClipperTV tracks">
+        <article class="splash-feature">
+            <div class="mini-viz mini-chart" aria-hidden="true">
+                <span class="mini-col"><i style="--h: 34%; --c: #DF5134"></i><i style="--h: 22%; --c: #258BB4"></i><i style="--h: 12%; --c: #F6AF30"></i></span>
+                <span class="mini-col"><i style="--h: 26%; --c: #DF5134"></i><i style="--h: 30%; --c: #258BB4"></i><i style="--h: 10%; --c: #165755"></i></span>
+                <span class="mini-col"><i style="--h: 38%; --c: #DF5134"></i><i style="--h: 18%; --c: #258BB4"></i><i style="--h: 14%; --c: #67C7C2"></i></span>
+                <span class="mini-col"><i style="--h: 28%; --c: #DF5134"></i><i style="--h: 28%; --c: #258BB4"></i><i style="--h: 16%; --c: #F6AF30"></i></span>
+                <span class="mini-col"><i style="--h: 42%; --c: #DF5134"></i><i style="--h: 24%; --c: #258BB4"></i><i style="--h: 12%; --c: #165755"></i></span>
+                <span class="mini-col is-current"><i style="--h: 36%; --c: #DF5134"></i><i style="--h: 32%; --c: #258BB4"></i><i style="--h: 18%; --c: #F6AF30"></i></span>
+            </div>
+            <h2>Month by month</h2>
+            <p>Stacked ride counts and fares by agency, month-to-date comparisons, and how much you save on free and reduced transfers.</p>
+        </article>
+
+        <article class="splash-feature">
+            <div class="mini-viz mini-reach" aria-hidden="true">
+                <div class="route-lines mini-badges">
+                    <i class="is-light" style="--line: #FFD800">Y</i>
+                    <i style="--line: #0099CC">B</i>
+                    <i style="--line: #ED1C24">R</i>
+                    <i style="--line: #F7941D">O</i>
+                    <i style="--line: #00A55E">G</i>
+                </div>
+                <div class="mini-cov-row">
+                    <span>BART stations</span>
+                    <span class="cov-bar"><i style="width: 68%; --mode: #258BB4"></i></span>
+                </div>
+                <div class="mini-cov-row">
+                    <span>Muni lines</span>
+                    <span class="cov-bar"><i style="width: 44%; --mode: #DF5134"></i></span>
+                </div>
+            </div>
+            <h2>Lines &amp; reach</h2>
+            <p>See every bus line, station pair, and bike dock you've ridden—plus your top stations and new routes unlocked each year.</p>
+        </article>
+
+        <article class="splash-feature">
+            <div class="mini-viz mini-taps" aria-hidden="true">
+                <div class="mini-tap-row">
+                    <span class="mini-card"></span>
+                    <span>Clipper daily sync</span>
+                </div>
+                <div class="mini-tap-row">
+                    <span class="mini-chip-dot" style="--dot: var(--tap-bank)"></span>
+                    <span>Bank &amp; phone tap CSV</span>
+                </div>
+                <div class="mini-tap-row">
+                    <span class="mini-chip-dot" style="--dot: #9B4F8C"></span>
+                    <span>Lyft Bike receipts</span>
+                </div>
+            </div>
+            <h2>Every way you tap</h2>
+            <p>Connect Clipper once for morning updates, upload contactless bank-card history, forward bike receipts, and compare ride counts with friends.</p>
+        </article>
+    </section>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    if (matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+        const hero = document.querySelector('.panorama');
+        const scene = hero && hero.querySelector('.bay-scene');
+        if (hero && scene) {
+            let raf = 0;
+            const update = () => {
+                raf = 0;
+                const span = Math.max(240, hero.offsetHeight + 80);
+                const p = Math.max(0, Math.min(1, window.scrollY / span));
+                scene.style.transform = `translate3d(0, ${(p * 26).toFixed(1)}px, 0)`;
+            };
+            window.addEventListener('scroll', () => {
+                if (!raf) raf = requestAnimationFrame(update);
+            }, { passive: true });
+            update();
+        }
+    }
+</script>
 {% endblock %}

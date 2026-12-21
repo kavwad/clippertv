@@ -116,7 +116,7 @@ function loadCharts() {
             options: {
                 maintainAspectRatio: false,
                 animation: matchMedia('(prefers-reduced-motion: reduce)').matches ? false : { duration: 320 },
-                datasets: { bar: { borderRadius: 0, maxBarThickness: 42, categoryPercentage: sideBar ? .82 : .71, barPercentage: sideBar ? 1 : .9 } },
+                datasets: { bar: { borderRadius: 2, maxBarThickness: 42, categoryPercentage: sideBar ? .82 : .71, barPercentage: sideBar ? 1 : .9 } },
                 interaction: { mode: 'index', intersect: false },
                 // Tapping a bar opens that month's rides in that service;
                 // tapping elsewhere in the month opens all of them.
@@ -285,6 +285,8 @@ function openRides(query) {
     }).then(() => {
         const rides = document.getElementById('rides');
         if (!rides) return;
+        rides.classList.add('is-just-filtered');
+        setTimeout(() => rides.classList.remove('is-just-filtered'), 900);
         // Bring the panel into view unless its top is already on screen.
         const top = rides.getBoundingClientRect().top;
         if (top < 0 || top > innerHeight * .6) {
@@ -296,10 +298,43 @@ function openRides(query) {
 
 document.body.addEventListener('click', event => {
     const link = event.target.closest('[data-rides]');
-    if (link) openRides(link.dataset.rides);
+    if (link) {
+        openRides(link.dataset.rides);
+        return;
+    }
+    const row = event.target.closest('.ride');
+    if (!row) return;
+    if (event.target.closest('a, button:not(.ride-toggle), input, select')) return;
+    if (window.getSelection()?.toString()) return;
+    const detail = row.querySelector('.ride-detail');
+    const toggle = row.querySelector('.ride-toggle');
+    if (!detail) return;
+    const open = detail.hidden;
+    detail.hidden = !open;
+    row.classList.toggle('is-open', open);
+    if (toggle) toggle.setAttribute('aria-expanded', String(open));
 });
 
-// "Show all" under a table whose later rows start hidden.
+// Progressive "Show 25 more" pagination for tables whose later rows start hidden.
+document.body.addEventListener('click', event => {
+    const btn = event.target.closest('[data-show-more]');
+    if (!btn) return;
+    const table = document.getElementById(btn.dataset.showMore);
+    if (!table) return;
+    const step = Number(btn.dataset.step) || 25;
+    const hidden = [...table.querySelectorAll('tbody tr.route-more')];
+    hidden.slice(0, step).forEach(row => row.classList.remove('route-more'));
+    const left = Math.max(0, hidden.length - step);
+    if (!left) {
+        btn.remove();
+    } else if (left > step) {
+        btn.textContent = `Show ${step} more (${left} left)`;
+    } else {
+        btn.textContent = `Show ${left} more`;
+    }
+});
+
+// Keep backwards compatibility for any button using [data-show-all].
 document.body.addEventListener('click', event => {
     const btn = event.target.closest('[data-show-all]');
     if (!btn) return;
@@ -307,10 +342,10 @@ document.body.addEventListener('click', event => {
     btn.remove();
 });
 
-// "2 more systems": show the rest of the per-system counts.
+// "N more systems": show the rest of the per-system counts or totals.
 document.addEventListener('click', (event) => {
     const btn = event.target.closest('[data-show-facts]');
-    if (btn) btn.closest('.route-coverage')?.classList.add('show-facts');
+    if (btn) btn.closest('.route-coverage, .route-systems')?.classList.add('show-facts');
 });
 
 // "New in 2026": show only the routes first taken that year, or all again.
@@ -328,6 +363,7 @@ document.body.addEventListener('htmx:afterSwap', function(event) {
         destroyChart('comparison');
         destroyChart('bikeComparison');
         loadCharts();
+        animateHeroNumbers();
     }
 });
 
@@ -423,6 +459,87 @@ function watchFreshness() {
     schedule();
 }
 
+// Crisp count-up for hero totals (rides & spend) on first paint.
+function animateHeroNumbers() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    document.querySelectorAll('[data-countup]').forEach(el => {
+        if (el.dataset.counted) return;
+        el.dataset.counted = '1';
+        const raw = el.textContent.trim();
+        const match = raw.match(/^(\$?)([\d,]+)$/);
+        if (!match) return;
+        const prefix = match[1];
+        const target = parseInt(match[2].replace(/,/g, ''), 10);
+        if (!target || target < 2) return;
+        const duration = 650;
+        const start = performance.now();
+        function frame(now) {
+            const t = Math.min(1, (now - start) / duration);
+            const eased = 1 - Math.pow(1 - t, 3);
+            const current = Math.round(target * eased);
+            el.textContent = prefix + current.toLocaleString('en-US');
+            if (t < 1) requestAnimationFrame(frame);
+            else el.textContent = raw;
+        }
+        el.textContent = prefix + '0';
+        requestAnimationFrame(frame);
+    });
+}
+
+// Scroll-triggered entrance for framed print plates below the fold.
+function bindScrollReveals() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!('IntersectionObserver' in window)) return;
+    const targets = [...document.querySelectorAll('.chart-panel, .route-highlights, .route-coverage, .route-systems')];
+    if (!targets.length) return;
+    const io = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+            if (entry.isIntersecting) {
+                entry.target.classList.add('is-revealed');
+                io.unobserve(entry.target);
+            }
+        });
+    }, { threshold: 0.01, rootMargin: '120px 0px 40px 0px' });
+    targets.forEach(el => {
+        const rect = el.getBoundingClientRect();
+        if (rect.top < window.innerHeight * 1.1) return;
+        el.classList.add('reveal-ready');
+        io.observe(el);
+    });
+    const revealPassed = () => {
+        targets.forEach(el => {
+            if (!el.classList.contains('reveal-ready') || el.classList.contains('is-revealed')) return;
+            if (el.getBoundingClientRect().top < window.innerHeight * 1.15) {
+                el.classList.add('is-revealed');
+                io.unobserve(el);
+            }
+        });
+    };
+    window.addEventListener('scroll', revealPassed, { passive: true });
+}
+
+// Smooth GPU-composited scroll parallax on the Bay SVG container.
+function bindScrollParallax() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let raf = 0;
+    function update() {
+        raf = 0;
+        const hero = document.querySelector('.panorama');
+        const scene = hero && hero.querySelector('.bay-scene');
+        if (!hero || !scene) return;
+        const span = Math.max(240, hero.offsetHeight + 80);
+        const progress = Math.max(0, Math.min(1, window.scrollY / span));
+        scene.style.transform = `translate3d(0, ${(progress * 26).toFixed(1)}px, 0)`;
+    }
+    window.addEventListener('scroll', () => {
+        if (!raf) raf = requestAnimationFrame(update);
+    }, { passive: true });
+    update();
+}
+
 // Scripts are deferred: the page has been parsed by the time this runs.
 if (window.Chart) loadCharts();
+animateHeroNumbers();
+bindScrollParallax();
+bindScrollReveals();
 watchFreshness();

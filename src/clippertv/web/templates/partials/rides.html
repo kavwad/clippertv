@@ -4,7 +4,7 @@
     <div class="rides-header">
         <h2 id="rides-title">{{ title }}</h2>
         {% if filtered %}
-        <button type="button" class="button-text" data-rides="">Clear filters</button>
+        <button type="button" class="button-clear" data-rides="">× Clear filters</button>
         {% endif %}
     </div>
     {% if form %}
@@ -48,6 +48,8 @@
             </select>
         </label>
         {% endif %}
+        {% if form.operator %}<input type="hidden" name="operator" value="{{ form.operator }}">{% endif %}
+        {% if form.station %}<input type="hidden" name="station" value="{{ form.station }}">{% endif %}
         {% if form.line %}<input type="hidden" name="line" value="{{ form.line }}">{% endif %}
         {% if form.trip %}<input type="hidden" name="trip" value="{{ form.trip }}">{% endif %}
         <label class="ride-filter-stop">

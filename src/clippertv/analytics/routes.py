@@ -80,6 +80,7 @@ class Collection:
     unit: str  # "lines", "stations", "terminals"
     seen: int
     total: int | None  # None where we don't have the system's list
+    rides: int = 0
 
     @property
     def label(self) -> str:
@@ -99,6 +100,8 @@ class RouteSummary:
     systems: int  # operators ridden
     systems_total: int  # operators that take Clipper
     top_station: tuple[str, str, int] | None  # (system, name, rides in or out)
+    top_station_id: str | None = None
+    system_totals: list[tuple[str, int]] = field(default_factory=list)
 
 
 @cache
@@ -154,9 +157,11 @@ def summarize(rows: Iterable[tuple]) -> RouteSummary | None:
     stations: dict[str, set[str]] = {}
     at_station: dict[tuple[str, str], int] = {}
     systems: set[str] = set()
+    system_rides: dict[str, int] = {}
     for op, mode, route, start, end, month, rides, first in rows:
         rides_total += rides
         systems.add(op)
+        system_rides[op] = system_rides.get(op, 0) + rides
         for sid in (start, end):
             if sid:
                 stations.setdefault(op, set()).add(sid)
@@ -182,18 +187,21 @@ def summarize(rows: Iterable[tuple]) -> RouteSummary | None:
         ),
         key=lambda s: (-s.total, s.first),
     )
+    top_st = _top_station(at_station)
     return RouteSummary(
         routes=routes,
         years=sorted({y for s in routes for y in s.by_year})[-YEARS_SHOWN:],
         known=sum(totals.values()),
         rides_total=rides_total,
-        collections=_collections(totals, stations),
+        collections=_collections(totals, stations, system_rides=system_rides),
         newest=max(_steady(routes), key=lambda s: s.first),
         new_routes=[s for s in _steady(routes) if str(s.first.year) == latest],
         latest_year=latest,
         systems=len(systems & _CLIPPER_SYSTEMS),
         systems_total=len(_CLIPPER_SYSTEMS),
-        top_station=_top_station(at_station),
+        top_station=top_st[:3] if top_st else None,
+        top_station_id=top_st[3] if top_st else None,
+        system_totals=sorted(system_rides.items(), key=lambda kv: (-kv[1], kv[0])),
     )
 
 
@@ -213,7 +221,7 @@ def _top_station(at_station: dict[tuple[str, str], int]):
     if not at_station:
         return None
     (op, sid), n = max(sorted(at_station.items()), key=lambda kv: kv[1])
-    return op, station_name(sid), n
+    return op, station_name(sid), n, sid
 
 
 def _stat(key: tuple, total: int, first: str, by_year, by_mode) -> RouteStat:
@@ -255,9 +263,15 @@ def system_lines(op: str) -> tuple[frozenset[str], frozenset[str]]:
     )
 
 
-def _collections(totals: dict, stations: dict[str, set[str]]) -> list[Collection]:
+def _collections(
+    totals: dict,
+    stations: dict[str, set[str]],
+    *,
+    system_rides: dict[str, int] | None = None,
+) -> list[Collection]:
     """Lines seen on each bus system and stations on each train or ferry one,
     out of the system's own count where we have it."""
+    counts = system_rides or {}
     out = []
     lines: dict[str, set[str]] = {}
     for key in totals:
@@ -269,7 +283,7 @@ def _collections(totals: dict, stations: dict[str, set[str]]) -> list[Collection
         # spell it differently, or the line may be gone.
         seen = {c for c in codes if c in counted or c not in listed}
         total = len(counted | seen) if counted else None
-        out.append(Collection(op, "lines", len(seen), total))
+        out.append(Collection(op, "lines", len(seen), total, counts.get(op, 0)))
     for system, prefixes in _STATION_PREFIXES.items():
         seen = stations.get(system, set())
         if not seen:
@@ -284,13 +298,22 @@ def _collections(totals: dict, stations: dict[str, set[str]]) -> list[Collection
                 _UNITS.get(system, "stations"),
                 len(mine),
                 len(active | mine),
+                counts.get(system, 0),
             )
         )
-    return sorted(out, key=lambda c: -c.seen)
+    return sorted(
+        out,
+        key=lambda c: (
+            -(c.seen / c.total) if c.total else 1.0,
+            -c.seen,
+            c.system,
+        ),
+    )
 
 
 def top_route(rows: Iterable[tuple], period: str) -> RouteStat | None:
-    """The route taken most in a month (YYYY-MM)."""
+    """The route taken most in a month (YYYY-MM), excluding bike-share when
+    transit routes exist."""
     month = [r for r in rows if r[5] == period]
     summary = summarize(month)
-    return summary.routes[0] if summary else None
+    return _steady(summary.routes)[0] if summary else None

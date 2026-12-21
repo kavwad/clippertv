@@ -80,7 +80,8 @@ def _dashboard_context(
     most_used_count = 0
     most_used_mode = "N/A"
     if current_buckets:
-        top = max(current_buckets, key=lambda b: b.count)
+        transit_buckets = [b for b in current_buckets if b.category != LYFT_BIKE]
+        top = max(transit_buckets or current_buckets, key=lambda b: b.count)
         most_used_count = top.count
         most_used_mode = top.category
 
@@ -124,8 +125,16 @@ def _dashboard_context(
     )
     if mtd:
         stats_dict["previous"] = mtd.prev_start.strftime("%B")
+        stats_dict["previous_short"] = mtd.prev_start.strftime("%b")
+    elif prev_period:
+        stats_dict["previous_short"] = datetime.strptime(prev_period, "%Y-%m").strftime(
+            "%b"
+        )
+    else:
+        stats_dict["previous_short"] = None
     stats_dict["updated"] = _short_date(as_of) if as_of else None
     stats_dict["most_recent_month"] = recent_dt.strftime("%B")
+    stats_dict["month_short"] = recent_dt.strftime("%b")
     stats_dict["most_recent_month_is_january"] = recent_dt.month == 1
 
     return {

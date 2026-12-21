@@ -52,6 +52,46 @@ def short_date(iso_day: str) -> str:
     return f"{day:%b} {day.day}, {day.year}"
 
 
+_SHORT_AGENCY = {
+    "San Francisco Bay Ferry": "SF Bay Ferry",
+    "Golden Gate Transit": "Golden Gate",
+    "Golden Gate Ferry": "GG Ferry",
+    "County Connection": "County Conn.",
+    "Sonoma County Transit": "Sonoma County",
+    "Santa Rosa CityBus": "CityBus",
+    "Tri Delta Transit": "Tri Delta",
+    "Union City Transit": "Union City",
+    "Petaluma Transit": "Petaluma",
+    "Vacaville City Coach": "City Coach",
+    "Dumbarton Express": "Dumbarton",
+}
+
+
+def agency_label(name: str) -> str:
+    """Short badge label for long agency names on narrow screens."""
+    return _SHORT_AGENCY.get(name, name)
+
+
+def agency_color(name: str) -> str:
+    """Color for an operator/agency name ("Muni" uses Muni Bus's red)."""
+    key = "Muni Bus" if name == "Muni" else name
+    if name == "San Francisco Bay Ferry":
+        key = "Ferry"
+    return config.transit_categories.get_color(key)
+
+
+def is_light_color(hex_color: str) -> bool:
+    """True when dark ink reads better on ``hex_color`` (#RRGGBB)."""
+    h = hex_color.lstrip("#")
+    if len(h) != 6:
+        return False
+    try:
+        r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    except ValueError:
+        return False
+    return (299 * r + 587 * g + 114 * b) / 1000 > 155
+
+
 def make_templates() -> Jinja2Templates:
     """Templates with ``static()`` available for cache-busted asset URLs."""
     templates = Jinja2Templates(
@@ -68,4 +108,7 @@ def make_templates() -> Jinja2Templates:
     templates.env.globals["config_color"] = (  # ty: ignore[invalid-assignment]
         config.transit_categories.get_color
     )
+    templates.env.globals["agency_color"] = agency_color  # ty: ignore[invalid-assignment]
+    templates.env.globals["agency_label"] = agency_label  # ty: ignore[invalid-assignment]
+    templates.env.globals["is_light_color"] = is_light_color  # ty: ignore[invalid-assignment]
     return templates

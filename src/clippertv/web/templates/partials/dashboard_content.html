@@ -3,6 +3,7 @@
 {% if stats is none %}
 <div class="page-heading panorama">
     <h1>Welcome!</h1>
+    <div class="panorama-art">{% include "partials/bay_svg.html" %}</div>
 </div>
 <div class="panel empty-state">
     <span class="empty-card" aria-hidden="true"></span>
@@ -32,10 +33,18 @@
 
 {% macro change(diff, direction, prefix="") %}
     {% if stats.so_far %}
-        {% if diff %}{{ prefix }}{{ "{:,.0f}".format(diff) }} {{ direction }} than{% else %}Same as{% endif %} this point in {{ stats.previous }}
+        {% if diff %}{{ prefix }}{{ "{:,.0f}".format(diff) }} {{ direction }} vs. {{ stats.previous_short }}{% else %}Same as {{ stats.previous_short }} pace{% endif %}
     {% elif stats.previous %}
-        {% if diff %}{{ prefix }}{{ "{:,.0f}".format(diff) }} {{ direction }} than{% else %}Same as{% endif %} {{ stats.previous }}
+        {% if diff %}{{ prefix }}{{ "{:,.0f}".format(diff) }} {{ direction }} vs. {{ stats.previous_short }}{% else %}Same as {{ stats.previous_short }}{% endif %}
     {% endif %}
+{% endmacro %}
+
+{% macro change_title(diff, direction, prefix="") %}
+    {%- if stats.so_far -%}
+        {%- if diff -%}{{ prefix }}{{ "{:,.0f}".format(diff) }} {{ direction }} than this point in {{ stats.previous }}{%- else -%}Same as this point in {{ stats.previous }}{%- endif -%}
+    {%- elif stats.previous -%}
+        {%- if diff -%}{{ prefix }}{{ "{:,.0f}".format(diff) }} {{ direction }} than {{ stats.previous }}{%- else -%}Same as {{ stats.previous }}{%- endif -%}
+    {%- endif -%}
 {% endmacro %}
 
 {% if import_state == "running" %}
@@ -46,27 +55,53 @@
 <header class="panorama">
     <p class="eyebrow">{{ stats.most_recent_month }} {{ stats.year }}</p>
     <h1{% if rider|length > 6 %} class="long-name"{% endif %}>{{ rider }}’s <em>{{ "rides" if bike_only else "transit" }}</em></h1>
+    <div class="panorama-art">{% include "partials/bay_svg.html" %}</div>
     <dl class="totals">
         <div>
-            <dt><b>{{ stats.trips_this_month }}</b> {{ "ride" if stats.trips_this_month == 1 else "rides" }}{% if stats.so_far %} so far{% endif %}</dt>
-            <dd>{{ change(stats.trip_diff, stats.trip_diff_text) }}</dd>
+            <dt><b data-countup>{{ stats.trips_this_month }}</b> {{ "ride" if stats.trips_this_month == 1 else "rides" }}{% if stats.so_far %} so far{% endif %}</dt>
+            <dd class="delta{% if stats.trip_diff and stats.trip_diff_text == 'more' %} is-up{% elif stats.trip_diff %} is-down{% else %} is-flat{% endif %}" title="{{ change_title(stats.trip_diff, stats.trip_diff_text) }}">{{ change(stats.trip_diff, stats.trip_diff_text) }}</dd>
         </div>
         <div>
-            <dt><b>${{ "{:,.0f}".format(stats.cost_this_month) }}</b> spent{% if stats.so_far %} so far{% endif %}</dt>
-            <dd>{{ change(stats.cost_diff, stats.cost_diff_text, "$") }}</dd>
+            <dt><b data-countup>${{ "{:,.0f}".format(stats.cost_this_month) }}</b> spent{% if stats.so_far %} so far{% endif %}</dt>
+            <dd class="delta{% if stats.cost_diff and stats.cost_diff_text == 'more' %} is-up{% elif stats.cost_diff %} is-down{% else %} is-flat{% endif %}" title="{{ change_title(stats.cost_diff, stats.cost_diff_text, '$') }}">{{ change(stats.cost_diff, stats.cost_diff_text, "$") }}</dd>
         </div>
     </dl>
 </header>
-<div class="summary">
+{% set ledger_cols = 1 + (1 if saved_month.saved >= 1 else 0) + (1 if not stats.most_recent_month_is_january else 0) %}
+{% set top_col = color_map.get(stats.most_used_mode, '#006963') %}
+<div class="summary station-ledger cols-{{ ledger_cols }}">
     {% if stats.updated %}
     <span class="updated">Updated {{ stats.updated }}</span>
     {% endif %}
-    <p>Most ridden {{ stats.month_phrase }} <button type="button" class="cell-link" data-rides="{{ {'category': stats.most_used_mode, 'period': current_period}|urlencode }}" title="{{ stats.most_used_mode }} rides {{ stats.month_phrase }}"><strong>{{ stats.most_used_mode }}</strong></button>, {{ most_used_count }} {{ "ride" if most_used_count == 1 else "rides" }}{% if top_route %}, top route <button type="button" class="cell-link" data-rides="{{ dict(top_route.rides, period=current_period)|urlencode }}" title="{{ top_route.label }} {{ stats.month_phrase }}">{% include "partials/route_name.html" %}</button>{% endif %}</p>
+    <div class="ledger-cell">
+        <span class="ledger-label"><span>Most ridden {{ stats.month_phrase }}</span></span>
+        <div class="ledger-main">
+            <button type="button" class="cell-link ledger-mode-btn" data-rides="{{ {'category': stats.most_used_mode, 'period': current_period}|urlencode }}" title="{{ stats.most_used_mode }} rides {{ stats.month_phrase }}">
+                <span class="agency-badge is-lg{% if is_light_color(top_col) %} is-light{% endif %}" style="--agency: {{ top_col }}">{{ agency_label(stats.most_used_mode) }}</span>
+            </button>
+            <span class="ledger-unit">{{ most_used_count }} {{ "ride" if most_used_count == 1 else "rides" }}</span>
+        </div>
+        {% if top_route %}
+        <span class="ledger-sub">Top route <button type="button" class="cell-link" data-rides="{{ dict(top_route.rides, period=current_period)|urlencode }}" title="{{ top_route.label }} {{ stats.month_phrase }}">{% if top_route.system %}<span class="route-system">{{ agency_label(top_route.system) }}</span> {% endif %}{% if top_route.code %}<strong>{{ top_route.code }}</strong>{% if top_route.name %} {{ top_route.name }}{% endif %}{% else %}{{ top_route.name }}{% endif %}</button></span>
+        {% endif %}
+    </div>
     {% if saved_month.saved >= 1 %}
-    <p title="{{ saved_month.free }} free and {{ saved_month.reduced }} reduced-fare {{ "transfer" if saved_month.count == 1 else "transfers" }}"><strong>${{ "{:,.0f}".format(saved_month.saved) }}</strong> saved on transfers {{ stats.month_phrase }}</p>
+    <div class="ledger-cell">
+        <span class="ledger-label"><span>Transfer savings</span><span class="ledger-scope">{{ stats.month_short }}</span></span>
+        <div class="ledger-main">
+            <span class="ledger-value is-ok">${{ "{:,.0f}".format(saved_month.saved) }}</span>
+        </div>
+        <span class="ledger-sub ledger-meta" title="{{ saved_month.free }} free and {{ saved_month.reduced }} reduced-fare {{ "transfer" if saved_month.count == 1 else "transfers" }}"><span>{{ saved_month.free }} free</span>{% if saved_month.reduced %}<span>{{ saved_month.reduced }} reduced</span>{% endif %}</span>
+    </div>
     {% endif %}
     {% if not stats.most_recent_month_is_january %}
-    <p>Year to date <strong>{{ "{:,}".format(yearly_trip_total) }} rides</strong>, ${{ "{:,}".format(yearly_cost_total) }} spent{% if saved_year.saved >= 1 %}, ${{ "{:,.0f}".format(saved_year.saved) }} saved on transfers{% endif %}</p>
+    <div class="ledger-cell">
+        <span class="ledger-label"><span>{{ stats.year }} to date</span></span>
+        <div class="ledger-main">
+            <span class="ledger-value">{{ "{:,}".format(yearly_trip_total) }} <small>rides</small></span>
+        </div>
+        <span class="ledger-sub ledger-meta"><span>${{ "{:,}".format(yearly_cost_total) }} spent</span>{% if saved_year.saved >= 1 %}<span>${{ "{:,.0f}".format(saved_year.saved) }} saved</span>{% endif %}</span>
+    </div>
     {% endif %}
 </div>
 
@@ -87,6 +122,7 @@
         <div class="chart-skeleton" role="status" aria-label="Loading activity"></div>
         <canvas id="activity" hidden></canvas>
     </div>
+    <p class="chart-hint">Click any bar to see those rides below.</p>
     <script type="application/json" id="chart-data">{{ charts|tojson }}</script>
 </section>
 

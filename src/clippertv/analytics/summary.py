@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 from clippertv.data.domain import AggregateBucket, RiderSummary
+from clippertv.derive.modes import LYFT_BIKE
 
 
 @dataclass(frozen=True)
@@ -46,9 +47,9 @@ def compute_summary(
     most_recent_date: str | None,
 ) -> RiderSummary:
     """Compute dashboard summary stats from current and previous month buckets."""
-    most_used = (
-        max(current_month, key=lambda b: b.count).category if current_month else "N/A"
-    )
+    transit = [b for b in current_month if b.category != LYFT_BIKE]
+    pool = transit or current_month
+    most_used = max(pool, key=lambda b: b.count).category if pool else "N/A"
     return compare_totals(
         (
             sum(b.count for b in current_month),
