@@ -115,9 +115,8 @@
     {% endif %}
 
     {% if routes.routes|length > page_size %}
-    {% set remaining = routes.routes|length - page_size %}
     <div class="more-bar">
-        <button type="button" class="button button-secondary button-small button-more" data-show-more="routes-table" data-step="{{ page_size }}">Show {{ page_size if remaining > page_size else remaining }} more{% if remaining > page_size %} ({{ remaining }} left){% endif %}</button>
+        <button type="button" class="button button-secondary button-small button-more" data-show-more="routes-table" data-step="{{ page_size }}">Load more</button>
     </div>
     {% endif %}
 </div>
