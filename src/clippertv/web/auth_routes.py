@@ -58,12 +58,6 @@ SYSTEMS = (
     "Dumbarton Express",
     "Treasure Island Ferry",
 )
-# The charts file all three under "Ferry", so they have no color of their own.
-_FERRY_COLORS = {
-    "SF Bay Ferry": "#67C7C2",
-    "Golden Gate Ferry": "#B5473A",
-    "Treasure Island Ferry": "#7A8FA6",
-}
 
 
 def signed_out_page(request: Request, status_code: int) -> HTMLResponse:
@@ -73,7 +67,7 @@ def signed_out_page(request: Request, status_code: int) -> HTMLResponse:
         "login.html",
         {
             "sign_in_url": f"{EnvConfig.APP_URL.rstrip('/')}/login",
-            "systems": [(s, _FERRY_COLORS.get(s) or agency_color(s)) for s in SYSTEMS],
+            "systems": [(s, agency_color(s)) for s in SYSTEMS],
         },
         status_code=status_code,
     )
