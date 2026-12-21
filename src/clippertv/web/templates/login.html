@@ -15,17 +15,18 @@
         </div>
     </section>
 
-    <ul class="splash-systems" aria-label="Supported Bay Area transit systems">
-        <li style="--dot: #258BB4">BART</li>
-        <li style="--dot: #DF5134">Muni</li>
-        <li style="--dot: #165755">Caltrain</li>
-        <li style="--dot: #59934F">AC Transit</li>
-        <li style="--dot: #67C7C2">SF Bay Ferry</li>
-        <li style="--dot: #E58041">Golden Gate</li>
-        <li style="--dot: #29588C">VTA</li>
-        <li style="--dot: #6CA044">SMART</li>
-        <li style="--dot: #9B4F8C">Lyft Bike</li>
-    </ul>
+    {#- Two copies, so the loop has no gap; screen readers get one. #}
+    <div class="splash-systems" role="group" tabindex="0" aria-label="Supported Bay Area transit systems">
+        <div class="systems-track">
+            {% for copy in range(2) %}
+            <ul{% if copy %} aria-hidden="true"{% endif %}>
+                {% for name, color in systems %}
+                <li style="--dot: {{ color }}">{{ name }}</li>
+                {% endfor %}
+            </ul>
+            {% endfor %}
+        </div>
+    </div>
 
     <section class="splash-features" aria-label="What ClipperTV tracks">
         <article class="splash-feature">
@@ -102,6 +103,41 @@
                 if (!raf) raf = requestAnimationFrame(update);
             }, { passive: true });
             update();
+        }
+
+        // Systems carousel: CSS runs it; a drag or sideways scroll moves it.
+        const strip = document.querySelector('.splash-systems');
+        const track = strip && strip.querySelector('.systems-track');
+        const loop = track && track.getAnimations && track.getAnimations()[0];
+        if (loop) {
+            const move = (px) => {
+                const duration = loop.effect.getTiming().duration;
+                const time = loop.currentTime - px / (track.offsetWidth / 2) * duration;
+                loop.currentTime = ((time % duration) + duration) % duration;
+            };
+            let lastX = null;
+            strip.addEventListener('pointerdown', (e) => {
+                if (e.button !== 0) return;
+                lastX = e.clientX;
+                strip.setPointerCapture(e.pointerId);
+                strip.classList.add('is-dragging');
+            });
+            strip.addEventListener('pointermove', (e) => {
+                if (lastX === null) return;
+                move(e.clientX - lastX);
+                lastX = e.clientX;
+            });
+            const release = () => {
+                lastX = null;
+                strip.classList.remove('is-dragging');
+            };
+            strip.addEventListener('pointerup', release);
+            strip.addEventListener('pointercancel', release);
+            strip.addEventListener('wheel', (e) => {
+                if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+                e.preventDefault();
+                move(-e.deltaX);
+            }, { passive: false });
         }
     }
 </script>
