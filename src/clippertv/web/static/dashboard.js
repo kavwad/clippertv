@@ -298,7 +298,21 @@ function openRides(query) {
 
 document.body.addEventListener('click', event => {
     const link = event.target.closest('[data-rides]');
-    if (link) openRides(link.dataset.rides);
+    if (link) {
+        openRides(link.dataset.rides);
+        return;
+    }
+    const row = event.target.closest('.ride');
+    if (!row) return;
+    if (event.target.closest('a, button:not(.ride-toggle), input, select')) return;
+    if (window.getSelection()?.toString()) return;
+    const detail = row.querySelector('.ride-detail');
+    const toggle = row.querySelector('.ride-toggle');
+    if (!detail) return;
+    const open = detail.hidden;
+    detail.hidden = !open;
+    row.classList.toggle('is-open', open);
+    if (toggle) toggle.setAttribute('aria-expanded', String(open));
 });
 
 // Progressive "Show 25 more" pagination for tables whose later rows start hidden.

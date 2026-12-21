@@ -76,13 +76,13 @@
     <div class="ledger-cell">
         <span class="ledger-label"><span>Most ridden {{ stats.month_phrase }}</span></span>
         <div class="ledger-main">
-            <button type="button" class="cell-link ledger-mode" style="--mode: {{ top_col }}" data-rides="{{ {'category': stats.most_used_mode, 'period': current_period}|urlencode }}" title="{{ stats.most_used_mode }} rides {{ stats.month_phrase }}">
-                <span class="ledger-value">{{ stats.most_used_mode }}</span>
+            <button type="button" class="cell-link ledger-mode-btn" data-rides="{{ {'category': stats.most_used_mode, 'period': current_period}|urlencode }}" title="{{ stats.most_used_mode }} rides {{ stats.month_phrase }}">
+                <span class="agency-badge is-lg{% if is_light_color(top_col) %} is-light{% endif %}" style="--agency: {{ top_col }}">{{ agency_label(stats.most_used_mode) }}</span>
             </button>
             <span class="ledger-unit">{{ most_used_count }} {{ "ride" if most_used_count == 1 else "rides" }}</span>
         </div>
         {% if top_route %}
-        <span class="ledger-sub">Top route <button type="button" class="cell-link" data-rides="{{ dict(top_route.rides, period=current_period)|urlencode }}" title="{{ top_route.label }} {{ stats.month_phrase }}">{% include "partials/route_name.html" %}</button></span>
+        <span class="ledger-sub">Top route <button type="button" class="cell-link" data-rides="{{ dict(top_route.rides, period=current_period)|urlencode }}" title="{{ top_route.label }} {{ stats.month_phrase }}">{% if top_route.system %}<span class="route-system">{{ agency_label(top_route.system) }}</span> {% endif %}{% if top_route.code %}<strong>{{ top_route.code }}</strong>{% if top_route.name %} {{ top_route.name }}{% endif %}{% else %}{{ top_route.name }}{% endif %}</button></span>
         {% endif %}
     </div>
     {% if saved_month.saved >= 1 %}

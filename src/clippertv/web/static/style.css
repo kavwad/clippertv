@@ -427,6 +427,7 @@ h2 {
     white-space: nowrap;
     vertical-align: baseline;
     box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.16);
+    transition: transform 140ms ease, filter 140ms ease;
 }
 
 .agency-badge.is-light {
@@ -481,7 +482,7 @@ h2 {
     flex-direction: column;
     justify-content: center;
     min-height: clamp(300px, 34vw, 430px);
-    padding-block: 18px;
+    padding-block: 18px 28px;
 }
 
 .panorama-art {
@@ -611,6 +612,7 @@ h2 {
     display: inline-flex;
     align-items: center;
     gap: 5px;
+    margin-top: 3px;
 }
 
 .totals dd.delta.is-up::before,
@@ -683,7 +685,7 @@ h2 {
 .ledger-cell {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 5px;
     padding: 18px 24px 20px;
     border-left: 1px solid var(--hairline);
     min-width: 0;
@@ -716,26 +718,25 @@ h2 {
 
 .ledger-main {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     flex-wrap: wrap;
-    gap: 6px 12px;
+    gap: 6px 10px;
     margin-top: 2px;
 }
 
-.cell-link.ledger-mode {
+.cell-link.ledger-mode-btn {
     display: inline-flex;
     align-items: center;
-    border-left: 4px solid var(--mode, var(--clipper));
-    padding-left: 10px;
     text-decoration: none;
 }
 
-.cell-link.ledger-mode:hover {
+.cell-link.ledger-mode-btn:hover {
     text-decoration: none;
 }
 
-.cell-link.ledger-mode:hover .ledger-value {
-    color: var(--clipper);
+.cell-link.ledger-mode-btn:hover .agency-badge {
+    filter: brightness(1.08);
+    transform: translateY(-1px);
 }
 
 .ledger-mode-dot {
@@ -1406,18 +1407,22 @@ h2 {
 
 .ride {
     display: grid;
-    grid-template-columns: 4em auto minmax(0, 1fr) auto auto;
+    grid-template-columns: 4em auto minmax(0, 1fr) auto auto 16px;
     align-items: start;
     gap: 4px 12px;
     padding: 9px 6px 9px 12px;
     border-bottom: 1px solid var(--hairline);
     border-left: 3px solid var(--mode, var(--rule));
-    transition: background-color 140ms ease, box-shadow 140ms ease;
+    cursor: pointer;
+    transition: background-color 140ms ease;
 }
 
 .ride:hover {
+    background-color: color-mix(in srgb, var(--surface) 70%, var(--bg));
+}
+
+.ride.is-open {
     background-color: var(--surface);
-    box-shadow: inset 2px 0 0 var(--mode, var(--rule));
 }
 
 .ride.is-transfer {
@@ -1492,12 +1497,8 @@ h2 {
 }
 
 .ride-card {
-    font-size: 0.72rem;
-    color: var(--muted);
-    font-weight: 500;
-    max-width: 11em;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    font-weight: 600;
+    color: var(--ink);
 }
 
 .ride-note {
@@ -1529,6 +1530,64 @@ h2 {
     padding-top: 1px;
 }
 
+.ride-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 20px;
+    padding: 0;
+    margin-top: 1px;
+    border: none;
+    background: none;
+    color: var(--faint);
+    cursor: pointer;
+    transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), color 140ms ease;
+}
+
+.ride:hover .ride-toggle,
+.ride.is-open .ride-toggle {
+    color: var(--ink);
+}
+
+.ride.is-open .ride-toggle {
+    transform: rotate(90deg);
+}
+
+.ride-detail {
+    grid-column: 1 / -1;
+    margin-top: 6px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--hairline);
+}
+
+.ride-detail-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 22px;
+    margin: 0;
+}
+
+.ride-detail-list > div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.ride-detail-list dt {
+    font-size: 0.66rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--faint);
+}
+
+.ride-detail-list dd {
+    font-size: 0.82rem;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+}
+
 .ride-more,
 .more-bar {
     padding-top: 16px;
@@ -1545,21 +1604,18 @@ h2 {
 
 @media (max-width: 900px) and (min-width: 641px) {
     .ride {
-        grid-template-columns: 3.8em auto minmax(0, 1fr) auto auto;
+        grid-template-columns: 3.8em auto minmax(0, 1fr) auto auto 16px;
         gap: 3px 10px;
-    }
-    .ride-card {
-        max-width: 7.5em;
     }
 }
 
 @media (max-width: 640px) {
     .ride {
-        grid-template-columns: auto auto minmax(0, 1fr) auto;
-        grid-template-rows: auto auto;
+        grid-template-columns: auto auto minmax(0, 1fr) auto 14px;
+        grid-template-rows: auto auto auto;
         align-items: center;
         gap: 5px 8px;
-        padding: 10px 4px 10px 10px;
+        padding: 10px 6px 10px 10px;
     }
 
     .ride-mode {
@@ -1582,11 +1638,6 @@ h2 {
         gap: 5px;
     }
 
-    .ride-card {
-        font-size: 0.68rem;
-        max-width: 7.5em;
-    }
-
     .ride-fare {
         grid-column: 4;
         grid-row: 1;
@@ -1594,11 +1645,24 @@ h2 {
         padding-top: 0;
     }
 
+    .ride-toggle {
+        grid-column: 5;
+        grid-row: 1;
+        width: 14px;
+        margin-top: 0;
+    }
+
     .ride-where {
         grid-column: 1 / -1;
         grid-row: 2;
         font-size: 0.88rem;
         padding-top: 0;
+    }
+
+    .ride-detail {
+        grid-column: 1 / -1;
+        grid-row: 3;
+        margin-top: 4px;
     }
 }
 
@@ -2141,10 +2205,13 @@ tbody tr:hover td {
 
 @media (max-width: 820px) {
     .page { padding-top: 16px; }
-    .panorama,
+    .panorama {
+        min-height: 0;
+        padding-block: 10px 22px;
+    }
     .panorama.is-splash {
         min-height: 0;
-        padding-block: 10px 0;
+        padding-block: 10px 16px;
     }
     .panorama-art,
     .panorama.is-splash .panorama-art {
@@ -2185,8 +2252,8 @@ tbody tr:hover td {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         width: 100%;
-        gap: 12px 14px;
-        margin-top: 10px;
+        gap: 12px 16px;
+        margin-top: 12px;
     }
     .totals dt {
         font-size: 14.5px;
@@ -2208,7 +2275,7 @@ tbody tr:hover td {
         padding-block: 0;
     }
     .summary.station-ledger.cols-2 .ledger-cell {
-        padding: 14px 16px;
+        padding: 16px 16px 18px;
         border-left: none;
         border-top: none;
     }
@@ -2224,13 +2291,13 @@ tbody tr:hover td {
         padding-block: 0;
     }
     .summary.station-ledger.cols-3 .ledger-cell {
-        padding: 14px 16px;
+        padding: 16px 16px 18px;
         border-left: none;
         border-top: 1px solid var(--hairline);
     }
     .summary.station-ledger.cols-3 .ledger-cell:first-of-type {
         grid-column: 1 / -1;
-        padding: 16px 0 14px;
+        padding: 18px 0 16px;
         border-top: none;
     }
     .summary.station-ledger.cols-3 .ledger-cell:nth-of-type(2) {
