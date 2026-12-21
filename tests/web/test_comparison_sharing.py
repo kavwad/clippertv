@@ -12,9 +12,11 @@ from clippertv.data.migrate import migrate
 from clippertv.data.queries import QueryLayer
 from clippertv.data.user_store import UserStore
 from clippertv.derive.build import bike_account
+from clippertv.derive.modes import LYFT_BIKE, OPERATORS
 from clippertv.derive.rebuild import rebuild
 from clippertv.ingest.lyft_bike import ensure_bike_card
 from clippertv.web import auth as web_auth
+from clippertv.web.auth_routes import SYSTEMS
 from clippertv.web.cf_access import HEADER_NAME, AccessVerifier
 from clippertv.web.deps import get_db, get_queries, get_user_store
 from clippertv.web.main import app
@@ -272,6 +274,16 @@ def test_signed_out_page_needs_no_database(store):
     app.dependency_overrides[get_user_store] = broken
     resp = TestClient(app, follow_redirects=False).get("/login")
     assert resp.status_code == 401
+
+
+def test_signed_out_page_lists_every_system(store):
+    """A system the app learns to read has to join the carousel too."""
+    known = set(OPERATORS.values()) - {"Ferry"} | {LYFT_BIKE}
+    assert known <= set(SYSTEMS)
+    assert len(SYSTEMS) == len(set(SYSTEMS))
+    html = TestClient(app, follow_redirects=False).get("/").text
+    for name in SYSTEMS:
+        assert html.count(f">{name}</li>") == 2  # the loop's two copies
 
 
 def test_hiding_a_card_leaves_its_trips_out_and_showing_brings_them_back(store):
