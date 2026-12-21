@@ -111,8 +111,15 @@
     {% endif %}
 
     <div class="tab-content{% if not routes %} active{% endif %}" id="comparison">
-        <h3 class="table-heading">Rides per month</h3>
-        <canvas id="comparisonChart"></canvas>
+        <div id="race-transit" hidden>
+            <h3 class="table-heading">Rides per month</h3>
+            <canvas aria-label="Transit rides per month, you and your friends"></canvas>
+        </div>
+        <div id="race-bike" class="race-bike" hidden>
+            <h3 class="table-heading">Lyft Bike rides per month</h3>
+            <canvas aria-label="Lyft Bike rides per month, you and your friends"></canvas>
+        </div>
+        <p class="text-muted" id="race-empty" hidden>No rides to compare yet.</p>
         <p class="text-muted fine-print">Add friends in <a href="/settings#compare">Settings</a>. Only ride counts are shared with friends.</p>
     </div>
 </section>
