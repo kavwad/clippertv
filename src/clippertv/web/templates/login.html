@@ -91,12 +91,20 @@
         const hero = document.querySelector('.panorama');
         const scene = hero && hero.querySelector('.bay-scene');
         if (hero && scene) {
+            const layers = [
+                [scene.querySelector('.bay-layer-sky'), 22],
+                [scene.querySelector('.bay-layer-city'), 10],
+                [scene.querySelector('.bay-layer-bridge'), 2],
+                [scene.querySelector('.bay-layer-ferry'), -10],
+            ];
             let raf = 0;
             const update = () => {
                 raf = 0;
                 const span = Math.max(240, hero.offsetHeight + 80);
                 const p = Math.max(0, Math.min(1, window.scrollY / span));
-                scene.style.transform = `translate3d(0, ${(p * 26).toFixed(1)}px, 0)`;
+                layers.forEach(([el, dist]) => {
+                    if (el) el.setAttribute('transform', `translate(0 ${(p * dist).toFixed(1)})`);
+                });
             };
             window.addEventListener('scroll', () => {
                 if (!raf) raf = requestAnimationFrame(update);

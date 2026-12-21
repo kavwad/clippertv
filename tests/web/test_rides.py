@@ -418,3 +418,14 @@ def test_operator_and_station_filters(store):
     body = _list(html)
     assert "Fruitvale" in body
     assert "Castro" not in body
+
+    # Single-mode operator pre-selects Mode dropdown and omits hidden operator.
+    bart_html = client.get("/partials/rides", params={"operator": "BART"}).text
+    assert '<option value="BART" selected>' in bart_html
+    assert 'name="operator"' not in bart_html
+
+    # Changing Mode dropdown overrides a stale hidden operator param.
+    switched = client.get(
+        "/api/rides", params={"category": "Muni Metro", "operator": "BART"}
+    ).json()["rides"]
+    assert [r["operator"] for r in switched] == ["Muni"]

@@ -173,7 +173,7 @@ def _page(
         modes=modes,
         exclude_modes=exclude,
         location=filters.location,
-        operator=filters.operator,
+        operator=None if filters.category else filters.operator,
         station=filters.station,
         line=_parse_line(filters.line),
         trip=_parse_trip(filters.trip),
@@ -410,6 +410,10 @@ def _form(
         counts[b.category] = counts.get(b.category, 0) + b.count
     modes = [m for m, n in sorted(counts.items(), key=lambda kv: -kv[1]) if n]
     category = filters.category
+    operator = filters.operator
+    if not category and operator and operator in modes:
+        category = operator
+        operator = None
     if category and category not in modes:
         modes.append(category)
     period = filters.period or ""
@@ -424,7 +428,7 @@ def _form(
         "month": period[5:7],
         "location": filters.location or "",
         "card": filters.card or "",
-        "operator": filters.operator or "",
+        "operator": operator or "",
         "station": filters.station or "",
         "line": filters.line or "",
         "trip": filters.trip or "",
