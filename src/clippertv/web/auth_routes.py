@@ -27,34 +27,36 @@ templates = make_templates()
 ACCESS_LOGOUT_PATH = "/cdn-cgi/access/logout"
 
 # Every system the app can show, in the order the signed-out page's carousel
-# runs: the big ones first, then the rest. A test checks none is missing.
+# runs: roughly by yearly ridership (2025 where published, else the latest
+# found; CityBus, Petaluma, Dumbarton and Treasure Island are placed by guess).
+# A test checks none is missing.
 SYSTEMS = (
-    "BART",
     "Muni",
-    "Caltrain",
+    "BART",
     "AC Transit",
-    "SF Bay Ferry",
-    "Golden Gate Transit",
     "VTA",
-    "SMART",
+    "Caltrain",
     "SamTrans",
-    "Golden Gate Ferry",
     "Lyft Bike",
     "Marin Transit",
-    "Santa Rosa CityBus",
+    "SF Bay Ferry",
     "County Connection",
-    "Tri Delta Transit",
+    "Golden Gate Ferry",
+    "Golden Gate Transit",
     "Wheels",
-    "WestCAT",
-    "Petaluma Transit",
+    "SMART",
+    "Tri Delta Transit",
+    "Santa Rosa CityBus",
     "SolTrans",
-    "FAST",
+    "WestCAT",
     "Sonoma County Transit",
     "VINE",
     "Union City Transit",
     "Vacaville City Coach",
-    "Treasure Island Ferry",
+    "Petaluma Transit",
+    "FAST",
     "Dumbarton Express",
+    "Treasure Island Ferry",
 )
 # The charts file all three under "Ferry", so they have no color of their own.
 _FERRY_COLORS = {
