@@ -216,11 +216,20 @@ function loadCharts() {
 function loadComparisonChart() {
     const compCanvas = document.getElementById('comparisonChart');
     if (!compCanvas) return;
-    if (charts.comparison) return; // already loaded
+    if (charts.comparison || compCanvas.hidden) return; // already loaded
 
     fetch('/api/comparison')
         .then(r => r.json())
         .then(data => {
+            // Nothing to compare (say, only Lyft Bike rides): a line, not empty axes.
+            if (!data.labels.length) {
+                compCanvas.hidden = true;
+                const note = document.createElement('p');
+                note.className = 'text-muted';
+                note.textContent = 'No rides to compare yet. Lyft Bike rides aren\u2019t counted here.';
+                compCanvas.after(note);
+                return;
+            }
             charts.comparison = new Chart(compCanvas, {
                 type: 'line',
                 data: { labels: data.labels, datasets: data.datasets.map(themedSeries) },
