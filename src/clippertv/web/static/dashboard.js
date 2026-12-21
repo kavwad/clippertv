@@ -24,6 +24,36 @@ const monthTicks = { maxRotation: 0, autoSkip: true, autoSkipPadding: 12 };
 // Track chart instances for cleanup on rider switch
 const charts = {};
 
+// "/" is a public path in Cloudflare Access, so the dashboard can render from
+// a sign-in cookie that Access itself no longer takes. Every other path is
+// then bounced to Access's sign-in page, which a fetch() can't follow
+// (another origin), so the page would look fine with its fetched parts
+// silently empty. getJson() reports that bounce as SignedOut.
+class SignedOut extends Error {}
+
+async function getJson(url, options = {}) {
+    const response = await fetch(url, { ...options, redirect: 'manual' });
+    if (response.type === 'opaqueredirect' || response.status === 401) {
+        throw new SignedOut(url);
+    }
+    if (!response.ok) throw new Error(response.status);
+    return response.json();
+}
+
+// Sign in again through /login (Access-protected, back to "/" afterwards).
+// Access usually renews it without asking. Once every few minutes at most,
+// so a sign-in that keeps failing can't loop: after that, say so instead.
+function signInAgain() {
+    const KEY = 'signInAgainAt';
+    const last = Number(sessionStorage.getItem(KEY)) || 0;
+    if (Date.now() - last > 5 * 60000) {
+        sessionStorage.setItem(KEY, String(Date.now()));
+        location.assign('/login');
+        return true;
+    }
+    return false;
+}
+
 function colorSeries(series) {
     const color = appearance.seriesColor(series.originalColor);
     series.backgroundColor = color;
@@ -193,16 +223,13 @@ function loadCharts() {
         status.hidden = false;
         canvas.hidden = true;
         try {
-            if (!cache[key]) {
-                const response = await fetch('/api/' + key);
-                if (!response.ok) throw new Error(response.status);
-                cache[key] = await response.json();
-            }
+            if (!cache[key]) cache[key] = await getJson('/api/' + key);
             if (!canvas.isConnected || key !== metric) return;
             if (cache[key].labels.length) return render();
             status.textContent = 'No activity recorded yet.';
-        } catch {
+        } catch (error) {
             if (key !== metric) return;
+            if (error instanceof SignedOut && signInAgain()) return;
             status.textContent = 'Activity unavailable. Select the metric again to retry.';
         }
         status.className = 'text-muted';
@@ -220,8 +247,7 @@ function loadComparisonChart() {
     if (!panel || panel.dataset.loaded) return;
     panel.dataset.loaded = '1';
 
-    fetch('/api/comparison')
-        .then(r => r.json())
+    getJson('/api/comparison')
         .then(data => {
             const transit = data.labels.length > 0;
             const bike = data.bike.labels.length > 0;
@@ -230,9 +256,23 @@ function loadComparisonChart() {
             if (transit && bike) {
                 panel.querySelector('#race-transit h3').textContent = 'Transit rides per month';
             }
-            document.getElementById('race-empty').hidden = transit || bike;
+            const empty = document.getElementById('race-empty');
+            empty.textContent = 'No rides to compare yet.';
+            empty.hidden = transit || bike;
         })
-        .catch(() => { delete panel.dataset.loaded; });
+        .catch(error => {
+            delete panel.dataset.loaded;
+            if (error instanceof SignedOut && signInAgain()) return;
+            const empty = document.getElementById('race-empty');
+            if (error instanceof SignedOut) {
+                const link = Object.assign(document.createElement('a'),
+                    { href: '/login', textContent: 'Sign in again' });
+                empty.replaceChildren(link, ' to see your friends.');
+            } else {
+                empty.textContent = 'Friends didn’t load. Open the tab again to retry.';
+            }
+            empty.hidden = false;
+        });
 }
 
 function raceChart(name, sectionId, data, wide, narrow) {
@@ -360,6 +400,14 @@ document.body.addEventListener('htmx:afterSwap', function(event) {
     }
 });
 
+// An HTMX request bounced to Access's sign-in page fails like a dropped
+// connection; ask once more to tell the two apart.
+document.body.addEventListener('htmx:sendError', () => {
+    getJson('/api/freshness', { cache: 'no-store' }).catch(error => {
+        if (error instanceof SignedOut) signInAgain();
+    });
+});
+
 // Tab click handling via event delegation (works across HTMX swaps)
 document.body.addEventListener('click', function(event) {
     const btn = event.target.closest('.tab-btn');
@@ -410,18 +458,17 @@ function watchFreshness() {
     async function check() {
         lastCheck = Date.now();
         try {
-            const resp = await fetch('/api/freshness', { cache: 'no-store' });
-            if (resp.ok) {
-                const now = await resp.json();
-                const changed = now.version !== version
-                    || (importing && (now.state !== 'running' || now.back_to !== backTo));
-                if (changed && !editing()) {
-                    location.reload();
-                    return;
-                }
-                busy = now.state === 'running' || now.pending || changed;
+            const now = await getJson('/api/freshness', { cache: 'no-store' });
+            const changed = now.version !== version
+                || (importing && (now.state !== 'running' || now.back_to !== backTo));
+            if (changed && !editing()) {
+                location.reload();
+                return;
             }
-        } catch (e) {
+            busy = now.state === 'running' || now.pending || changed;
+        } catch (error) {
+            // Signed out: sign in again, which comes back to a fresh page.
+            if (error instanceof SignedOut && signInAgain()) return;
             // A dropped request: try again next time.
         }
         schedule();
