@@ -28,7 +28,10 @@ from clippertv.stations.gtfs import Station
 SYSTEMS: dict[str, tuple[str, ...]] = {
     "BART": ("BART",),
     "Caltrain": ("Caltrain",),
-    "Ferry": ("SF Bay Ferry", "Golden Gate Ferry", "Treasure Island Ferry"),
+    "SF Bay Ferry": ("SF Bay Ferry",),
+    "Golden Gate Ferry": ("Golden Gate Ferry",),
+    # The island's boat docks at SF Bay Ferry's Ferry Building terminal.
+    "Treasure Island Ferry": ("Treasure Island Ferry", "SF Bay Ferry"),
     "Lyft Bike": ("Bay Wheels",),
 }
 
@@ -50,7 +53,7 @@ ALIASES: dict[str, dict[str, str]] = {
         "4th and King (Caltrain)": "caltrain:san_francisco",
         "4th and King": "caltrain:san_francisco",
     },
-    "Ferry": {
+    "SF Bay Ferry": {
         "Ferry Building /Downtown SF": "sfbayferry:7201",
         "Ferry Building/Downtown SF": "sfbayferry:7201",
         "San Francisco Ferry Building": "sfbayferry:7201",
@@ -63,7 +66,14 @@ ALIASES: dict[str, dict[str, str]] = {
         "Vallejo": "sfbayferry:7212",
         "Mare Island": "sfbayferry:7213",
         "South San Francisco": "sfbayferry:7205",
+    },
+    "Treasure Island Ferry": {
+        "Ferry Building /Downtown SF": "sfbayferry:7201",
+        "Ferry Building/Downtown SF": "sfbayferry:7201",
+        "San Francisco Ferry Building": "sfbayferry:7201",
         "Treasure Island": "tiferry:terminal",
+    },
+    "Golden Gate Ferry": {
         "SF Ferry (GGF)": "ggferry:SFFT",
         "San Francisco Ferry Dock": "ggferry:SFFT",
         "Larkspur (GGF)": "ggferry:LFT",
@@ -128,7 +138,7 @@ class Resolver:
         """(start station, end station) of a boarding; None where unknown."""
         start = self.station(operator, location)
         end = self.station(operator, end_location)
-        if end is None and operator == "Ferry":
+        if end is None and operator == "Golden Gate Ferry":
             m = _ROUTE_CODE.match((route or "").strip().upper())
             if m and GG_ROUTE_ENDS.get(m.group(1)) == start:
                 end = GG_ROUTE_ENDS.get(m.group(2))

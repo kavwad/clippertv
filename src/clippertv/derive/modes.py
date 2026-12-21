@@ -1,7 +1,7 @@
 """Operator and mode names, decided in code so they can be tested.
 
 Clipper names an operator differently in each source ("SF Muni" in statements,
-"Muni" in the CSV, "WETA" for the ferry), and Muni rows say little about the
+"Muni" in the CSV, "WETA" for SF Bay Ferry), and Muni rows say little about the
 vehicle: statements carry a route code, the CSV a line name or nothing useful.
 """
 
@@ -11,6 +11,11 @@ import re
 
 from clippertv.stations.lines import lines_by_code
 
+SF_BAY_FERRY = "SF Bay Ferry"
+GG_FERRY = "Golden Gate Ferry"
+TI_FERRY = "Treasure Island Ferry"
+FERRIES = (SF_BAY_FERRY, GG_FERRY, TI_FERRY)
+
 OPERATORS = {
     "SF Muni": "Muni",
     "Muni": "Muni",
@@ -19,10 +24,14 @@ OPERATORS = {
     "Cable Car": "Muni",
     "BART": "BART",
     "Caltrain": "Caltrain",
-    "WETA": "Ferry",
-    "SF Bay Ferry": "Ferry",
-    "Golden Gate Ferry": "Ferry",
-    "Ferry": "Ferry",
+    # Three ferry operators, each its own system: SF Bay Ferry (run by WETA,
+    # the name Clipper gives it), Golden Gate Ferry (Larkspur, Sausalito,
+    # Tiburon, Angel Island) and the Treasure Island ferry.
+    "WETA": SF_BAY_FERRY,
+    "San Francisco Bay Ferry": SF_BAY_FERRY,
+    "SF Bay Ferry": SF_BAY_FERRY,
+    "Golden Gate Ferry": GG_FERRY,
+    "Treasure Island Ferry": TI_FERRY,
     "AC Transit": "AC Transit",
     "SamTrans": "SamTrans",
     "Golden Gate Transit": "Golden Gate Transit",
@@ -181,7 +190,7 @@ def csv_muni_route(start_location: str | None) -> str | None:
 
 
 # Operators whose rides have two ends (tap on, tap off) and no line.
-STATION_SYSTEMS = {"BART", "Caltrain", "Ferry", "SMART"}
+STATION_SYSTEMS = {"BART", "Caltrain", "SMART", *FERRIES}
 # Route codes that name no line (statements' catch-alls).
 NO_LINE = {"", "MTANONE", "NONE", "NBUS", "FERRY", "9999", "LOC"}
 

@@ -14,6 +14,7 @@ from datetime import datetime
 from functools import cache
 
 from clippertv.derive.modes import (
+    FERRIES,
     LYFT_BIKE,
     NO_LINE,
     OPERATORS,
@@ -28,10 +29,13 @@ YEARS_SHOWN = 3
 _STATION_PREFIXES = {
     "BART": ("bart:",),
     "Caltrain": ("caltrain:",),
-    "Ferry": ("sfbayferry:", "ggferry:", "tiferry:"),
+    "SF Bay Ferry": ("sfbayferry:",),
+    "Golden Gate Ferry": ("ggferry:",),
+    # Treasure Island and the Ferry Building, where it docks
+    "Treasure Island Ferry": ("tiferry:", "sfbayferry:7201"),
     LYFT_BIKE: ("baywheels:",),
 }
-_UNITS = {"Ferry": "terminals", LYFT_BIKE: "docks"}
+_UNITS = {**dict.fromkeys(FERRIES, "terminals"), LYFT_BIKE: "docks"}
 # Systems whose routes are station pairs: trains, ferries, and bike-share
 # docks (each bike ride's ends are snapped to the nearest dock).
 PAIR_SYSTEMS = STATION_SYSTEMS | {LYFT_BIKE}
@@ -63,6 +67,8 @@ class RouteStat:
 # Short names for the facts row, where the full one won't fit on a line.
 SHORT_NAMES = {
     "Golden Gate Transit": "GGT",
+    "Golden Gate Ferry": "GG Ferry",
+    "Treasure Island Ferry": "TI Ferry",
     "County Connection": "County Conn.",
     "Sonoma County Transit": "Sonoma County",
     "Santa Rosa CityBus": "CityBus",
@@ -202,7 +208,7 @@ def summarize(rows: Iterable[tuple]) -> RouteSummary | None:
     )
 
 
-# Every operator that takes Clipper, one name each (both ferry lines are one).
+# Every operator that takes Clipper, one name each.
 _CLIPPER_SYSTEMS = set(OPERATORS.values())
 
 

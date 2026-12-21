@@ -538,14 +538,14 @@ def test_bank_card_taps_are_boardings_of_their_own_card():
     )
     on_bank = [b for b in built.boardings if b.account_number == bank]
     assert [(b.operator, b.mode, b.fare, b.source) for b in on_bank] == [
-        ("Ferry", "Ferry", 5.10, "bankcard"),
+        ("SF Bay Ferry", "SF Bay Ferry", 5.10, "bankcard"),
         ("Muni", "Muni Bus", 0.0, "bankcard"),
     ]
     assert {b.owner for b in on_bank} == {"kaveh"}
     assert on_bank[0].source_ref == "bankcard:1"
     # The Clipper card's ride is untouched, and counted on its own card.
     assert sum(t.boardings for k, t in built.totals.items() if k[0] == K1) == 1
-    assert built.totals[(bank, "2026-12", "Ferry")].fares == pytest.approx(5.10)
+    assert built.totals[(bank, "2026-12", "SF Bay Ferry")].fares == pytest.approx(5.10)
 
 
 def test_bike_rides_are_their_own_journeys_and_dedupe_by_receipt():
@@ -627,3 +627,73 @@ def test_csv_bus_route():
     assert csv_bus_route("AC Transit", "Telegraph & 40th") is None
     assert csv_bus_route("BART", "MONT") is None
     assert csv_bus_route("Muni", "7") is None
+
+
+ENTRY = "Dual-tag entry transaction, maximum fare deducted (purse debit)"
+EXIT = "Dual-tag exit transaction, fare adjustment (purse rebate)"
+
+
+def test_each_ferry_is_its_own_operator():
+    built = run(
+        csv=[
+            csv_row(K1, "2026-11-01 09:00", "WETA", 5.10, loc="Oakland"),
+            csv_row(K1, "2026-11-02 09:00", "Golden Gate Ferry", 8.75),
+        ],
+        months=[
+            monthly(
+                K1,
+                "2022-07-01 09:00",
+                "Single-tag fare payment",
+                "Larkspur (GGF)",
+                route="L-SF",
+                debit="8.75",
+            ),
+            monthly(
+                K1,
+                "2022-07-02 09:00",
+                ENTRY,
+                "Ferry Building/Downtown SF",
+                route="FERRY",
+                debit="9.00",
+            ),
+            monthly(
+                K1, "2022-07-02 09:30", EXIT, "Oakland", route="FERRY", credit="4.00"
+            ),
+        ],
+    )
+    ops = sorted((b.ts.date().isoformat(), b.operator, b.mode) for b in built.boardings)
+    assert ops == [
+        ("2022-07-01", "Golden Gate Ferry", "Golden Gate Ferry"),
+        ("2022-07-02", "SF Bay Ferry", "SF Bay Ferry"),
+        ("2026-11-01", "SF Bay Ferry", "SF Bay Ferry"),
+        ("2026-11-02", "Golden Gate Ferry", "Golden Gate Ferry"),
+    ]
+
+
+def test_a_ride_off_at_treasure_island_is_its_ferry():
+    built = run(
+        months=[
+            monthly(
+                K1,
+                "2022-07-04 09:30",
+                ENTRY,
+                "Ferry Building/Downtown SF",
+                route="FERRY",
+                debit="0.00",
+            ),
+            monthly(
+                K1,
+                "2022-07-04 09:45",
+                EXIT,
+                "Treasure Island",
+                route="FERRY",
+                credit="0.00",
+            ),
+        ],
+    )
+    [b] = built.boardings
+    assert (b.operator, b.mode) == ("Treasure Island Ferry", "Treasure Island Ferry")
+    assert (b.location, b.end_location) == (
+        "Ferry Building/Downtown SF",
+        "Treasure Island",
+    )
