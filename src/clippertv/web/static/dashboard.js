@@ -266,7 +266,7 @@ function loadComparisonChart() {
             const empty = document.getElementById('race-empty');
             if (error instanceof SignedOut) {
                 const link = Object.assign(document.createElement('a'),
-                    { href: '/login', textContent: 'Tap on again' });
+                    { href: '/login', textContent: 'Sign in again' });
                 empty.replaceChildren(link, ' to see your friends.');
             } else {
                 empty.textContent = 'Friends didn’t load. Open the tab again to retry.';
