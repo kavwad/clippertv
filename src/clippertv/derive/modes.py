@@ -180,7 +180,7 @@ def csv_muni_route(start_location: str | None) -> str | None:
     return _LINES_BY_NAME.get(_line_key(start_location or ""))
 
 
-# Operators whose rides have two ends (tap in, tap out) and no line.
+# Operators whose rides have two ends (tap on, tap off) and no line.
 STATION_SYSTEMS = {"BART", "Caltrain", "Ferry", "SMART"}
 # Route codes that name no line (statements' catch-alls).
 NO_LINE = {"", "MTANONE", "NONE", "NBUS", "FERRY", "9999", "LOC"}
