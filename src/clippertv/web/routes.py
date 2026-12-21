@@ -125,8 +125,16 @@ def _dashboard_context(
     )
     if mtd:
         stats_dict["previous"] = mtd.prev_start.strftime("%B")
+        stats_dict["previous_short"] = mtd.prev_start.strftime("%b")
+    elif prev_period:
+        stats_dict["previous_short"] = datetime.strptime(prev_period, "%Y-%m").strftime(
+            "%b"
+        )
+    else:
+        stats_dict["previous_short"] = None
     stats_dict["updated"] = _short_date(as_of) if as_of else None
     stats_dict["most_recent_month"] = recent_dt.strftime("%B")
+    stats_dict["month_short"] = recent_dt.strftime("%b")
     stats_dict["most_recent_month_is_january"] = recent_dt.month == 1
 
     return {

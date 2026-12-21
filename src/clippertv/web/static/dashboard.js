@@ -307,10 +307,10 @@ document.body.addEventListener('click', event => {
     btn.remove();
 });
 
-// "2 more systems": show the rest of the per-system counts.
+// "N more systems": show the rest of the per-system counts or totals.
 document.addEventListener('click', (event) => {
     const btn = event.target.closest('[data-show-facts]');
-    if (btn) btn.closest('.route-coverage')?.classList.add('show-facts');
+    if (btn) btn.closest('.route-coverage, .route-systems')?.classList.add('show-facts');
 });
 
 // "New in 2026": show only the routes first taken that year, or all again.
@@ -320,8 +320,6 @@ document.addEventListener('click', (event) => {
     const on = btn.getAttribute('aria-pressed') !== 'true';
     btn.setAttribute('aria-pressed', String(on));
     document.getElementById(btn.dataset.showNew)?.classList.toggle('only-new', on);
-    const hint = btn.closest('.highlight-cell')?.querySelector('[data-new-hint]');
-    if (hint) hint.textContent = on ? 'Showing new only · Click to reset' : 'Filter table below';
 });
 
 // Re-init charts after HTMX swaps dashboard content
@@ -437,7 +435,7 @@ function animateHeroNumbers() {
         const prefix = match[1];
         const target = parseInt(match[2].replace(/,/g, ''), 10);
         if (!target || target < 2) return;
-        const duration = 450;
+        const duration = 650;
         const start = performance.now();
         function frame(now) {
             const t = Math.min(1, (now - start) / duration);
@@ -450,6 +448,38 @@ function animateHeroNumbers() {
         el.textContent = prefix + '0';
         requestAnimationFrame(frame);
     });
+}
+
+// Scroll-triggered entrance for framed print plates below the fold.
+function bindScrollReveals() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!('IntersectionObserver' in window)) return;
+    const targets = [...document.querySelectorAll('.chart-panel, .route-highlights, .route-coverage, .route-systems')];
+    if (!targets.length) return;
+    const io = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+            if (entry.isIntersecting) {
+                entry.target.classList.add('is-revealed');
+                io.unobserve(entry.target);
+            }
+        });
+    }, { threshold: 0.01, rootMargin: '120px 0px 40px 0px' });
+    targets.forEach(el => {
+        const rect = el.getBoundingClientRect();
+        if (rect.top < window.innerHeight * 1.1) return;
+        el.classList.add('reveal-ready');
+        io.observe(el);
+    });
+    const revealPassed = () => {
+        targets.forEach(el => {
+            if (!el.classList.contains('reveal-ready') || el.classList.contains('is-revealed')) return;
+            if (el.getBoundingClientRect().top < window.innerHeight * 1.15) {
+                el.classList.add('is-revealed');
+                io.unobserve(el);
+            }
+        });
+    };
+    window.addEventListener('scroll', revealPassed, { passive: true });
 }
 
 // Subtle pointer parallax for the Bay panorama on hover-capable devices.
@@ -481,5 +511,6 @@ function bindBayParallax() {
 // Scripts are deferred: the page has been parsed by the time this runs.
 if (window.Chart) loadCharts();
 animateHeroNumbers();
+bindScrollReveals();
 bindBayParallax();
 watchFreshness();

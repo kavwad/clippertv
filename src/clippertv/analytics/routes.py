@@ -298,7 +298,14 @@ def _collections(
                 counts.get(system, 0),
             )
         )
-    return sorted(out, key=lambda c: -c.seen)
+    return sorted(
+        out,
+        key=lambda c: (
+            -(c.seen / c.total) if c.total else 1.0,
+            -c.seen,
+            c.system,
+        ),
+    )
 
 
 def top_route(rows: Iterable[tuple], period: str) -> RouteStat | None:

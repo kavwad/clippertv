@@ -281,7 +281,8 @@ def test_headline_compares_month_to_date(rider):
     # Data fetched Dec 6: Dec 1-6 (3 rides) against Nov 1-6 (2 rides).
     assert "December 2026" in html
     assert "rides so far" in html
-    assert "1 more than this point in November" in html
+    assert "1 more vs. Nov" in html
+    assert 'title="1 more than this point in November"' in html
     assert "Updated Dec 6" in html
 
 
@@ -308,10 +309,11 @@ def test_headline_shows_transfer_savings(store):
     ]
     _ingest(store, "300", rides, fetched="2026-12-01 16:00:00")
     html = _client(user).get("/").text
-    assert "Saved on transfers in November" in html
+    assert "Transfer savings" in html
     assert '<span class="ledger-value is-ok">$3</span>' in html
-    assert "1 free · 0 reduced" in html
-    assert "· $3 saved" in html
+    assert "<span>1 free</span></span>" in html
+    assert "<span>0 reduced</span>" not in html
+    assert "$3 saved" in html
     assert "journey" not in html.lower().split("<section")[0]
 
 

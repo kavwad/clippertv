@@ -128,3 +128,18 @@ def test_lyft_bike_excluded_from_top_route_and_most_used():
     # system_totals sums all rides per operator across rows
     s = summarize(mixed)
     assert s is not None and s.system_totals == [("Lyft Bike", 20), ("Muni", 3)]
+
+
+def test_collections_sorted_by_percent_desc():
+    s = summarize(ROWS)
+    assert s is not None
+    # BART: 2/50 = 4.0%, AC Transit: 1/116 (~0.86%), Muni: 1/total (~1%)
+    ratios = [c.seen / c.total for c in s.collections if c.total]
+    assert ratios == sorted(ratios, reverse=True)
+    # Unknown totals (if any) always sort after known totals
+    seen_none = False
+    for c in s.collections:
+        if c.total is None:
+            seen_none = True
+        else:
+            assert not seen_none

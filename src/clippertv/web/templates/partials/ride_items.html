@@ -5,7 +5,7 @@
 {% endif %}
 <li class="ride{% if r.transfer %} is-transfer{% endif %}" style="--mode: {{ r.color }}">
     <span class="ride-time">{{ r.time or "" }}</span>
-    <span class="ride-mode"><span class="agency-badge{% if is_light_color(r.color) %} is-light{% endif %}" style="--agency: {{ r.color }}">{{ r.mode }}</span>{% if r.card %}<small class="ride-card">{{ r.card }}</small>{% endif %}</span>
+    <span class="ride-mode"><span class="agency-badge{% if is_light_color(r.color) %} is-light{% endif %}" style="--agency: {{ r.color }}" title="{{ r.mode }}">{{ agency_label(r.mode) }}</span></span>
     <span class="ride-where">
         {%- if r.route %}<button type="button" class="ride-stop ride-line" data-rides="{{ {'line': r.line_filter}|urlencode }}" title="Rides on the {{ r.route }}"><b>{{ r.route }}</b>{% if r.line %} {{ r.line }}{% endif %}</button>
         {%- elif r.unknown_line %}<span class="ride-line is-unknown">Unknown line</span>{% endif %}
@@ -13,11 +13,12 @@
         {%- if r.start %}<button type="button" class="ride-stop" data-rides="{{ {'location': r.start}|urlencode }}" title="Rides at {{ r.start }}">{{ r.start }}</button>{% endif %}
         {%- if r.end %}<span aria-label="to"> → </span><button type="button" class="ride-stop" data-rides="{{ {'location': r.end}|urlencode }}" title="Rides at {{ r.end }}">{{ r.end }}</button>{% endif -%}
     </span>
-    <span class="ride-fare">{{ r.fare }}{% if r.note %} <small>{{ r.note }}</small>{% endif %}</span>
+    <span class="ride-meta">{% if r.card %}<span class="ride-card">{{ r.card }}</span>{% endif %}{% if r.note %}<span class="ride-note{% if r.transfer %} is-transfer-tag{% endif %}">{{ r.note }}</span>{% endif %}</span>
+    <span class="ride-fare">{{ r.fare }}</span>
 </li>
 {% endfor %}
 {% if more_url %}
-<li class="ride-more">
-    <button type="button" class="button button-secondary button-small" hx-get="{{ more_url }}" hx-target="closest li" hx-swap="outerHTML">Load more</button>
+<li class="ride-more more-bar">
+    <button type="button" class="button button-secondary button-small button-more" hx-get="{{ more_url }}" hx-target="closest li" hx-swap="outerHTML">Load more</button>
 </li>
 {% endif %}
