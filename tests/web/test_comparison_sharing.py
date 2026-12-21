@@ -279,7 +279,7 @@ def test_signed_out_page_needs_no_database(store):
 
 def test_signed_out_page_lists_every_system(store):
     """A system the app learns to read has to join the carousel too."""
-    known = set(OPERATORS.values()) - {"Ferry"} | {LYFT_BIKE}
+    known = set(OPERATORS.values()) | {LYFT_BIKE}
     assert known <= set(SYSTEMS)
     assert len(SYSTEMS) == len(set(SYSTEMS))
     html = TestClient(app, follow_redirects=False).get("/").text
