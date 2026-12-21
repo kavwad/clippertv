@@ -15,6 +15,7 @@ from functools import cache
 
 from clippertv.derive.modes import (
     FERRIES,
+    FERRY,
     LYFT_BIKE,
     NO_LINE,
     OPERATORS,
@@ -29,13 +30,11 @@ YEARS_SHOWN = 3
 _STATION_PREFIXES = {
     "BART": ("bart:",),
     "Caltrain": ("caltrain:",),
-    "SF Bay Ferry": ("sfbayferry:",),
-    "Golden Gate Ferry": ("ggferry:",),
-    # Treasure Island and the Ferry Building, where it docks
-    "Treasure Island Ferry": ("tiferry:", "sfbayferry:7201"),
+    # "Your reach" counts the three ferry operators' terminals together.
+    FERRY: ("sfbayferry:", "ggferry:", "tiferry:"),
     LYFT_BIKE: ("baywheels:",),
 }
-_UNITS = {**dict.fromkeys(FERRIES, "terminals"), LYFT_BIKE: "docks"}
+_UNITS = {FERRY: "terminals", LYFT_BIKE: "docks"}
 # Systems whose routes are station pairs: trains, ferries, and bike-share
 # docks (each bike ride's ends are snapped to the nearest dock).
 PAIR_SYSTEMS = STATION_SYSTEMS | {LYFT_BIKE}
@@ -199,11 +198,15 @@ def summarize(rows: Iterable[tuple]) -> RouteSummary | None:
         years=sorted({y for s in routes for y in s.by_year})[-YEARS_SHOWN:],
         known=sum(totals.values()),
         rides_total=rides_total,
-        collections=_collections(totals, stations, system_rides=system_rides),
+        collections=_collections(
+            totals,
+            _stations_by_reach(stations),
+            system_rides=_rides_by_reach(system_rides),
+        ),
         newest=max(_steady(routes), key=lambda s: s.first),
         new_routes=[s for s in _steady(routes) if str(s.first.year) == latest],
         latest_year=latest,
-        systems=len(systems & _CLIPPER_SYSTEMS),
+        systems=len({reach_system(op) for op in systems} & _CLIPPER_SYSTEMS),
         systems_total=len(_CLIPPER_SYSTEMS),
         top_station=top_st[:3] if top_st else None,
         top_station_id=top_st[3] if top_st else None,
@@ -211,8 +214,31 @@ def summarize(rows: Iterable[tuple]) -> RouteSummary | None:
     )
 
 
-# Every operator that takes Clipper, one name each.
-_CLIPPER_SYSTEMS = set(OPERATORS.values())
+def reach_system(op: str) -> str:
+    """The system an operator counts as in "Your reach": the three ferry
+    operators are one there, and themselves everywhere else."""
+    return FERRY if op in FERRIES else op
+
+
+def _stations_by_reach(stations: dict[str, set[str]]) -> dict[str, set[str]]:
+    """Stations seen per operator, with the ferries' merged."""
+    out: dict[str, set[str]] = {}
+    for op, seen in stations.items():
+        out.setdefault(reach_system(op), set()).update(seen)
+    return out
+
+
+def _rides_by_reach(rides: dict[str, int]) -> dict[str, int]:
+    """Rides per operator, with the ferries' added together."""
+    out: dict[str, int] = {}
+    for op, n in rides.items():
+        key = reach_system(op)
+        out[key] = out.get(key, 0) + n
+    return out
+
+
+# Every operator that takes Clipper, one name each (the ferries are one).
+_CLIPPER_SYSTEMS = {reach_system(op) for op in OPERATORS.values()}
 
 
 def _steady(routes: list[RouteStat]) -> list[RouteStat]:

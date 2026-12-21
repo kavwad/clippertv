@@ -120,6 +120,14 @@ def test_rides_filters(rides_ql):
     assert rides_ql.rides(["B"], bus) == []
 
 
+def test_operator_ferry_means_all_three_ferries():
+    sql, params = RideFilter(operator="Ferry").where("b")
+    assert "b.operator IN (?, ?, ?)" in sql
+    assert params == ["SF Bay Ferry", "Golden Gate Ferry", "Treasure Island Ferry"]
+    sql, params = RideFilter(operator="BART").where()
+    assert "operator = ?" in sql and params == ["BART"]
+
+
 def test_rides_pages_by_cursor(rides_ql):
     first = rides_ql.rides(["A", "B"], limit=2)
     last = first[-1]

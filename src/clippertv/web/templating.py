@@ -76,7 +76,7 @@ def agency_label(name: str) -> str:
 def agency_color(name: str) -> str:
     """Color for an operator/agency name ("Muni" uses Muni Bus's red)."""
     key = "Muni Bus" if name == "Muni" else name
-    if name == "San Francisco Bay Ferry":
+    if name in ("San Francisco Bay Ferry", "Ferry"):  # "Ferry": all three
         key = "SF Bay Ferry"
     return config.transit_categories.get_color(key)
 
