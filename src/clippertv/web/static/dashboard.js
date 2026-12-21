@@ -213,59 +213,67 @@ function loadCharts() {
     selectMetric(metric);
 }
 
+// Friends: a transit race, and under it a smaller Lyft Bike race when anyone
+// in it rides Lyft Bike. A chart with nothing to compare stays hidden.
 function loadComparisonChart() {
-    const compCanvas = document.getElementById('comparisonChart');
-    if (!compCanvas) return;
-    if (charts.comparison || compCanvas.hidden) return; // already loaded
+    const panel = document.getElementById('comparison');
+    if (!panel || panel.dataset.loaded) return;
+    panel.dataset.loaded = '1';
 
     fetch('/api/comparison')
         .then(r => r.json())
         .then(data => {
-            // Nothing to compare (say, only Lyft Bike rides): a line, not empty axes.
-            if (!data.labels.length) {
-                compCanvas.hidden = true;
-                const note = document.createElement('p');
-                note.className = 'text-muted';
-                note.textContent = 'No rides to compare yet. Lyft Bike rides aren\u2019t counted here.';
-                compCanvas.after(note);
-                return;
+            const transit = data.labels.length > 0;
+            const bike = data.bike.labels.length > 0;
+            if (transit) raceChart('comparison', 'race-transit', data, 2.4, 1.1);
+            if (bike) raceChart('bikeComparison', 'race-bike', data.bike, 4, 1.6);
+            if (transit && bike) {
+                panel.querySelector('#race-transit h3').textContent = 'Transit rides per month';
             }
-            charts.comparison = new Chart(compCanvas, {
-                type: 'line',
-                data: { labels: data.labels, datasets: data.datasets.map(themedSeries) },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: true,
-                    aspectRatio: window.innerWidth < 640 ? 1.1 : 2.4,
-                    elements: {
-                        line: { cubicInterpolationMode: 'monotone', borderWidth: 2.5 },
-                        point: { radius: 0, hoverRadius: 4 },
-                    },
-                    interaction: {
-                        mode: 'index',
-                        intersect: false,
-                    },
-                    plugins: {
-                        legend: {
-                            position: 'bottom',
-                            align: 'start',
-                            labels: { boxWidth: 8, boxHeight: 8, padding: 14 },
-                        }
-                    },
-                    scales: {
-                        x: {
-                            grid: { display: false },
-                            border: { display: false },
-                            ticks: monthTicks,
-                        },
-                        y: {
-                            beginAtZero: true,
-                            border: { display: false },
-                        }
-                    }
+            document.getElementById('race-empty').hidden = transit || bike;
+        })
+        .catch(() => { delete panel.dataset.loaded; });
+}
+
+function raceChart(name, sectionId, data, wide, narrow) {
+    const section = document.getElementById(sectionId);
+    section.hidden = false;
+    charts[name] = new Chart(section.querySelector('canvas'), {
+        type: 'line',
+        data: { labels: data.labels, datasets: data.datasets.map(themedSeries) },
+        options: {
+            responsive: true,
+            maintainAspectRatio: true,
+            aspectRatio: window.innerWidth < 640 ? narrow : wide,
+            elements: {
+                line: { cubicInterpolationMode: 'monotone', borderWidth: 2.5 },
+                point: { radius: 0, hoverRadius: 4 },
+            },
+            interaction: {
+                mode: 'index',
+                intersect: false,
+            },
+            plugins: {
+                legend: {
+                    position: 'bottom',
+                    align: 'start',
+                    labels: { boxWidth: 8, boxHeight: 8, padding: 14 },
                 }
-            });
-        });
+            },
+            scales: {
+                x: {
+                    grid: { display: false },
+                    border: { display: false },
+                    ticks: monthTicks,
+                },
+                y: {
+                    beginAtZero: true,
+                    border: { display: false },
+                    ticks: { precision: 0 },
+                }
+            }
+        }
+    });
 }
 
 // Rides panel: chart bars, table cells and stops all open it with filters.
@@ -318,6 +326,7 @@ document.addEventListener('click', (event) => {
 document.body.addEventListener('htmx:afterSwap', function(event) {
     if (event.detail.target.id === 'dashboard-content') {
         destroyChart('comparison');
+        destroyChart('bikeComparison');
         loadCharts();
     }
 });

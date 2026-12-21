@@ -830,8 +830,14 @@ h2 {
     margin: 1.5rem 0 0.5rem;
 }
 
-.tab-content > .table-heading:first-child {
+.tab-content > .table-heading:first-child,
+.tab-content > div:first-child > .table-heading:first-child,
+#race-transit[hidden] + .race-bike > .table-heading {
     margin-top: 0;
+}
+
+#race-transit:not([hidden]) + .race-bike {
+    margin-top: 1.5rem;
 }
 
 .fine-print {
