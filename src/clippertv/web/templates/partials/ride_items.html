@@ -5,7 +5,7 @@
 {% endif %}
 <li class="ride{% if r.transfer %} is-transfer{% endif %}" style="--mode: {{ r.color }}">
     <span class="ride-time">{{ r.time or "" }}</span>
-    <span class="ride-mode">{{ r.mode }}{% if r.card %} <small class="ride-card">{{ r.card }}</small>{% endif %}</span>
+    <span class="ride-mode"><span class="agency-badge{% if is_light_color(r.color) %} is-light{% endif %}" style="--agency: {{ r.color }}" title="{{ r.mode }}">{{ agency_label(r.mode) }}</span></span>
     <span class="ride-where">
         {%- if r.route %}<button type="button" class="ride-stop ride-line" data-rides="{{ {'line': r.line_filter}|urlencode }}" title="Rides on the {{ r.route }}"><b>{{ r.route }}</b>{% if r.line %} {{ r.line }}{% endif %}</button>
         {%- elif r.unknown_line %}<span class="ride-line is-unknown">Unknown line</span>{% endif %}
@@ -13,11 +13,23 @@
         {%- if r.start %}<button type="button" class="ride-stop" data-rides="{{ {'location': r.start}|urlencode }}" title="Rides at {{ r.start }}">{{ r.start }}</button>{% endif %}
         {%- if r.end %}<span aria-label="to"> → </span><button type="button" class="ride-stop" data-rides="{{ {'location': r.end}|urlencode }}" title="Rides at {{ r.end }}">{{ r.end }}</button>{% endif -%}
     </span>
-    <span class="ride-fare">{{ r.fare }}{% if r.note %} <small>{{ r.note }}</small>{% endif %}</span>
+    <span class="ride-meta">{% if r.short_note %}<span class="ride-note{% if r.is_xfer %} is-transfer-tag{% endif %}"{% if r.note %} title="{{ r.note }}"{% endif %}>{{ r.short_note }}</span>{% endif %}</span>
+    <span class="ride-fare">{{ r.fare }}</span>
+    <button type="button" class="ride-toggle" aria-expanded="false" aria-label="Toggle ride details">
+        <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M4.25 2.5 7.75 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <div class="ride-detail" hidden>
+        <dl class="ride-detail-list">
+            <div><dt>System</dt><dd>{{ r.operator }}</dd></div>
+            <div><dt>When</dt><dd>{{ r.day_full }}{% if r.time %}, {{ r.time }}{% endif %}</dd></div>
+            {% if r.card %}<div><dt>Card</dt><dd><span class="ride-card">{{ r.card }}</span></dd></div>{% endif %}
+            {% if r.note %}<div><dt>Note</dt><dd>{{ r.note }}</dd></div>{% endif %}
+        </dl>
+    </div>
 </li>
 {% endfor %}
 {% if more_url %}
-<li class="ride-more">
-    <button type="button" class="button button-secondary button-small" hx-get="{{ more_url }}" hx-target="closest li" hx-swap="outerHTML">Load more</button>
+<li class="ride-more more-bar">
+    <button type="button" class="button button-secondary button-small button-more" hx-get="{{ more_url }}" hx-target="closest li" hx-swap="outerHTML">Load more</button>
 </li>
 {% endif %}

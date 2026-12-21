@@ -142,7 +142,8 @@ def test_recent_rides_are_capped(store, rider, monkeypatch):
 def test_feed_rows(rider):
     html = _client(rider).get("/partials/rides", params={"period": "2026-11"}).text
     assert "Fruitvale" in html and "16th St Mission" in html
-    assert "Transfer" in html  # the $0 Muni ride after BART
+    assert "Xfer" in html  # abbreviated pill on the $0 Muni ride after BART
+    assert "Free transfer" in html
     assert "8:00a" in html
 
 
@@ -230,7 +231,12 @@ def test_old_cross_operator_ride_is_not_called_a_transfer(store):
     html = _list(
         _client(user).get("/partials/rides", params={"period": "2021-06"}).text
     )
-    assert "Fruitvale" in html and "Transfer" not in html
+    assert (
+        "Fruitvale" in html
+        and "Xfer" not in html
+        and "Free transfer" not in html
+        and "Discounted transfer" not in html
+    )
 
 
 def test_filter_form(rider):
@@ -281,7 +287,8 @@ def test_headline_compares_month_to_date(rider):
     # Data fetched Dec 6: Dec 1-6 (3 rides) against Nov 1-6 (2 rides).
     assert "December 2026" in html
     assert "rides so far" in html
-    assert "1 more than this point in November" in html
+    assert "1 more vs. Nov" in html
+    assert 'title="1 more than this point in November"' in html
     assert "Updated Dec 6" in html
 
 
@@ -308,8 +315,11 @@ def test_headline_shows_transfer_savings(store):
     ]
     _ingest(store, "300", rides, fetched="2026-12-01 16:00:00")
     html = _client(user).get("/").text
-    assert "<strong>$3</strong> saved on transfers in November" in html
-    assert "$3 saved on transfers</p>" in html
+    assert "Transfer savings" in html
+    assert '<span class="ledger-value is-ok">$3</span>' in html
+    assert "<span>1 free</span></span>" in html
+    assert "<span>0 reduced</span>" not in html
+    assert "$3 saved" in html
     assert "journey" not in html.lower().split("<section")[0]
 
 
@@ -324,11 +334,13 @@ def test_estimated_bike_fares_say_so(store):
     rebuild(db)
     client = _client(user)
     html = _list(client.get("/partials/rides", params={"period": "2026-12"}).text)
-    assert html.count("Estimated") == 3  # no receipts, so every fare is a guess
-    assert "~$" in html
+    assert html.count(">Est.<") == 3  # no receipts, so every fare is a guess
+    assert "Estimated fare" in html
+    assert "~$" not in html
+    assert "$" in html
     rides = client.get("/api/rides").json()["rides"]
     assert {r["fare_estimated"] for r in rides} == {True}
-    # With a second card, rows name their card, but not "Lyft Bike" twice.
+    # With a second card, rows still omit Lyft Bike's redundant card label.
     store.create_bank_card(user.id, "Visa")
     html = _list(client.get("/partials/rides", params={"period": "2026-12"}).text)
     assert "ride-card" not in html
@@ -351,3 +363,30 @@ def test_clipper_placeholder_9999_is_not_a_stop(store):
     )
     assert "9999" not in html
     assert "<b>6</b>" in html
+
+
+def test_card_name_hidden_when_redundant(store):
+    from clippertv.derive.build import bike_account
+
+    user = store.create_user("cards@example.com")
+    store.set_clipper_credentials(user.id, "cards-clipper@example.com", "pw")
+    bike_acct = bike_account(user.id)
+    store.discover_and_sync_cards(user.id, ["501", bike_acct])
+    _ingest(
+        store,
+        "501",
+        [("1", "2026-11-03T08:00:00", "BART", "Fruitvale", "16th St Mission", 4.4)],
+    )
+    client = _client(user)
+    # Single transit card + Lyft Bike account: no card name needed on transit rides.
+    html = _list(client.get("/partials/rides", params={"period": "2026-11"}).text)
+    assert "ride-card" not in html
+
+    # With a second transit card, unfiltered shows ride-card; filtered hides it.
+    store.discover_and_sync_cards(user.id, ["501", "502", bike_acct])
+    html = _list(client.get("/partials/rides", params={"period": "2026-11"}).text)
+    assert "ride-card" in html
+    filtered = _list(
+        client.get("/partials/rides", params={"period": "2026-11", "card": "501"}).text
+    )
+    assert "ride-card" not in filtered
