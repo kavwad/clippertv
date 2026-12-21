@@ -315,7 +315,7 @@ document.body.addEventListener('click', event => {
     if (toggle) toggle.setAttribute('aria-expanded', String(open));
 });
 
-// Progressive "Show 25 more" pagination for tables whose later rows start hidden.
+// "Load more" pagination for tables whose later rows start hidden.
 document.body.addEventListener('click', event => {
     const btn = event.target.closest('[data-show-more]');
     if (!btn) return;
@@ -324,14 +324,7 @@ document.body.addEventListener('click', event => {
     const step = Number(btn.dataset.step) || 25;
     const hidden = [...table.querySelectorAll('tbody tr.route-more')];
     hidden.slice(0, step).forEach(row => row.classList.remove('route-more'));
-    const left = Math.max(0, hidden.length - step);
-    if (!left) {
-        btn.remove();
-    } else if (left > step) {
-        btn.textContent = `Show ${step} more (${left} left)`;
-    } else {
-        btn.textContent = `Show ${left} more`;
-    }
+    if (hidden.length <= step) btn.remove();
 });
 
 // Keep backwards compatibility for any button using [data-show-all].
