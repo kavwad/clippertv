@@ -79,9 +79,10 @@ function loadCharts() {
     const inline = document.getElementById('chart-data');
     const cache = inline ? JSON.parse(inline.textContent) : {};
     let metric = 'trips';
-    // Series hidden from the chart; the legend toggles them, and the choice
-    // lasts across metric and range changes. Lyft Bike starts hidden.
-    const hiddenSeries = new Set(['Lyft Bike']);
+    // Legend clicks, by series (true = hidden); they last across metric and
+    // range changes. Untouched, Lyft Bike starts hidden beside transit, but
+    // shows when there's no transit to show, so a bike-only chart isn't blank.
+    const hiddenSeries = new Map();
 
     function render() {
         const source = cache[metric];
@@ -96,9 +97,13 @@ function loadCharts() {
         // Lyft Bike isn't transit: it gets its own bar beside the transit stack.
         const datasets = source.datasets.map(series => ({
             ...themedSeries(series), data: series.data.slice(start),
-            stack: series.label === 'Lyft Bike' ? 'bike' : 'transit',
-            hidden: hiddenSeries.has(series.label)
+            stack: series.label === 'Lyft Bike' ? 'bike' : 'transit'
         })).filter(series => series.data.some(Boolean));
+        const transit = datasets.some(series => series.stack === 'transit');
+        datasets.forEach(series => {
+            series.hidden = hiddenSeries.get(series.label)
+                ?? (series.stack === 'bike' && transit);
+        });
         const sideBar = datasets.some(series => series.stack === 'bike');
 
         destroyChart('activity');
@@ -132,8 +137,7 @@ function loadCharts() {
                         onClick(event, item, legend) {
                             Chart.defaults.plugins.legend.onClick.call(this, event, item, legend);
                             const label = legend.chart.data.datasets[item.datasetIndex].label;
-                            if (hiddenSeries.has(label)) hiddenSeries.delete(label);
-                            else hiddenSeries.add(label);
+                            hiddenSeries.set(label, !legend.chart.isDatasetVisible(item.datasetIndex));
                         },
                         labels: { boxHeight: 9, boxWidth: 9, padding: 18, pointStyle: 'rect' }
                     },
