@@ -56,6 +56,7 @@ _SHORT_AGENCY = {
     "San Francisco Bay Ferry": "SF Bay Ferry",
     "Golden Gate Transit": "Golden Gate",
     "Golden Gate Ferry": "GG Ferry",
+    "Treasure Island Ferry": "TI Ferry",
     "County Connection": "County Conn.",
     "Sonoma County Transit": "Sonoma County",
     "Santa Rosa CityBus": "CityBus",
@@ -76,7 +77,7 @@ def agency_color(name: str) -> str:
     """Color for an operator/agency name ("Muni" uses Muni Bus's red)."""
     key = "Muni Bus" if name == "Muni" else name
     if name == "San Francisco Bay Ferry":
-        key = "Ferry"
+        key = "SF Bay Ferry"
     return config.transit_categories.get_color(key)
 
 

@@ -49,7 +49,7 @@ def test_top_route():
 
 def test_systems_top_station_and_bart_lines():
     s = summarize(ROWS)
-    assert (s.systems, s.systems_total) == (3, 23)
+    assert (s.systems, s.systems_total) == (3, 25)
     assert s.top_station == ("BART", "Civic Center", 11)
     bart = s.routes[1]
     # Red and Yellow run 12th Street to Civic Center; Orange stays in the East Bay

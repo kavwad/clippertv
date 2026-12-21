@@ -55,10 +55,14 @@ from datetime import date, datetime, timedelta
 from clippertv.derive.bike_prices import BikeRate, estimate, published_rate
 from clippertv.derive.modes import (
     CALTRAIN_STATIONS,
+    FERRIES,
+    GG_FERRY,
     LYFT_BIKE,
     MUNI_BUS,
     OPERATORS,
+    SF_BAY_FERRY,
     SUBWAY_STATIONS,
+    TI_FERRY,
     csv_bus_route,
     csv_muni_route,
     manual_mode,
@@ -73,7 +77,7 @@ REBATE_WINDOW = timedelta(hours=4)
 CREDIT_WINDOW = timedelta(days=60)  # a late-booked rebate reaches back this far
 RATE_WINDOW = timedelta(days=60)  # a receipt this close prices a ride without one
 HVD_RATE = 60 / 64
-_TAPPED_MANUAL = {"Caltrain", "BART", "Ferry"}
+_TAPPED_MANUAL = {"Caltrain", "BART", *FERRIES}
 
 
 # --- Inputs (one per raw row) ---
@@ -459,8 +463,12 @@ def _monthly_operator(r: MonthlyRow) -> str:
         return "AC Transit"
     if "SAM" in loc:
         return "SamTrans"
-    if "GGF" in loc or "Ferry" in loc or r.route.upper() == "FERRY":
-        return "Ferry"
+    if "GGF" in loc:
+        return GG_FERRY
+    if loc == "Treasure Island":
+        return TI_FERRY
+    if "Ferry" in loc or r.route.upper() == "FERRY":
+        return SF_BAY_FERRY
     if "GGT" in loc:
         return "Golden Gate Transit"
     if loc in CALTRAIN_STATIONS or "(Caltrain)" in loc:
@@ -517,6 +525,10 @@ def from_monthly(
             elif t.startswith("Dual-tag exit") and open_entry is not None:
                 open_entry.fare += (money(r.debit) - money(r.credit)) * rate
                 open_entry.end_location = r.location or None
+                if op == TI_FERRY and open_entry.operator in FERRIES:
+                    # The island's ferry leaves from SF Bay Ferry's slips at
+                    # the Ferry Building: its exit says which boat it was.
+                    open_entry.operator = open_entry.mode = TI_FERRY
                 open_entry = None
             elif t in _RELOADS:
                 product = r.product
