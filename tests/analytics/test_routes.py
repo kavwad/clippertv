@@ -49,7 +49,7 @@ def test_top_route():
 
 def test_systems_top_station_and_bart_lines():
     s = summarize(ROWS)
-    assert (s.systems, s.systems_total) == (3, 25)
+    assert (s.systems, s.systems_total) == (3, 23)
     assert s.top_station == ("BART", "Civic Center", 11)
     bart = s.routes[1]
     # Red and Yellow run 12th Street to Civic Center; Orange stays in the East Bay
@@ -143,3 +143,40 @@ def test_collections_sorted_by_percent_desc():
             seen_none = True
         else:
             assert not seen_none
+
+
+def test_reach_counts_the_ferries_as_one_system():
+    s = summarize(
+        [
+            row(
+                "SF Bay Ferry",
+                None,
+                "sfbayferry:7201",
+                "sfbayferry:7209",
+                "2026-01",
+                3,
+                "2026-01-02T08:00:00",
+            ),
+            row(
+                "Golden Gate Ferry",
+                None,
+                "ggferry:LFT",
+                "ggferry:SFFT",
+                "2026-01",
+                2,
+                "2026-01-03T08:00:00",
+            ),
+        ]
+    )
+    assert s is not None
+    [ferry] = s.collections
+    assert (ferry.system, ferry.label, ferry.seen, ferry.rides) == (
+        "Ferry",
+        "Ferry terminals",
+        4,
+        5,
+    )
+    assert s.systems == 1
+    # Everywhere else they stay apart.
+    assert {r.system for r in s.routes} == {"SF Bay Ferry", "Golden Gate Ferry"}
+    assert [op for op, _ in s.system_totals] == ["SF Bay Ferry", "Golden Gate Ferry"]

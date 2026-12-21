@@ -15,6 +15,7 @@ SF_BAY_FERRY = "SF Bay Ferry"
 GG_FERRY = "Golden Gate Ferry"
 TI_FERRY = "Treasure Island Ferry"
 FERRIES = (SF_BAY_FERRY, GG_FERRY, TI_FERRY)
+FERRY = "Ferry"  # the three together, where they're counted as one
 
 OPERATORS = {
     "SF Muni": "Muni",

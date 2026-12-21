@@ -17,6 +17,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 
 from clippertv.data.domain import AggregateBucket, Purchase, Ride
+from clippertv.derive.modes import FERRIES, FERRY
 
 
 def _placeholders(n: int) -> str:
@@ -102,7 +103,10 @@ class RideFilter:
         if self.location:
             sql.append(f"({col}location = ? OR {col}end_location = ?)")
             params.extend([self.location, self.location])
-        if self.operator:
+        if self.operator == FERRY:
+            sql.append(f"{col}operator IN ({_placeholders(len(FERRIES))})")
+            params.extend(FERRIES)
+        elif self.operator:
             sql.append(f"{col}operator = ?")
             params.append(self.operator)
         if self.station:
