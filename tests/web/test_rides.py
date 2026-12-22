@@ -284,12 +284,12 @@ def test_chart_data_names_its_periods(rider):
 
 def test_headline_compares_month_to_date(rider):
     html = _client(rider).get("/").text
-    # Data fetched Dec 6: Dec 1-6 (3 rides) against Nov 1-6 (2 rides).
+    # Data fetched Dec 6, so through Dec 5: 3 rides against 2 by Nov 5.
     assert "December 2026" in html
     assert "rides so far" in html
     assert "1 more vs. Nov" in html
     assert 'title="1 more than this point in November"' in html
-    assert "Updated Dec 6" in html
+    assert "Clipper rides through Dec 5" in html
 
 
 def test_headline_uses_whole_months_once_the_data_moves_on(store):
@@ -301,7 +301,7 @@ def test_headline_uses_whole_months_once_the_data_moves_on(store):
     assert "November 2026" in html
     assert "so far" not in html
     assert "Most ridden in November" in html
-    assert "Updated Dec 1" in html
+    assert "Clipper rides through Nov 30" in html
 
 
 def test_headline_shows_transfer_savings(store):

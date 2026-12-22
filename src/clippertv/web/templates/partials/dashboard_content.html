@@ -70,8 +70,8 @@
 {% set ledger_cols = 1 + (1 if saved_month.saved >= 1 else 0) + (1 if not stats.most_recent_month_is_january else 0) %}
 {% set top_col = color_map.get(stats.most_used_mode, '#006963') %}
 <div class="summary station-ledger cols-{{ ledger_cols }}">
-    {% if stats.updated %}
-    <span class="updated">Updated {{ stats.updated }}</span>
+    {% if stats.through %}
+    <span class="updated">Clipper rides through {{ stats.through }}</span>
     {% endif %}
     <div class="ledger-cell">
         <span class="ledger-label"><span>Most ridden {{ stats.month_phrase }}</span></span>

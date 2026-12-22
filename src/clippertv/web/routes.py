@@ -14,7 +14,12 @@ from clippertv.analytics.categories import collapse_categories
 from clippertv.analytics.comparison import align_riders
 from clippertv.analytics.routes import summarize as summarize_routes
 from clippertv.analytics.routes import top_route
-from clippertv.analytics.summary import compare_totals, compute_summary, month_to_date
+from clippertv.analytics.summary import (
+    compare_totals,
+    compute_summary,
+    covered_through,
+    month_to_date,
+)
 from clippertv.analytics.transfers import TransferSavings, transfer_savings
 from clippertv.config import LOCAL_TZ, config
 from clippertv.data.domain import AggregateBucket
@@ -75,7 +80,13 @@ def _dashboard_context(
     )
     recent_date = fresh.most_recent_date
     as_of = _local_date(fresh.as_of) if fresh.as_of else None
-    mtd = month_to_date(current_period, as_of) if as_of else None
+    through = mtd = None
+    if as_of:
+        through = covered_through(as_of, _iso_date(fresh.newest_ride))
+        # Lyft Bike receipts arrive all day, so a ride can be newer than the
+        # last fetch: the headline counts every ride the page shows.
+        newest = _iso_date(recent_date) or through
+        mtd = month_to_date(current_period, max(as_of, newest), max(through, newest))
 
     most_used_count = 0
     most_used_mode = "N/A"
@@ -132,7 +143,7 @@ def _dashboard_context(
         )
     else:
         stats_dict["previous_short"] = None
-    stats_dict["updated"] = _short_date(as_of) if as_of else None
+    stats_dict["through"] = _short_date(through) if through else None
     stats_dict["most_recent_month"] = recent_dt.strftime("%B")
     stats_dict["month_short"] = recent_dt.strftime("%b")
     stats_dict["most_recent_month_is_january"] = recent_dt.month == 1
@@ -393,6 +404,10 @@ def _local_date(moment: datetime) -> date:
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=UTC)
     return moment.astimezone(LOCAL_TZ).date()
+
+
+def _iso_date(day: str | None) -> date | None:
+    return date.fromisoformat(day) if day else None
 
 
 def _short_date(day: date) -> str:

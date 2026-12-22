@@ -124,26 +124,35 @@ def test_settings_explains_where_to_get_the_file(env):
     assert 'id="new-card-field">' in r.text
 
 
-def test_a_stale_bank_card_holds_back_data_as_of(env):
+def test_an_old_bank_upload_does_not_hold_back_the_date(env):
     store, db = env
     user = store.create_user("a@example.com")
     store.discover_and_sync_cards(user.id, ["100"])
-    store.record_fetch_success(user.id, datetime(2026, 12, 19, 13, 0, tzinfo=UTC))
     card = store.create_bank_card(user.id, "Visa")
-    ql = QueryLayer(db.conn)
-    accounts = ["100", card.account_number]
-
-    # Never uploaded: nothing to hold back.
-    assert ql.data_as_of(accounts) == datetime(2026, 12, 19, 13, 0)
-
+    for n, start in enumerate(["2026-12-05 09:00:00", "2026-12-20 11:05:00"]):
+        db.execute(
+            "INSERT INTO raw_csv (trip_id, account_number, start_datetime,"
+            " fare, operator, last_seen) VALUES (?, '100', ?, 2.85, 'Muni', ?)",
+            [f"t{n}", start, "2026-12-21 13:01:00"],
+        )
     db.execute(
-        "UPDATE clipper_cards SET uploaded_at = '2026-11-24 18:00:00' WHERE id = ?",
+        "UPDATE clipper_cards SET uploaded_at = '2026-12-19 20:53:00' WHERE id = ?",
         [card.id],
     )
     db.conn.commit()
-    assert ql.data_as_of(accounts) == datetime(2026, 11, 24, 18, 0)
+    store.record_fetch_success(user.id, datetime(2026, 12, 21, 13, 1, tzinfo=UTC))
+    rebuild(db)
+
+    ql = QueryLayer(db.conn)
+    accounts = ["100", card.account_number]
+    assert ql.data_as_of(accounts) == datetime(2026, 12, 21, 13, 1)
     # A bank-card-only rider is as fresh as their last upload.
-    assert ql.data_as_of([card.account_number]) == datetime(2026, 11, 24, 18, 0)
+    assert ql.data_as_of([card.account_number]) == datetime(2026, 12, 19, 20, 53)
+
+    html = _client(user).get("/").text
+    assert "Clipper rides through Dec 20" in html
+    # The ride after the upload counts in the headline.
+    assert "<b data-countup>2</b> rides so far" in html
 
 
 def test_a_bank_card_only_rider_is_pointed_to_uploads(env):
