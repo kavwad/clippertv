@@ -290,6 +290,7 @@ def test_headline_compares_month_to_date(rider):
     assert "1 more vs. Nov" in html
     assert 'title="1 more than this point in November"' in html
     assert "Clipper rides through Dec 5" in html
+    assert "updated-sources" not in html  # one source: nothing to list
 
 
 def test_headline_uses_whole_months_once_the_data_moves_on(store):

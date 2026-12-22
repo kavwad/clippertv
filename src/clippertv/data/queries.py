@@ -50,7 +50,8 @@ class Freshness:
 
     ``as_of`` is the last successful fetch from Clipper (or, for a rider with
     only bank cards, their oldest upload), and ``newest_ride`` the ISO date of
-    the latest ride from that same source. ``version`` changes whenever the
+    the latest ride from that same source (``newest_bike_ride``: the latest
+    Lyft Bike ride). ``version`` changes whenever the
     rider's totals or fetch stamps do, so an open dashboard can tell it has
     new data.
     ``pending`` is a bank-card upload newer than the last rebuild: its rides
@@ -64,6 +65,7 @@ class Freshness:
     pending: bool
     rebuilt: int = 0
     newest_ride: str | None = None
+    newest_bike_ride: str | None = None
 
 
 @dataclass(frozen=True)
@@ -263,12 +265,15 @@ class QueryLayer:
                  WHERE kind IN ('bank', 'lyft'))),
               (SELECT MAX(DATE(ts)) FROM boardings
                WHERE account_number IN ({ph}) AND account_number IN (
-                 SELECT account_number FROM clipper_cards WHERE kind = 'bank'))
+                 SELECT account_number FROM clipper_cards WHERE kind = 'bank')),
+              (SELECT MAX(DATE(ts)) FROM boardings
+               WHERE account_number IN ({ph}) AND account_number IN (
+                 SELECT account_number FROM clipper_cards WHERE kind = 'lyft'))
             """,
-            account_numbers * 8,
+            account_numbers * 9,
         ).fetchone()
         recent, fetched, last_seen, uploaded, totals, pending, rebuilt = row[:7]
-        clipper_ride, bank_ride = row[7:]
+        clipper_ride, bank_ride, bike_ride = row[7:]
         clipper_raw = fetched or last_seen
         as_of_raw = clipper_raw or uploaded
         as_of = datetime.fromisoformat(as_of_raw) if as_of_raw else None
@@ -280,6 +285,7 @@ class QueryLayer:
             pending=bool(pending),
             rebuilt=int(rebuilt or 0),
             newest_ride=(clipper_ride if clipper_raw else bank_ride) or None,
+            newest_bike_ride=bike_ride or None,
         )
 
     def totals_between(
@@ -296,27 +302,31 @@ class QueryLayer:
         self, account_numbers: list[str], spans: Sequence[tuple[date, date]]
     ) -> list[tuple[int, float]]:
         """``totals_between`` for several spans, in one round trip."""
-        if not account_numbers:
-            return [(0, 0.0) for _ in spans]
-        ph = _placeholders(len(account_numbers))
-        one = f"""
-            (SELECT COUNT(*) FROM boardings
-             WHERE account_number IN ({ph}) AND ts >= ? AND ts < ?),
-            (SELECT COALESCE(SUM(fare), 0) FROM boardings
-             WHERE account_number IN ({ph}) AND ts >= ? AND ts < ?),
+        return self.totals_by_group([(account_numbers, *span) for span in spans])
+
+    def totals_by_group(
+        self, groups: Sequence[tuple[list[str], date, date]]
+    ) -> list[tuple[int, float]]:
+        """``totals_between`` for several (accounts, start, end), in one round trip."""
+        parts: list[str] = []
+        params: list[str] = []
+        for accounts, start, end in groups:
+            ph = _placeholders(len(accounts))
+            cond = f"account_number IN ({ph}) AND ts >= ? AND ts < ?"
+            parts.append(
+                f"""
+            (SELECT COUNT(*) FROM boardings WHERE {cond}),
+            (SELECT COALESCE(SUM(fare), 0) FROM boardings WHERE {cond}),
             (SELECT COALESCE(SUM(amount), 0) FROM purchases
-             WHERE account_number IN ({ph}) AND ts >= ? AND ts < ?
-               AND kind IN ('pass', 'adjustment'))"""
-        params: list = []
-        for start, end in spans:
-            span = [start.isoformat(), end.isoformat()]
-            params += [*account_numbers, *span] * 3
-        row = self.conn.execute(
-            "SELECT " + ",".join([one] * len(spans)), params
-        ).fetchone()
+             WHERE {cond} AND kind IN ('pass', 'adjustment'))"""
+            )
+            params += [*accounts, start.isoformat(), end.isoformat()] * 3
+        if not parts:
+            return []
+        row = self.conn.execute("SELECT " + ",".join(parts), params).fetchone()
         return [
             (int(row[i]), float(row[i + 1]) + float(row[i + 2]))
-            for i in range(0, 3 * len(spans), 3)
+            for i in range(0, 3 * len(parts), 3)
         ]
 
     def rides(
@@ -500,7 +510,7 @@ _REMEMBERED = (
     "first_period",
     "monthly_by_category",
     "monthly_trip_counts",
-    "totals_for_spans",
+    "totals_by_group",
     "rides",
     "ride_totals",
     "ride_stops",

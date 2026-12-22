@@ -71,7 +71,18 @@
 {% set top_col = color_map.get(stats.most_used_mode, '#006963') %}
 <div class="summary station-ledger cols-{{ ledger_cols }}">
     {% if stats.through %}
+    {% if stats.sources %}
+    <details class="updated">
+        <summary>Clipper rides through {{ stats.through }}</summary>
+        <dl class="updated-sources">
+            {% for name, text in stats.sources %}
+            <div><dt>{{ name }}</dt><dd>{{ text }}</dd></div>
+            {% endfor %}
+        </dl>
+    </details>
+    {% else %}
     <span class="updated">Clipper rides through {{ stats.through }}</span>
+    {% endif %}
     {% endif %}
     <div class="ledger-cell">
         <span class="ledger-label"><span>Most ridden {{ stats.month_phrase }}</span></span>

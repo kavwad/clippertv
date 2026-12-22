@@ -155,6 +155,46 @@ def test_an_old_bank_upload_does_not_hold_back_the_date(env):
     assert "<b data-countup>2</b> rides so far" in html
 
 
+def test_each_source_has_its_own_date(env):
+    """An old bank upload is compared, dated and labelled on its own."""
+    store, db = env
+    user = store.create_user("a@example.com")
+    store.discover_and_sync_cards(user.id, ["100"])
+    card = store.create_bank_card(user.id, "Visa")
+
+    def clipper(day):
+        db.execute(
+            "INSERT INTO raw_csv (trip_id, account_number, start_datetime,"
+            " fare, operator, last_seen) VALUES (?, '100', ?, 2.85, 'Muni', ?)",
+            [f"c{day}", f"{day} 09:00:00", "2026-12-21 13:01:00"],
+        )
+
+    for day in ("2026-11-20", "2026-11-25", "2026-12-05", "2026-12-20"):
+        clipper(day)
+    rows = ["11/05/2026", "11/15/2026", "12/02/2026"]
+    csv = '"END DATE/TIME","FARE","OPERATOR","START DATE/TIME","TRIP ID"\n' + "".join(
+        f'"N/A","$2.85","Muni","{day} 08:00:00","30000000{n}"\n'
+        for n, day in enumerate(rows)
+    )
+    with patch("clippertv.web.settings_routes.request_rebuild"):
+        assert _upload(_client(user), csv, card_id=card.id).status_code == 200
+    db.execute(
+        "UPDATE clipper_cards SET uploaded_at = '2026-12-10 20:00:00' WHERE id = ?",
+        [card.id],
+    )
+    db.conn.commit()
+    store.record_fetch_success(user.id, datetime(2026, 12, 21, 13, 1, tzinfo=UTC))
+    rebuild(db)
+
+    html = _client(user).get("/").text
+    # December: 2 Clipper and 1 Visa. November: Clipper to the 20th (1), Visa
+    # to the 10th (1), not its ride on the 15th.
+    assert "<b data-countup>3</b> rides so far" in html
+    assert "1 more vs. Nov" in html
+    assert "<dt>Clipper card</dt><dd>Through Dec 20</dd>" in html
+    assert "<dt>Visa</dt><dd>Updated Dec 10</dd>" in html
+
+
 def test_a_bank_card_only_rider_is_pointed_to_uploads(env):
     store, _db = env
     user = store.create_user("a@example.com")
