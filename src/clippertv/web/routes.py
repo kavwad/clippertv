@@ -18,6 +18,7 @@ from clippertv.analytics.summary import (
     compare_totals,
     compute_summary,
     covered_through,
+    last_month_end,
     month_to_date,
 )
 from clippertv.analytics.transfers import TransferSavings, transfer_savings
@@ -31,7 +32,9 @@ from clippertv.ingest.bankcard import due_for_upload
 from clippertv.web.auth import all_cards, require_auth, visible_cards
 from clippertv.web.deps import get_queries, get_user_store
 from clippertv.web.rides import panel_context
+from clippertv.web.templating import local_date as _local_date
 from clippertv.web.templating import make_templates
+from clippertv.web.templating import short_day as _short_date
 
 router = APIRouter()
 templates = make_templates()
@@ -96,11 +99,35 @@ def _dashboard_context(
         most_used_count = top.count
         most_used_mode = top.category
 
-    if mtd:
-        # The month is still under way: compare with the same days last month.
-        now_totals, prev_totals = ql.totals_for_spans(
-            accounts, [(mtd.start, mtd.end), (mtd.prev_start, mtd.prev_end)]
+    month_start = date.fromisoformat(f"{current_period}-01")
+    next_month = (month_start + timedelta(days=32)).replace(day=1)
+    banks = [c for c in cards if c.kind == "bank"]
+    bank_days = {
+        c.account_number: _local_date(c.uploaded_at) if c.uploaded_at else date.min
+        for c in banks
+    }
+    bank_behind = any(
+        day < next_month - timedelta(days=1) for day in bank_days.values()
+    )
+    if mtd or (prev_period and bank_behind):
+        # Something doesn't cover the whole month: the month is under way, or
+        # a bank card's last upload came before it ended. Each source is
+        # compared with the same days of last month, as far as it goes.
+        prev_start = mtd.prev_start if mtd else date.fromisoformat(f"{prev_period}-01")
+        others = [a for a in accounts if a not in bank_days]
+        others_day = mtd.through if mtd else next_month
+        now_totals, *before = ql.totals_by_group(
+            [(accounts, month_start, next_month)]
+            + [
+                (group, prev_start, last_month_end(month_start, prev_start, day))
+                for group, day in [
+                    (others, others_day),
+                    *(([a], day) for a, day in bank_days.items()),
+                ]
+                if group
+            ]
         )
+        prev_totals = (sum(n for n, _ in before), sum(cost for _, cost in before))
         stats = compare_totals(
             now_totals,
             prev_totals,
@@ -144,6 +171,7 @@ def _dashboard_context(
     else:
         stats_dict["previous_short"] = None
     stats_dict["through"] = _short_date(through) if through else None
+    stats_dict["sources"] = _sources(cards, fresh, through)
     stats_dict["most_recent_month"] = recent_dt.strftime("%B")
     stats_dict["month_short"] = recent_dt.strftime("%b")
     stats_dict["most_recent_month_is_january"] = recent_dt.month == 1
@@ -399,20 +427,32 @@ def _transfer_savings(
     )
 
 
-def _local_date(moment: datetime) -> date:
-    """The Bay Area date of a UTC timestamp (naive ones are taken as UTC)."""
-    if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=UTC)
-    return moment.astimezone(LOCAL_TZ).date()
+def _sources(
+    cards: list[ClipperCard], fresh: Freshness, through: date | None
+) -> list[tuple[str, str]]:
+    """Each source of rides and how current it is, for a rider with several.
+
+    The Clipper import covers whole days, a bank card is as fresh as its last
+    upload, and for Lyft Bike all we know is the newest ride we were sent.
+    """
+    sources: list[tuple[str, str]] = []
+    clipper = [c for c in cards if c.kind == "clipper"]
+    if clipper and through:
+        name = "Clipper cards" if len(clipper) > 1 else "Clipper card"
+        sources.append((name, f"Through {_short_date(through)}"))
+    for c in cards:
+        if c.kind == "bank":
+            day = _local_date(c.uploaded_at) if c.uploaded_at else None
+            text = f"Updated {_short_date(day)}" if day else "No upload yet"
+            sources.append((c.card_name, text))
+    bike = _iso_date(fresh.newest_bike_ride)
+    if bike:
+        sources.append((LYFT_BIKE, f"Last ride {_short_date(bike)}"))
+    return sources if len(sources) > 1 else []
 
 
 def _iso_date(day: str | None) -> date | None:
     return date.fromisoformat(day) if day else None
-
-
-def _short_date(day: date) -> str:
-    """'Dec 1'."""
-    return f"{day:%b} {day.day}"
 
 
 def _rider_label(user: User, taken: Iterable[str]) -> str:

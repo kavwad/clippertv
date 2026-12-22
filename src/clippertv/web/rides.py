@@ -39,7 +39,7 @@ from clippertv.derive.build import BIKE_ACCOUNT_PREFIX, BIKE_RESERVATION
 from clippertv.derive.modes import MUNI_BUS, NO_LINE, csv_muni_route, line_name
 from clippertv.web.auth import require_auth, visible_cards
 from clippertv.web.deps import get_queries
-from clippertv.web.templating import make_templates
+from clippertv.web.templating import local_date, make_templates, short_day
 
 router = APIRouter()
 templates = make_templates()
@@ -137,6 +137,7 @@ class Page:
     rides: list[Ride]
     next_cursor: str | None
     cards: dict[str, str]  # account -> card name, for the user's visible cards
+    uploads: dict[str, str]  # bank card account -> day of its last upload
     where: RideFilter
     accounts: list[str]
 
@@ -186,6 +187,11 @@ def _page(
         rides=rides,
         next_cursor=_cursor(rides[-1]) if more else None,
         cards=names,
+        uploads={
+            c.account_number: short_day(local_date(c.uploaded_at))
+            for c in cards
+            if c.kind == "bank" and c.uploaded_at
+        },
         where=where,
         accounts=accounts,
     )
@@ -588,6 +594,7 @@ def _items(page: Page, *, last_day: str | None, today: date | None = None) -> li
                 "is_xfer": is_xfer,
                 "transfer": r.transfer,
                 "card": card,
+                "updated": page.uploads.get(r.account_number),
             }
         )
         prev = day

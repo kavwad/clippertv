@@ -8,13 +8,13 @@ pairing new HTML with a cached old stylesheet.
 from __future__ import annotations
 
 import hashlib
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 from fastapi import Request
 from fastapi.templating import Jinja2Templates
 
-from clippertv.config import EnvConfig, config
+from clippertv.config import LOCAL_TZ, EnvConfig, config
 
 WEB_DIR = Path(__file__).parent
 STATIC_DIR = WEB_DIR / "static"
@@ -44,6 +44,18 @@ def _current_user(request: Request) -> dict:
     signed-out page, errors) render as signed out.
     """
     return {"current_user": getattr(request.state, "user", None)}
+
+
+def local_date(moment: datetime) -> date:
+    """The Bay Area date of a UTC timestamp (naive ones are taken as UTC)."""
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    return moment.astimezone(LOCAL_TZ).date()
+
+
+def short_day(day: date) -> str:
+    """'Dec 1'."""
+    return f"{day:%b} {day.day}"
 
 
 def short_date(iso_day: str) -> str:

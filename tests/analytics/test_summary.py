@@ -2,7 +2,12 @@
 
 from datetime import date
 
-from clippertv.analytics.summary import compute_summary, covered_through, month_to_date
+from clippertv.analytics.summary import (
+    compute_summary,
+    covered_through,
+    last_month_end,
+    month_to_date,
+)
 from clippertv.data.domain import AggregateBucket, RiderSummary
 
 
@@ -96,3 +101,15 @@ def test_month_to_date_cuts_last_month_where_the_rides_stop():
     assert mtd is not None
     assert mtd.through == date(2026, 12, 20)
     assert mtd.prev_end == date(2026, 11, 21)
+
+
+def test_last_month_end_follows_what_a_source_covers():
+    dec, nov, feb = date(2026, 12, 1), date(2026, 11, 1), date(2026, 2, 1)
+    assert last_month_end(dec, nov, date(2026, 12, 19)) == date(2026, 11, 20)
+    # Stops before December: none of November counts.
+    assert last_month_end(dec, nov, date(2026, 11, 24)) == nov
+    # Covers December whole, or a longer month than the last.
+    assert last_month_end(dec, nov, date(2027, 1, 2)) == dec
+    assert last_month_end(date(2026, 3, 1), feb, date(2026, 3, 30)) == date(2026, 3, 1)
+    # All of February covered: all of January counts, the 29th to 31st too.
+    assert last_month_end(feb, date(2026, 1, 1), date(2026, 2, 28)) == feb

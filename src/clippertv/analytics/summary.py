@@ -52,6 +52,20 @@ def month_to_date(period: str, as_of: date, through: date) -> MonthToDate | None
     return MonthToDate(start, through + timedelta(days=1), prev_start, prev_end)
 
 
+def last_month_end(month_start: date, prev_start: date, covered: date) -> date:
+    """Where to cut last month for a source covering this month up to ``covered``.
+
+    The same number of days in, exclusive: nothing if the source stops before
+    this month starts, all of last month if it covers this one whole.
+    """
+    prev_next = (prev_start + timedelta(days=32)).replace(day=1)
+    if covered < month_start:
+        return prev_start
+    if covered >= (month_start + timedelta(days=32)).replace(day=1) - timedelta(days=1):
+        return prev_next
+    return min(prev_start + timedelta(days=covered.day), prev_next)
+
+
 def compute_summary(
     current_month: list[AggregateBucket],
     previous_month: list[AggregateBucket],
