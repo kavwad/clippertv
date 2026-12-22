@@ -24,20 +24,32 @@ class MonthToDate:
         return self.end - timedelta(days=1)
 
 
-def month_to_date(period: str, as_of: date) -> MonthToDate | None:
+def covered_through(as_of: date, newest_ride: date | None) -> date:
+    """The last day a fetch made on ``as_of`` covers.
+
+    The daily fetch runs before dawn, so that is the day before, unless a
+    later fetch already brought in rides from the day itself.
+    """
+    day_before = as_of - timedelta(days=1)
+    return max(day_before, newest_ride) if newest_ride else day_before
+
+
+def month_to_date(period: str, as_of: date, through: date) -> MonthToDate | None:
     """The spans to compare if ``period`` ('YYYY-MM') was still under way.
 
     ``as_of`` is the day the data was last fetched. A month is under way
     when that day falls inside it; once the data reaches the next month, the
-    month is complete and gets compared whole. Last month is cut at the same
-    day of the month, or at its own end if it is shorter.
+    month is complete and gets compared whole. ``through`` is the last day to
+    count. Last month is cut at the same day of the month, or at its own end
+    if it is shorter.
     """
     start = date.fromisoformat(f"{period}-01")
     if (as_of.year, as_of.month) != (start.year, start.month):
         return None
     prev_start = (start - timedelta(days=1)).replace(day=1)
-    prev_end = min(prev_start + timedelta(days=as_of.day), start)
-    return MonthToDate(start, as_of + timedelta(days=1), prev_start, prev_end)
+    through = max(through, start)
+    prev_end = min(prev_start + timedelta(days=through.day), start)
+    return MonthToDate(start, through + timedelta(days=1), prev_start, prev_end)
 
 
 def compute_summary(

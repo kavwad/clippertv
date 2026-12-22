@@ -13,7 +13,7 @@ import threading
 from collections import OrderedDict, defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from typing import Any
 
 from clippertv.data.domain import AggregateBucket, Purchase, Ride
@@ -48,9 +48,11 @@ def to_yearly(buckets: list[AggregateBucket]) -> list[AggregateBucket]:
 class Freshness:
     """How current a rider's data is (``QueryLayer.freshness``).
 
-    ``as_of`` is the last successful fetch from Clipper (or the oldest bank
-    card upload, when older). ``version`` changes whenever the rider's totals
-    or fetch stamps do, so an open dashboard can tell it has new data.
+    ``as_of`` is the last successful fetch from Clipper (or, for a rider with
+    only bank cards, their oldest upload), and ``newest_ride`` the ISO date of
+    the latest ride from that same source. ``version`` changes whenever the
+    rider's totals or fetch stamps do, so an open dashboard can tell it has
+    new data.
     ``pending`` is a bank-card upload newer than the last rebuild: its rides
     aren't in the totals yet. ``rebuilt`` numbers the last rebuild of the
     derived tables (any rider's), which is all that changes what they hold.
@@ -61,6 +63,7 @@ class Freshness:
     version: str
     pending: bool
     rebuilt: int = 0
+    newest_ride: str | None = None
 
 
 @dataclass(frozen=True)
@@ -221,10 +224,10 @@ class QueryLayer:
         fetch, rides or not; with several owners, the oldest stamp counts.
         Cards whose owner has never been stamped fall back to the newest
         ``raw_csv.last_seen``, which every import touches on the rows it
-        downloads. A bank card's last upload counts too, when it is older:
-        bank cards are only as fresh as their last upload, which can be weeks
-        old, so a month isn't called complete while its bank-card taps are
-        still on the rider's phone.
+        downloads. A bank card's last upload, often weeks old, counts only
+        for riders with nothing fetched from Clipper: otherwise it would hold
+        back the date for every other card. The dashboard asks for a new
+        upload once a month ends (``due_for_upload``).
         """
         if not account_numbers:
             return Freshness(None, None, "", pending=False, rebuilt=self.rebuilt())
@@ -236,7 +239,7 @@ class QueryLayer:
                WHERE account_number IN ({ph})),
               (SELECT MIN(u.last_fetched_at)
                FROM clipper_cards c JOIN users u ON u.id = c.user_id
-               WHERE c.account_number IN ({ph})
+               WHERE c.account_number IN ({ph}) AND c.kind = 'clipper'
                  AND u.last_fetched_at IS NOT NULL),
               (SELECT MAX(last_seen) FROM raw_csv
                WHERE account_number IN ({ph})),
@@ -253,20 +256,22 @@ class QueryLayer:
                   AND datetime(uploaded_at) > COALESCE(
                     (SELECT datetime(MAX(finished_at)) FROM rebuild_log), '')
               ),
-              (SELECT COALESCE(MAX(id), 0) FROM rebuild_log)
+              (SELECT COALESCE(MAX(id), 0) FROM rebuild_log),
+              (SELECT MAX(DATE(ts)) FROM boardings
+               WHERE account_number IN ({ph}) AND account_number NOT IN (
+                 SELECT account_number FROM clipper_cards
+                 WHERE kind IN ('bank', 'lyft'))),
+              (SELECT MAX(DATE(ts)) FROM boardings
+               WHERE account_number IN ({ph}) AND account_number IN (
+                 SELECT account_number FROM clipper_cards WHERE kind = 'bank'))
             """,
-            account_numbers * 6,
+            account_numbers * 8,
         ).fetchone()
-        recent, fetched, last_seen, uploaded, totals, pending, rebuilt = row
+        recent, fetched, last_seen, uploaded, totals, pending, rebuilt = row[:7]
+        clipper_ride, bank_ride = row[7:]
         clipper_raw = fetched or last_seen
-        clipper = datetime.fromisoformat(clipper_raw) if clipper_raw else None
-        bank = datetime.fromisoformat(uploaded) if uploaded else None
-        if clipper is None or bank is None:
-            as_of = clipper or bank
-        else:
-            if clipper.tzinfo is not None:
-                bank = bank.replace(tzinfo=UTC)
-            as_of = min(clipper, bank)
+        as_of_raw = clipper_raw or uploaded
+        as_of = datetime.fromisoformat(as_of_raw) if as_of_raw else None
         version = f"{totals}|{clipper_raw or ''}|{uploaded or ''}"
         return Freshness(
             recent or None,
@@ -274,6 +279,7 @@ class QueryLayer:
             version,
             pending=bool(pending),
             rebuilt=int(rebuilt or 0),
+            newest_ride=(clipper_ride if clipper_raw else bank_ride) or None,
         )
 
     def totals_between(
