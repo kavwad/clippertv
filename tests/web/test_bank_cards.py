@@ -194,12 +194,6 @@ def test_each_source_has_its_own_date(env):
     assert "<dt>Clipper card</dt><dd>Through Dec 20</dd>" in html
     assert "<dt>Visa</dt><dd>Updated Dec 10</dd>" in html
 
-    updated = "<dt>Card updated</dt><dd>Dec 10</dd>"
-    rides = _client(user).get("/partials/rides", params={"card": card.account_number})
-    assert rides.text.count(updated) == 3
-    rides = _client(user).get("/partials/rides", params={"card": "100"})
-    assert updated not in rides.text
-
 
 def test_a_bank_card_only_rider_is_pointed_to_uploads(env):
     store, _db = env

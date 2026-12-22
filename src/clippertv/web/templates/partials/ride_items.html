@@ -23,7 +23,6 @@
             <div><dt>System</dt><dd>{{ r.operator }}</dd></div>
             <div><dt>When</dt><dd>{{ r.day_full }}{% if r.time %}, {{ r.time }}{% endif %}</dd></div>
             {% if r.card %}<div><dt>Card</dt><dd><span class="ride-card">{{ r.card }}</span></dd></div>{% endif %}
-            {% if r.updated %}<div><dt>Card updated</dt><dd>{{ r.updated }}</dd></div>{% endif %}
             {% if r.note %}<div><dt>Note</dt><dd>{{ r.note }}</dd></div>{% endif %}
         </dl>
     </div>
