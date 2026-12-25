@@ -527,11 +527,28 @@ document.body.addEventListener('click', function(event) {
     const btn = event.target.closest('.tab-btn');
     if (!btn) return;
     const tabGroup = btn.closest('.tab-group');
+    const pinned = tabsPinned(tabGroup);
+    // Room for a short tab to sit under the pinned tabs, so they don't jump.
+    if (pinned) tabGroup.style.minHeight = '100vh';
     switchTab(tabGroup.id, btn.dataset.tab);
     if (btn.dataset.tab === 'comparison') {
         loadComparisonChart();
     }
+    // Start the next tab at its top, not partway down like the last one.
+    if (pinned) scrollBy({ top: tabsOffset(tabGroup), behavior: 'instant' });
 });
+
+// How far the tabs' own place in the page is from the top of the screen.
+function tabsOffset(tabGroup) {
+    return tabGroup.getBoundingClientRect().top + tabGroup.clientTop
+        + parseFloat(getComputedStyle(tabGroup).paddingTop);
+}
+
+// On phones the tabs stay at the top of the screen while their section scrolls.
+function tabsPinned(tabGroup) {
+    const tabs = tabGroup.querySelector('.tabs');
+    return getComputedStyle(tabs).position === 'sticky' && tabsOffset(tabGroup) < 0;
+}
 
 // Quiet updates. When the rider's data changes, fetch the page again and swap
 // in only the parts that came back different, so the scroll position, open
