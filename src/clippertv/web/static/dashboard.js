@@ -279,7 +279,7 @@ function loadComparisonChart() {
                 panel.querySelector('#race-transit h3').textContent = 'Transit rides per month';
             }
             const empty = document.getElementById('race-empty');
-            empty.textContent = 'No rides to compare yet.';
+            empty.textContent = 'No full months to compare yet.';
             empty.hidden = transit || bike;
         })
         .catch(error => {
@@ -303,9 +303,15 @@ function raceChart(name, sectionId, data, wide, narrow) {
     destroyChart(name);
     const section = document.getElementById(sectionId);
     section.hidden = false;
+    // Months a person's data doesn't cover are null, so their line stops there.
+    // One month alone draws no line, so it gets a dot.
+    const datasets = data.datasets.map(series => ({
+        ...themedSeries(series),
+        pointRadius: series.data.filter(count => count !== null).length === 1 ? 4 : 0,
+    }));
     charts[name] = new Chart(section.querySelector('canvas'), {
         type: 'line',
-        data: { labels: data.labels, datasets: data.datasets.map(themedSeries) },
+        data: { labels: data.labels, datasets },
         options: {
             responsive: true,
             ...(quiet && { animation: false }),

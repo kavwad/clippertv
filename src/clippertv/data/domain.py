@@ -30,15 +30,6 @@ class RiderSummary:
 
 
 @dataclass(frozen=True)
-class ComparisonPoint:
-    """Single data point in a cross-rider comparison."""
-
-    period: str
-    rider_name: str
-    count: int
-
-
-@dataclass(frozen=True)
 class Ride:
     """One boarding, as the rides feed lists it."""
 

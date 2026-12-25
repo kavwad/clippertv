@@ -279,7 +279,8 @@ def test_load_more_returns_rows_only(rider):
 
 def test_chart_data_names_its_periods(rider):
     data = _client(rider).get("/api/trips").json()
-    assert data["periods"] == ["2026-11", "2026-12"]
+    # Data fetched Dec 6, so December isn't complete.
+    assert data["periods"] == ["2026-11"]
 
 
 def test_headline_compares_month_to_date(rider):

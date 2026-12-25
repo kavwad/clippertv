@@ -143,6 +143,60 @@ def test_invite_accept_then_both_see_each_other(store, people):
     assert _labels(_client(store, carol)) == ["Card 1"]
 
 
+def test_friends_are_compared_over_the_viewers_months_only(store, people):
+    alice, bob, _ = people
+    new = _connected_user(store, "new@example.com")  # fetched December 1
+    store.discover_and_sync_cards(new.id, ["444"])
+    _add_trips(store, "444", ["2026-02", "2026-04"])
+    for friend in (alice, bob):
+        store.invite_to_compare(new, friend.email)
+        [invite] = store.get_incoming_invites(friend)
+        store.accept_invite(friend, invite.share.id)
+    store.record_fetch_success(bob.id, datetime(2026, 4, 10, 13))
+
+    data = _client(store, new).get("/api/comparison").json()
+    # Alice and Bob rode in January too, but the viewer's data starts later.
+    assert (data["labels"][0], data["labels"][-1]) == ("Feb 2026", "Nov 2026")
+    lines = {d["label"]: d["data"] for d in data["datasets"]}
+    assert lines["New"] == [1, 0, 1] + [0] * 7
+    assert lines["Alice"] == [1] + [None] * 9  # nothing known after February
+    assert lines["Bob"] == [1, 0] + [None] * 8  # April was cut short
+
+    # Alice sees her own months, where the new rider's line starts late.
+    data = _client(store, alice).get("/api/comparison").json()
+    assert data["labels"] == ["Jan 2026", "Feb 2026"]
+    assert [d["data"] for d in data["datasets"]] == [[1, 1], [None, 1]]
+
+
+def test_nothing_is_compared_before_the_viewers_first_month_ends(store, people):
+    alice, _, _ = people
+    new = _connected_user(store, "new@example.com")
+    store.record_fetch_success(new.id, datetime(2026, 12, 20, 13))
+    store.discover_and_sync_cards(new.id, ["444"])
+    _add_trips(store, "444", ["2026-12"])
+    store.invite_to_compare(new, alice.email)
+    [invite] = store.get_incoming_invites(alice)
+    store.accept_invite(alice, invite.share.id)
+    data = _client(store, new).get("/api/comparison").json()
+    assert data["labels"] == data["bike"]["labels"] == []
+
+
+def test_activity_chart_shows_empty_months_but_not_an_unfinished_one(store):
+    user = _connected_user(store, "rider@example.com")
+    store.record_fetch_success(user.id, datetime(2026, 6, 10, 13))
+    store.discover_and_sync_cards(user.id, ["555"])
+    client = _client(store, user)
+    _add_trips(store, "555", ["2026-06"])
+    # Only an unfinished month so far: better than no chart.
+    assert client.get("/api/trips").json()["periods"] == ["2026-06"]
+
+    store.discover_and_sync_cards(user.id, ["555", "666"])
+    _add_trips(store, "666", ["2026-01", "2026-03"])
+    data = client.get("/api/trips").json()
+    assert data["periods"] == [f"2026-0{m}" for m in range(1, 6)]
+    assert data["datasets"][0]["data"] == [1, 0, 1, 0, 0]
+
+
 def test_labels_never_expose_email(store, people):
     alice, bob, _ = people
     store.update_user_name(bob.id, "Alice")  # collides with alice's label

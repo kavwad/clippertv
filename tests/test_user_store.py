@@ -249,7 +249,8 @@ class TestComparisonSharing:
 
     def _accounts(self, user_store, user):
         return [
-            (u.id, accts) for u, accts in user_store.get_comparison_accounts(user.id)
+            (u.id, [c.account_number for c in cards])
+            for u, cards in user_store.get_comparison_cards(user.id)
         ]
 
     def test_no_links_compares_only_self(self, user_store, pair):
