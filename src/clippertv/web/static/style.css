@@ -2955,6 +2955,14 @@ html:not(.can-share) .share-button {
         animation: rise-in 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
     }
 
+    /* Swapped in by a quiet update (dashboard.js): no entrance */
+    .is-quiet,
+    .is-quiet::before,
+    .is-quiet *,
+    .is-quiet *::before {
+        animation: none !important;
+    }
+
     /* Subtle stagger for first 8 ride rows (refreshes cleanly on HTMX filter swaps) */
     .ride-list .ride:nth-child(-n+9) {
         animation: rise-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;

@@ -264,7 +264,7 @@ def get_freshness(
 ):
     """Whether the rider's data has changed since the dashboard was rendered.
 
-    The open dashboard polls this and reloads when ``version`` moves: after
+    The open dashboard polls this and updates when ``version`` moves: after
     the daily import, a bank-card upload's rebuild, or each month a first
     import adds. ``state`` and ``back_to`` follow a first import; ``pending``
     is an upload still waiting for its rebuild, so the page checks sooner.
