@@ -1,0 +1,32 @@
+{# Inside the share dialog: what kind of image, which one, and the image itself. #}
+<div class="share-body">
+    <div class="share-head">
+        <h2>Share your rides</h2>
+        <button type="button" class="button-text" data-share-close>Close</button>
+    </div>
+    {% if groups %}
+    <div class="share-kinds" role="group" aria-label="Kind of image">
+        {% for g in groups %}
+        <button type="button" data-share-kind="{{ g.kind }}" aria-pressed="false">{{ g.label }}</button>
+        {% endfor %}
+    </div>
+    {% for g in groups %}
+    <select data-kind="{{ g.kind }}" aria-label="{{ g.label }}" hidden>
+        {% for c in g.choices %}
+        <option value="{{ c.key }}">{{ c.label }}</option>
+        {% endfor %}
+    </select>
+    {% endfor %}
+    <div class="share-frame"><img class="share-image" alt="" width="1080" height="1350"></div>
+    <p class="share-failed" role="alert" hidden>That image didn't load. Pick it again to retry.</p>
+    <div class="share-actions">
+        <button type="button" class="button" data-share-send hidden>Share</button>
+        <a class="button button-secondary" data-share-save>Save image</a>
+    </div>
+    {% if not named %}
+    <p class="text-muted fine-print">Add your name in <a href="/settings#compare">Settings</a> to put it on your images.</p>
+    {% endif %}
+    {% else %}
+    <p class="text-muted">No rides to share yet.</p>
+    {% endif %}
+</div>
