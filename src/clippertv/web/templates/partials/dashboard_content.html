@@ -66,6 +66,12 @@
             <dt><b data-countup>${{ "{:,.0f}".format(stats.cost_this_month) }}</b> spent{% if stats.so_far %} so far{% endif %}</dt>
             <dd class="delta{% if stats.cost_diff and stats.cost_diff_text == 'more' %} is-up{% elif stats.cost_diff %} is-down{% else %} is-flat{% endif %}" title="{{ change_title(stats.cost_diff, stats.cost_diff_text, '$') }}">{{ change(stats.cost_diff, stats.cost_diff_text, "$") }}</dd>
         </div>
+        {% if bike_month %}
+        <div class="totals-bike">
+            <dt>Plus</dt>
+            <dd><button type="button" class="cell-link" data-rides="{{ {'category': 'Lyft Bike', 'period': current_period}|urlencode }}" title="Lyft Bike rides {{ stats.month_phrase }}">{{ bike_month[0] }} Lyft Bike {{ "ride" if bike_month[0] == 1 else "rides" }}, ${{ "{:,}".format(bike_month[1]) }}</button></dd>
+        </div>
+        {% endif %}
     </dl>
 </header>
 {% set ledger_cols = 1 + (1 if saved_month.saved >= 1 else 0) + (1 if not stats.most_recent_month_is_january else 0) %}
@@ -115,6 +121,7 @@
             {{ share_icon("rides:" ~ stats.year, "your " ~ stats.year) }}
         </div>
         <span class="ledger-sub ledger-meta"><span>${{ "{:,}".format(yearly_cost_total) }} spent</span>{% if saved_year.saved >= 1 %}<span>${{ "{:,.0f}".format(saved_year.saved) }} saved</span>{% endif %}</span>
+        {% if bike_year %}<span class="ledger-sub">Plus {{ "{:,}".format(bike_year[0]) }} Lyft Bike {{ "ride" if bike_year[0] == 1 else "rides" }}</span>{% endif %}
     </div>
     {% endif %}
 </div>

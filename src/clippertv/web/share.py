@@ -16,6 +16,7 @@ from clippertv.analytics.summary import covered_through
 from clippertv.config import LOCAL_TZ
 from clippertv.data.models import ClipperCard, User
 from clippertv.data.queries import QueryLayer
+from clippertv.derive.modes import LYFT_BIKE
 from clippertv.share.build import ShareData
 from clippertv.share.draw import to_png
 from clippertv.web.auth import require_auth, visible_cards
@@ -35,20 +36,25 @@ def share_data(
     accounts = [c.account_number for c in cards]
     fresh = ql.freshness(accounts)
     ql = ql.snapshot(fresh.rebuilt)
-    newest = (
-        date.fromisoformat(fresh.most_recent_date) if fresh.most_recent_date else None
-    )
+    rows = ql.route_counts(accounts)
+    latest = fresh.most_recent_date
+    counted = accounts
+    if any(row[0] != LYFT_BIKE for row in rows):
+        # Totals and streaks are transit, as on the dashboard.
+        latest = fresh.newest_transit_ride
+        counted = [c.account_number for c in cards if c.kind != "lyft"]
+    newest = date.fromisoformat(latest) if latest else None
     if fresh.as_of:
         today = covered_through(local_date(fresh.as_of), newest)
     else:
         today = newest or datetime.now(LOCAL_TZ).date()
 
     def rides_between(start: date, end: date) -> int:
-        return ql.totals_by_group([(accounts, start, end)])[0][0]
+        return ql.totals_by_group([(counted, start, end)])[0][0]
 
     return ShareData(
-        ql.route_counts(accounts),
-        ql.ride_days(accounts),
+        rows,
+        ql.ride_days(counted),
         # Only a name they chose: the dashboard falls back to the start of
         # their email address, which doesn't belong on a public image.
         name=(user.name or "").strip() or None,
