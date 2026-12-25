@@ -17,6 +17,7 @@ from clippertv.web.routes import router
 from clippertv.web.same_origin import SameOriginMiddleware
 from clippertv.web.settings_routes import router as settings_router
 from clippertv.web.static_files import CachedStaticFiles
+from clippertv.web.welcome_routes import router as welcome_router
 
 logs.configure("web")
 
@@ -50,6 +51,7 @@ app.mount(
 # Routes — auth first, then settings, then dashboard
 app.include_router(auth_router)
 app.include_router(race_router)
+app.include_router(welcome_router)
 app.include_router(settings_router)
 app.include_router(router)
 app.include_router(rides_router)

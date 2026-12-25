@@ -120,6 +120,9 @@ def _sharing_context(store: UserStore, user: User, message: str | None = None) -
     return {
         "race_url": race_url(user.handle) if user.handle else None,
         "race_prefix": race_url("").split("://")[-1],
+        "race_suggestion": (
+            store.free_handle(user.name) if user.name and not user.handle else None
+        ),
         "incoming": store.get_incoming_invites(user),
         "outgoing": store.get_outgoing_invites(user),
         "links": store.get_links(user),

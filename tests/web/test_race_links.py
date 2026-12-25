@@ -64,7 +64,12 @@ def test_new_rider_signs_up_asks_and_is_accepted(store, alice):
     # Back from Cloudflare's sign-in, with no account until now.
     bob_client = _client("bob@example.com")
     back = bob_client.get("/login?race=alice")
-    assert back.headers["location"] == "/race/alice"
+    assert back.headers["location"] == "/welcome?race=alice"
+    page = bob_client.get("/welcome?race=alice")
+    assert "What's your first name?" in page.text
+    assert 'name="race" value="alice"' in page.text
+    named = bob_client.post("/welcome", data={"name": "Bob", "race": "alice"})
+    assert named.headers["location"] == "/race/alice"
     page = bob_client.get("/race/alice")
     assert "Race Alice</button>" in page.text
     bob = store.get_user_by_email("bob@example.com")
@@ -182,11 +187,15 @@ def test_asking_signed_out_goes_to_sign_in(store, alice):
     assert store.get_incoming_invites(alice) == []
 
 
-def test_login_only_returns_to_this_site(store):
-    resp = _client("bob@example.com").get(
-        "/login", params={"race": "//evil.example/../x"}
-    )
-    assert resp.headers["location"] == "/race/%2F%2Fevil.example%2F..%2Fx"
+def test_sign_in_only_returns_to_this_site(store, alice):
+    evil = "//evil.example/../x"
+    store.update_user_name(alice.id, "Alice")
+    for resp in (
+        _client(alice.email).get("/login", params={"race": evil}),
+        _client(alice.email).get("/welcome", params={"race": evil}),
+        _client("bob@example.com").post("/welcome", data={"name": "B", "race": evil}),
+    ):
+        assert resp.headers["location"] == "/race/%2F%2Fevil.example%2F..%2Fx"
 
 
 def test_request_log_leaves_the_handle_out(store, alice, monkeypatch):

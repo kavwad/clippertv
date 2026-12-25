@@ -1,6 +1,7 @@
 """User and Clipper card data access layer."""
 
 import re
+import unicodedata
 import uuid
 from datetime import datetime
 from typing import Literal
@@ -335,6 +336,32 @@ class UserStore:
             if not taken():
                 raise
             raise HandleError(f"{val} is taken. Try another.") from None
+
+    def free_handle(self, name: str) -> str:
+        """The race link name for a first name: "Sam" -> sam, or sam2, sam3..."""
+        plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+        base = re.sub(r"[^a-z0-9]+", "-", re.sub(r"['’]", "", plain.lower()))
+        # Room for a number within the 30 characters a handle can have.
+        base = base[:26].strip("-") or "rider"
+        rows = self.client.execute(
+            "SELECT handle FROM users WHERE handle LIKE ?", [f"{base}%"]
+        ).fetchall()
+        taken = {row[0] for row in rows}
+        number = 1
+        while (handle := base if number == 1 else f"{base}{number}") in taken:
+            number += 1
+        return handle
+
+    def claim_handle(self, user_id: str, name: str) -> str:
+        """Give the user the free race link name for their first name."""
+        for _ in range(5):
+            handle = self.free_handle(name)
+            try:
+                self.set_handle(user_id, handle)
+            except HandleError:
+                continue  # Someone took it in between: number again.
+            return handle
+        raise RuntimeError("Couldn't find a free race link name")
 
     def set_needs_reauth(self, user_id: str, value: bool) -> None:
         """Toggle the needs_reauth flag on a user."""

@@ -49,7 +49,7 @@
             <span>{{ race_prefix }}</span>
             <input type="text" name="handle" maxlength="30" aria-label="Link name"
                    autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false"
-                   placeholder="yourname" value="{{ handle_tried or user.handle or '' }}"{% if not race_url %} required{% endif %}>
+                   placeholder="yourname" value="{{ handle_tried or user.handle or race_suggestion or '' }}"{% if not race_url %} required{% endif %}>
         </label>
         <button type="submit" class="button{% if race_url %} button-secondary{% endif %}">{{ "Save" if race_url else "Get my link" }}</button>
     </form>

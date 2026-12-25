@@ -2162,6 +2162,20 @@ html:not(.can-share) .share-button {
     display: none;
 }
 
+.welcome-form {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.6rem;
+    width: 100%;
+    max-width: 26rem;
+}
+
+.welcome-form .input {
+    flex: 1 1 12rem;
+    width: auto;
+}
+
 .race-actions {
     display: flex;
     flex-wrap: wrap;
