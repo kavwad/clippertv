@@ -1,6 +1,7 @@
 """Data models for ClipperTV."""
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
@@ -60,6 +61,25 @@ class ComparisonShare(BaseModel):
     created_at: datetime = Field(
         default_factory=datetime.now, description="Invite timestamp"
     )
+
+
+class InviteLink(BaseModel):
+    """An unused friend invite link, as its sender sees it."""
+
+    id: str = Field(..., description="Unique link identifier")
+    token: str = Field(..., description="Secret part of the link's address")
+    expires_at: datetime = Field(..., description="When it stops working (naive UTC)")
+
+
+class OpenedInvite(BaseModel):
+    """What someone opening an invite link should see.
+
+    ``open``: they can accept. ``own``: they sent it. ``linked``: the two are
+    already linked. ``gone``: expired, used by someone else, or never existed.
+    """
+
+    state: Literal["open", "own", "linked", "gone"]
+    inviter_label: str | None = Field(None, description="Sender's display label")
 
 
 class ShareView(BaseModel):

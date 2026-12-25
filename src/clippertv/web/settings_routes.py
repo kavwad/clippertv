@@ -40,7 +40,8 @@ from clippertv.web.auth import require_auth
 from clippertv.web.auth_routes import ACCESS_LOGOUT_PATH
 from clippertv.web.clipper_limit import LoginLimiter, get_login_limiter
 from clippertv.web.deps import get_db, get_queries, get_user_store
-from clippertv.web.templating import make_templates
+from clippertv.web.invite_routes import invite_url
+from clippertv.web.templating import local_date, make_templates, short_day
 
 _TOO_MANY = "Please wait an hour and try again."
 
@@ -120,6 +121,14 @@ def _sharing_context(store: UserStore, user: User, message: str | None = None) -
         "incoming": store.get_incoming_invites(user),
         "outgoing": store.get_outgoing_invites(user),
         "links": store.get_links(user),
+        "invite_links": [
+            {
+                "id": link.id,
+                "url": invite_url(link.token),
+                "expires": short_day(local_date(link.expires_at)),
+            }
+            for link in store.get_invite_links(user)
+        ],
         "share_message": message,
     }
 
@@ -168,6 +177,29 @@ def invite(
         return _render_sharing(request, store, user, "That doesn't look like an email.")
     result = store.invite_to_compare(user, valid)
     return _render_sharing(request, store, user, _INVITE_MESSAGES[result])
+
+
+@router.post("/sharing/links", response_class=HTMLResponse)
+def make_invite_link(
+    request: Request,
+    user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
+):
+    """Make a one-person invite link to send to a friend."""
+    store.create_invite_link(user)
+    return _render_sharing(request, store, user)
+
+
+@router.post("/sharing/links/{link_id}/cancel", response_class=HTMLResponse)
+def cancel_invite_link(
+    request: Request,
+    link_id: str,
+    user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
+):
+    """Turn off an invite link nobody has used."""
+    store.cancel_invite_link(user, link_id)
+    return _render_sharing(request, store, user)
 
 
 @router.post("/sharing/{share_id}/accept", response_class=HTMLResponse)

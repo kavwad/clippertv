@@ -23,7 +23,7 @@
     {% endfor %}
     {% endif %}
 
-    <h3 class="subhead">Linked</h3>
+    <h3 class="subhead">Friends</h3>
     {% for view in links %}
     <div class="list-row">
         <div class="list-row-main">
@@ -53,6 +53,31 @@
     {% endfor %}
     {% endif %}
 
+    <h3 class="subhead">Invite links</h3>
+    <p class="text-muted">Send a friend a link to sign up and compare rides. Each link works for one person and expires after two weeks.</p>
+    {% for link in invite_links %}
+    <div class="list-row invite-link">
+        <div class="list-row-main">
+            <code>{{ link.url.split("://")[-1] }}</code>
+            <span class="list-row-sub">Expires {{ link.expires }}</span>
+        </div>
+        <div class="list-row-actions">
+            <button type="button" class="button button-small share-button" data-share="{{ link.url }}">Share</button>
+            <button type="button" class="button button-secondary button-small" data-copy="{{ link.url }}">Copy</button>
+            <button class="button-text danger"
+                    hx-post="/settings/sharing/links/{{ link.id }}/cancel"
+                    hx-target="#sharing" hx-swap="outerHTML"
+                    hx-confirm="Cancel this link? Anyone you sent it to won't be able to use it.">Cancel</button>
+        </div>
+    </div>
+    {% endfor %}
+    <div class="form-actions">
+        <button class="button{% if invite_links %} button-secondary{% endif %}"
+                hx-post="/settings/sharing/links"
+                hx-target="#sharing" hx-swap="outerHTML">{{ "Make another link" if invite_links else "Make an invite link" }}</button>
+    </div>
+
+    <h3 class="subhead">Or invite by email</h3>
     <form class="share-invite-form"
           hx-post="/settings/sharing/invite"
           hx-target="#sharing" hx-swap="outerHTML">

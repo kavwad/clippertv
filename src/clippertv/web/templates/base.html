@@ -14,9 +14,9 @@
     {#- Link preview (Open Graph / X). "/" and /static are public in Access. #}
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="ClipperTV">
-    <meta property="og:title" content="Tap on!">
+    <meta property="og:title" content="{% block og_title %}Tap on!{% endblock %}">
     <meta property="og:description" content="Rides and fares on every Bay Area transit system, month by month, from your Clipper card.">
-    <meta property="og:url" content="{{ public_url }}/">
+    <meta property="og:url" content="{% block og_url %}{{ public_url }}/{% endblock %}">
     <meta property="og:image" content="{{ public_url }}{{ static('og-card.jpg') }}">
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:image:width" content="1200">
@@ -111,6 +111,15 @@
                 btn.textContent = 'Copied';
                 setTimeout(() => { btn.textContent = label; }, 1500);
             });
+        });
+
+        // Share buttons: <button data-share="url">, shown where the device
+        // has a share sheet (style.css hides them otherwise).
+        document.documentElement.classList.toggle('can-share', !!navigator.share);
+        document.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-share]');
+            if (!btn || !navigator.share) return;
+            navigator.share({ url: btn.dataset.share }).catch(() => { /* Closed. */ });
         });
     </script>
 

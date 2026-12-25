@@ -2131,6 +2131,25 @@ tbody tr:hover td {
     max-width: 26rem;
 }
 
+.invite-link code {
+    font-size: 0.875rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Only where the device has a share sheet (base.html sets the class). */
+html:not(.can-share) .share-button {
+    display: none;
+}
+
+.invite-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.6rem;
+}
+
 /* ---------- Banners ---------- */
 
 .banner {
