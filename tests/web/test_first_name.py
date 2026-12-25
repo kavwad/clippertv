@@ -60,14 +60,13 @@ def test_the_name_is_asked_with_the_clipper_sign_in(store, monkeypatch):
 def test_the_clipper_email_can_differ_from_the_sign_in_email(store):
     sam = _client("sam@example.com")
     page = sam.get("/settings").text
-    assert "with a different one" in page
+    assert ">clippercard.com login email<" in page
     assert 'value="sam@example.com"' not in page  # not guessed from the sign-in
     assert 'href="https://www.clippercard.com/forgot-password"' in page
     user = store.get_user_by_email("sam@example.com")
     store.set_clipper_credentials(user.id, "clipper@example.com", "p")
     page = sam.get("/settings").text
     assert 'value="clipper@example.com"' in page
-    assert "with a different one" not in page  # already connected
     assert 'href="https://www.clippercard.com/forgot-password"' in page
 
 
