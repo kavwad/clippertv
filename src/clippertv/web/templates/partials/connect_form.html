@@ -6,7 +6,7 @@
       hx-disabled-elt="button[type='submit']"
       class="stack-form">
     {% if not user.name %}
-    <label class="field">
+    <label class="field" id="connect-name">
         <span class="field-label">First name</span>
         <input type="text" name="name" required maxlength="50"
                autocomplete="given-name" autocapitalize="words" class="input">

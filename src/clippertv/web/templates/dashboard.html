@@ -8,18 +8,6 @@
 {% endblock %}
 
 {% block content %}
-{% if bank_nudge %}
-<div class="banner banner-warn">
-    Upload your {{ bank_nudge.month }} bank card rides for {{ bank_nudge.cards }}!
-    <a href="/settings#bank-cards">Download them from Clipper and upload them in Settings</a>.
-</div>
-{% endif %}
-{% if race_asks %}
-<div class="banner banner-info">
-    {% if race_asks|length == 1 %}{{ race_asks[0] }} wants to race you!{% else %}{{ race_asks|length }} friends want to race you!{% endif %}
-    <a href="/settings#compare">Answer in Settings</a>.
-</div>
-{% endif %}
 <div id="dashboard-content">
 {% include "partials/dashboard_content.html" %}
 </div>

@@ -100,6 +100,21 @@ def test_page_carries_charts_rides_and_tables(env, rider):
     assert db.count <= 9
 
 
+def test_freshness_reports_a_new_banner(env, rider):
+    store, _conn, _db = env
+    client = _client(rider)
+    before = client.get("/api/freshness").json()["banners"]
+    page = client.get("/").text
+    assert f'data-banners="{before}"' in page and "wants to race" not in page
+
+    friend = store.create_user("friend@example.com")
+    store.invite_to_compare(friend, rider.email)
+    after = client.get("/api/freshness").json()["banners"]
+    assert after != before
+    page = client.get("/").text
+    assert f'data-banners="{after}"' in page and "wants to race you!" in page
+
+
 def test_every_part_updated_in_place_is_on_the_page(env, rider):
     # dashboard.js swaps these selectors by name when new rides land: a renamed
     # class would quietly stop updating.

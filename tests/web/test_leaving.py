@@ -71,7 +71,9 @@ def test_disconnect_forgets_the_login_but_keeps_the_dashboard(conn, store):
     _ride(conn, "t1", MINE)
     client = _client(me)
 
-    assert client.post("/settings/clipper/disconnect").status_code == 200
+    row = client.post("/settings/clipper/disconnect")
+    assert row.status_code == 200
+    assert 'id="clipper-account" open' in row.text and "Not connected" in row.text
     assert store.get_user_by_id(me.id).credentials_encrypted is None
     assert store.get_all_users_with_credentials() == []
     # Cards and rides stay, and so does the dashboard.

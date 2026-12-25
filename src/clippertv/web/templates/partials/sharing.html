@@ -1,4 +1,4 @@
-<div id="sharing">
+<div id="sharing"{% if oob %} hx-swap-oob="true"{% endif %}>
     {% if share_message %}
     <p class="banner banner-info">{{ share_message }}</p>
     {% endif %}

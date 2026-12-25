@@ -1,5 +1,5 @@
 {% from "partials/_share.html" import share_icon %}
-<div id="freshness" hidden data-version="{{ version }}" data-pending="{{ 1 if pending else '' }}" data-import="{{ import_state or '' }}" data-back-to="{{ back_to or '' }}"></div>
+<div id="freshness" hidden data-version="{{ version }}" data-pending="{{ 1 if pending else '' }}" data-import="{{ import_state or '' }}" data-back-to="{{ back_to or '' }}" data-banners="{{ banners }}"></div>
 {% set bank_card_note %}Rides paid by tapping a bank card or phone wallet don't show up in your Clipper account. You can <a href="/settings#bank-cards">upload them in Settings</a>.{% endset %}
 {% if stats is none %}
 <div class="page-heading panorama">
@@ -48,7 +48,7 @@
     {%- endif -%}
 {% endmacro %}
 
-<div id="import-status">
+<div id="import-status" class="banners">
 {%- if import_state == "running" %}
 <div class="banner banner-info" role="status">Still importing older rides from Clipper{% if back_to_label %}: we've reached back to {{ back_to_label }} so far{% endif %}. This page will continue to update.</div>
 {% elif import_state == "stalled" %}

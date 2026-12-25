@@ -1,0 +1,4 @@
+{# After saving a first name: the race link may now be named for it, and the
+   Connect Clipper form needn't ask for it any more. #}
+{% if renamed %}{% with oob = true %}{% include "partials/sharing.html" %}{% endwith %}{% endif %}
+{% if first_time %}<label id="connect-name" hx-swap-oob="delete"></label>{% endif %}

@@ -105,6 +105,12 @@ def test_connecting_without_recent_cards_still_goes_to_the_dashboard(
     assert resp.headers["HX-Redirect"] == "/"
     start.assert_called_once_with(user.id)
 
+    # Already imported: nothing to go and watch, so only the row changes.
+    store.record_fetch_success(user.id, datetime.now(UTC))
+    resp = _client(user).post("/settings/clipper", data=form)
+    assert resp.headers["HX-Retarget"] == "#clipper-account"
+    assert "Connected as c@example.com" in resp.text
+
 
 def test_import_status_and_stalled_state(store):
     user = store.create_user("a@example.com")

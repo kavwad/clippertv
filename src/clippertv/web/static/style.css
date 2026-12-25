@@ -2346,6 +2346,12 @@ html:not(.can-share) .share-button {
     margin-bottom: 1rem;
 }
 
+/* A stack of banners that come and go in place (dashboard.js); it holds
+   their margins, so its height is all the room they take. */
+.banners {
+    display: flow-root;
+}
+
 .banner:empty {
     display: none;
 }
@@ -2416,25 +2422,6 @@ html:not(.can-share) .share-button {
 .htmx-request .htmx-indicator,
 .htmx-request.htmx-indicator {
     opacity: 1;
-}
-
-/* View Transition crossfade for HTMX swaps */
-@keyframes fade-in {
-    from { opacity: 0; }
-    to { opacity: 1; }
-}
-
-@keyframes fade-out {
-    from { opacity: 1; }
-    to { opacity: 0; }
-}
-
-::view-transition-old(root) {
-    animation: 120ms ease-out fade-out;
-}
-
-::view-transition-new(root) {
-    animation: 200ms ease-in fade-in;
 }
 
 /* ---------- Small screens (tablet & phone) ---------- */

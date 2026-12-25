@@ -1,0 +1,22 @@
+{# Things for the rider to act on. The open dashboard checks for new ones
+   (the "banners" key in /api/freshness) and swaps this in when it changes. #}
+<div id="banners" class="banners">
+{%- if current_user.needs_reauth and request.url.path != "/settings" %}
+<div class="banner banner-warn">
+    Your Clipper password needs updating.
+    <a href="/settings#clipper-account">Update it in Settings</a>.
+</div>
+{% endif %}
+{%- if bank_nudge %}
+<div class="banner banner-warn">
+    Upload your {{ bank_nudge.month }} bank card rides for {{ bank_nudge.cards }}!
+    <a href="/settings#bank-cards">Download them from Clipper and upload them in Settings</a>.
+</div>
+{% endif %}
+{%- if race_asks %}
+<div class="banner banner-info">
+    {% if race_asks|length == 1 %}{{ race_asks[0] }} wants to race you!{% else %}{{ race_asks|length }} friends want to race you!{% endif %}
+    <a href="/settings#compare">Answer in Settings</a>.
+</div>
+{% endif -%}
+</div>

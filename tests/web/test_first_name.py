@@ -70,6 +70,19 @@ def test_the_clipper_email_can_differ_from_the_sign_in_email(store):
     assert 'href="https://www.clippercard.com/forgot-password"' in page
 
 
+def test_saving_a_name_updates_the_link_without_a_reload(store):
+    client = _client("sam@example.com")
+    client.get("/settings")
+    first = client.post("/settings/name", data={"name": "Sam"})
+    assert "HX-Refresh" not in first.headers
+    assert 'id="sharing" hx-swap-oob="true"' in first.text
+    assert '/race/sam"' in first.text
+    assert 'id="connect-name" hx-swap-oob="delete"' in first.text
+    # The link is already sam: leave it (and any edit under way) alone.
+    again = client.post("/settings/name", data={"name": "Samantha"})
+    assert again.status_code == 200 and again.text.strip() == ""
+
+
 def test_a_claimed_name_gets_a_number(store):
     users = [store.create_user(f"r{i}@example.com") for i in range(4)]
     assert [u.handle for u in users] == ["rider", "rider2", "rider3", "rider4"]
@@ -122,7 +135,7 @@ def test_a_link_chosen_or_turned_off_is_left_alone(store):
 def test_naming_yourself_in_settings_renames_the_link(store):
     user = store.create_user("a@example.com")
     resp = _client(user.email).post("/settings/name", data={"name": "Sam"})
-    assert resp.headers["hx-refresh"] == "true"
+    assert '/race/sam"' in resp.text
     assert store.get_user_by_id(user.id).handle == "sam"
 
 

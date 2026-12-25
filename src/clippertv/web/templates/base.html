@@ -3,7 +3,6 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="htmx-config" content='{"globalViewTransitions": true}'>
     <meta name="theme-color" content="#006963">
     <script src="{{ static('theme.js') }}"></script>
     <title>{% block title %}ClipperTV{% endblock %}</title>
@@ -70,13 +69,7 @@
     </div>
 
     <main class="page">
-        {% if current_user and current_user.needs_reauth
-              and request.url.path != "/settings" %}
-        <div class="banner banner-warn">
-            Your Clipper password needs updating.
-            <a href="/settings#clipper-account">Update it in Settings</a>.
-        </div>
-        {% endif %}
+        {% if current_user %}{% include "partials/banners.html" %}{% endif %}
         {% block content %}{% endblock %}
     </main>
 
