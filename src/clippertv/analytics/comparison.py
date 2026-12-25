@@ -1,21 +1,38 @@
-"""Cross-rider comparison alignment. Months are 'YYYY-MM' strings."""
+"""Which months a chart covers, and lining riders up on them.
+
+Months are 'YYYY-MM' strings, which sort in order. Charts show only complete
+months: a month still under way, or cut short by the last fetch, would look
+like a drop.
+"""
 
 from __future__ import annotations
+
+from collections.abc import Iterable
+from datetime import date, timedelta
 
 Span = tuple[str, str]
 
 
-def rider_span(counts: list[tuple[str, int]], through: str | None) -> Span | None:
-    """The first and last month a rider's data covers, or None without rides.
+def full_months(
+    active: Iterable[str], fetched: date | None, today: date
+) -> Span | None:
+    """The first and last complete month someone's data covers, if any.
 
-    It starts with their first ride and runs to their last one, or to
-    ``through``, the last month known to be covered, if that is later: a month
-    with no rides is a real zero until then, and unknown after.
+    It starts with their first ``active`` month. ``fetched`` is the day their
+    rides were last brought in, so every month before that day's is complete,
+    rides or not, and that month itself isn't. Without it, all we know is the
+    last active month. The current month never counts.
     """
-    ridden = [period for period, count in counts if count]
-    if not ridden:
+    months = sorted(active)
+    if not months:
         return None
-    return min(ridden), max(*ridden, through or "")
+    last = months[-1]
+    if fetched:
+        last = max(last, _month_before(fetched))
+        if last == f"{fetched:%Y-%m}":
+            last = _month_before(fetched)
+    last = min(last, _month_before(today))
+    return (months[0], last) if months[0] <= last else None
 
 
 def viewer_window(own: Span | None, other: Span | None) -> Span | None:
@@ -33,28 +50,27 @@ def viewer_window(own: Span | None, other: Span | None) -> Span | None:
 
 def align_riders(
     rider_counts: dict[str, list[tuple[str, int]]],
-    *,
-    through: dict[str, str | None] | None = None,
+    spans: dict[str, Span],
     window: Span | None = None,
 ) -> tuple[list[str], dict[str, list[int | None]]]:
     """Put riders on one run of months, cut to ``window``.
 
     Returns the months, and each rider's count per month: zero for a month
-    without rides inside what their data covers (``rider_span``), None outside
-    it. A rider with nothing in the window is left out.
+    without rides inside their span, None outside it. A rider with no span,
+    or nothing in the window, is left out.
     """
-    spans: dict[str, Span] = {}
-    for name, counts in rider_counts.items():
-        span = rider_span(counts, (through or {}).get(name))
-        if span and window:
-            span = max(span[0], window[0]), min(span[1], window[1])
-        if span and span[0] <= span[1]:
-            spans[name] = span
+    if window:
+        spans = {
+            name: (max(first, window[0]), min(last, window[1]))
+            for name, (first, last) in spans.items()
+        }
+    spans = {name: span for name, span in spans.items() if span[0] <= span[1]}
     if not spans:
         return [], {}
 
-    periods = _months(
-        min(s[0] for s in spans.values()), max(s[1] for s in spans.values())
+    periods = months_between(
+        min(first for first, _ in spans.values()),
+        max(last for _, last in spans.values()),
     )
     series: dict[str, list[int | None]] = {}
     for name, (first, last) in spans.items():
@@ -65,7 +81,7 @@ def align_riders(
     return periods, series
 
 
-def _months(first: str, last: str) -> list[str]:
+def months_between(first: str, last: str) -> list[str]:
     """Every month from ``first`` to ``last``, both included."""
     year, month = map(int, first.split("-"))
     months = [first]
@@ -73,3 +89,7 @@ def _months(first: str, last: str) -> list[str]:
         year, month = (year + 1, 1) if month == 12 else (year, month + 1)
         months.append(f"{year:04d}-{month:02d}")
     return months
+
+
+def _month_before(day: date) -> str:
+    return f"{day.replace(day=1) - timedelta(days=1):%Y-%m}"

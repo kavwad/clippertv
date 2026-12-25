@@ -11,7 +11,13 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from clippertv.analytics.categories import collapse_categories
-from clippertv.analytics.comparison import align_riders, rider_span, viewer_window
+from clippertv.analytics.comparison import (
+    Span,
+    align_riders,
+    full_months,
+    months_between,
+    viewer_window,
+)
 from clippertv.analytics.routes import summarize as summarize_routes
 from clippertv.analytics.routes import top_route
 from clippertv.analytics.summary import (
@@ -31,6 +37,7 @@ from clippertv.derive.modes import LYFT_BIKE
 from clippertv.ingest.bankcard import due_for_upload
 from clippertv.web.auth import all_cards, require_auth, visible_cards
 from clippertv.web.deps import get_queries, get_user_store
+from clippertv.web.rider_colors import rider_color
 from clippertv.web.rides import panel_context
 from clippertv.web.templating import local_date as _local_date
 from clippertv.web.templating import make_templates
@@ -38,8 +45,6 @@ from clippertv.web.templating import short_day as _short_date
 
 router = APIRouter()
 templates = make_templates()
-
-RIDER_COLORS = ["#0099CC", "#00A55E", "#FDB813", "#BA0C2F", "#6C6C6C", "#4DD0E1"]
 
 
 def user_accounts(cards: list[ClipperCard] = Depends(visible_cards)) -> list[str]:
@@ -181,8 +186,8 @@ def _dashboard_context(
         **panel_context(user, cards, ql, buckets=raw_monthly),
         **_table_context(user, raw_monthly),
         "charts": {
-            "trips": _buckets_to_chartjs(monthly, value="count"),
-            "costs": _buckets_to_chartjs(monthly, value="fare"),
+            "trips": _activity_chart(monthly, as_of, value="count"),
+            "costs": _activity_chart(monthly, as_of, value="fare"),
         },
         "stats": stats_dict,
         # Someone with only Lyft Bike rides gets "Name's rides", not "transit".
@@ -288,7 +293,10 @@ def get_trip_data(
     """Return trip chart data as JSON for Chart.js."""
     keep = user.display_categories
     buckets = collapse_categories(ql.monthly_by_category(accounts), keep=keep)
-    return _buckets_to_chartjs(buckets, value="count")
+    fetched = ql.freshness(accounts).as_of
+    return _activity_chart(
+        buckets, _local_date(fetched) if fetched else None, value="count"
+    )
 
 
 @router.get("/api/costs")
@@ -301,7 +309,10 @@ def get_cost_data(
     keep = user.display_categories
 
     buckets = collapse_categories(ql.monthly_by_category(accounts), keep=keep)
-    return _buckets_to_chartjs(buckets, value="fare")
+    fetched = ql.freshness(accounts).as_of
+    return _activity_chart(
+        buckets, _local_date(fetched) if fetched else None, value="fare"
+    )
 
 
 @router.get("/api/comparison")
@@ -319,11 +330,14 @@ def get_comparison_data(
     line per card name. Transit is the top level; Lyft Bike is a race of its
     own under ``bike``, and a person keeps their color in both.
 
-    Only months the viewer's own data covers are compared, and a line is null,
-    not zero, outside what that person's data covers.
+    Only complete months the viewer's own data covers are compared, and a line
+    is null, not zero, outside what that person's data covers.
     """
     transit = _race(user, store, ql, lyft=False)
     bike = _race(user, store, ql, lyft=True)
+    if (transit.viewer_rode or bike.viewer_rode) and not (transit.own or bike.own):
+        # Their first month isn't over: there is nothing to compare yet.
+        return {"labels": [], "datasets": [], "bike": {"labels": [], "datasets": []}}
     colors: dict[str, str] = {}
     return {
         **_race_chart(transit, viewer_window(transit.own, bike.own), colors),
@@ -336,52 +350,69 @@ class _Race:
     """One race's monthly counts by line, the viewer's (if any) first."""
 
     counts: dict[str, list[tuple[str, int]]]
-    through: dict[str, str | None]  # last month each line is known to cover
-    own: tuple[str, str] | None  # months the viewer's own data covers
+    spans: dict[str, Span]  # the complete months each line's data covers
+    own: Span | None  # the same, for the viewer
+    viewer_rode: bool
 
 
 def _race(user: User, store: UserStore, ql: QueryLayer, *, lyft: bool) -> _Race:
-    people = store.get_comparison_accounts(user.id, lyft=lyft)
+    people = store.get_comparison_cards(user.id, lyft=lyft)
+    today = _today()
     counts: dict[str, list[tuple[str, int]]] = {}
-    through: dict[str, str | None] = {}
+    spans: dict[str, Span] = {}
     # Alone, transit compares the rider's own cards (one Lyft Bike card each).
     # A card's line ends with its last ride: it may have been replaced.
     if not lyft and [u.id for u, _ in people] == [user.id]:
+        [(_, cards)] = people
         card_accounts: dict[str, list[str]] = defaultdict(list)
-        for card in store.get_user_clipper_cards(user.id):
-            if card.kind != "lyft":
-                card_accounts[card.card_name].append(card.account_number)
+        for card in cards:
+            card_accounts[card.card_name].append(card.account_number)
         for name, accounts in card_accounts.items():
             counts[name] = ql.monthly_trip_counts(accounts)
-        every = [month for months in counts.values() for month in months]
-        return _Race(counts, through, rider_span(every, None))
+            if ridden := _ridden(counts[name]):
+                spans[name] = ridden[0], ridden[-1]
+        every = [month for months in counts.values() for month in _ridden(months)]
+        own = full_months(every, _fetched_day(user, cards), today)
+        return _Race(counts, spans if own else {}, own, bool(every))
 
-    own = None
-    for rider_user, accounts in people:
+    own, viewer_rode = None, False
+    for rider_user, cards in people:
         label = _rider_label(rider_user, counts)
-        counts[label] = ql.monthly_trip_counts(accounts)
-        # For Lyft Bike, all we know is the newest ride we were sent.
-        through[label] = None if lyft else _covered_month(rider_user)
+        counts[label] = ql.monthly_trip_counts([c.account_number for c in cards])
+        ridden = _ridden(counts[label])
+        span = full_months(ridden, _fetched_day(rider_user, cards), today)
+        if span:
+            spans[label] = span
         if rider_user.id == user.id:
-            own = rider_span(counts[label], through[label])
-    return _Race(counts, through, own)
+            own, viewer_rode = span, bool(ridden)
+    return _Race(counts, spans, own, viewer_rode)
 
 
-def _covered_month(user: User) -> str | None:
-    """The last month ('YYYY-MM') a rider's Clipper import reaches into."""
-    if user.last_fetched_at is None:
-        return None
-    return f"{covered_through(_local_date(user.last_fetched_at), None):%Y-%m}"
+def _ridden(counts: list[tuple[str, int]]) -> list[str]:
+    """The months with rides, in order (a pass can put a zero in one)."""
+    return sorted(period for period, count in counts if count)
 
 
-def _race_chart(
-    race: _Race, window: tuple[str, str] | None, colors: dict[str, str]
-) -> dict:
+def _fetched_day(user: User, cards: list[ClipperCard]) -> date | None:
+    """When these cards' rides were last brought in, as far as we know.
+
+    The last Clipper fetch, or the oldest upload for someone with only bank
+    cards. None for Lyft Bike: all we know is the newest ride we were sent.
+    """
+    if any(c.kind == "clipper" for c in cards):
+        fetched = user.last_fetched_at
+    else:
+        uploads = [c.uploaded_at for c in cards if c.kind == "bank" and c.uploaded_at]
+        fetched = min(uploads, default=None)
+    return _local_date(fetched) if fetched else None
+
+
+def _race_chart(race: _Race, window: Span | None, colors: dict[str, str]) -> dict:
     """One race's labels and datasets for Chart.js; ``colors`` is shared."""
-    periods, series = align_riders(race.counts, through=race.through, window=window)
+    periods, series = align_riders(race.counts, race.spans, window)
     datasets = []
     for name, data in series.items():
-        color = colors.setdefault(name, RIDER_COLORS[len(colors) % len(RIDER_COLORS)])
+        color = colors.setdefault(name, rider_color(len(colors)))
         datasets.append(
             {
                 "label": name,
@@ -472,6 +503,10 @@ def _sources(
     return sources if len(sources) > 1 else []
 
 
+def _today() -> date:
+    return datetime.now(LOCAL_TZ).date()
+
+
 def _iso_date(day: str | None) -> date | None:
     return date.fromisoformat(day) if day else None
 
@@ -516,20 +551,25 @@ def _pivot_buckets(
     return by_period, categories
 
 
-def _buckets_to_chartjs(
-    buckets: list[AggregateBucket],
-    *,
-    value: str,
+def _activity_chart(
+    buckets: list[AggregateBucket], fetched: date | None, *, value: str
 ) -> dict:
-    """Convert AggregateBuckets to Chart.js format."""
+    """The Monthly activity chart's data for Chart.js, by category.
+
+    Every complete month from the first one with activity, the empty ones
+    included. Someone whose first month isn't over sees that month as it is,
+    rather than no chart.
+    """
     by_period, categories = _pivot_buckets(buckets, value)
-    periods = sorted(by_period.keys())
+    periods = sorted(by_period)
+    if span := full_months(periods, fetched, _today()):
+        periods = months_between(*span)
     labels = [_format_period(p) for p in periods]
 
     datasets = []
     for cat in categories:
         color = config.transit_categories.get_color(cat)
-        data = [by_period[p].get(cat, 0) for p in periods]
+        data = [by_period.get(p, {}).get(cat, 0) for p in periods]
         if value == "fare":
             data = [round(v, 2) for v in data]
         datasets.append(

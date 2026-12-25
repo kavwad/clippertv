@@ -88,7 +88,7 @@ def test_page_carries_charts_rides_and_tables(env, rider):
         re.search(r'id="chart-data">(.*?)</script>', page, re.S).group(1)
     )
     assert set(charts) == {"trips", "costs"}
-    assert charts["trips"]["periods"] == ["2026-11", "2026-12"]
+    assert charts["trips"]["periods"] == ["2026-11"]  # December isn't over
     assert 'id="rides"' in page and "Recent rides" in page
     assert "Castro" in page
     assert 'id="annual"' in page and 'id="monthly"' in page

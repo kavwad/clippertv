@@ -267,7 +267,7 @@ function loadComparisonChart() {
                 panel.querySelector('#race-transit h3').textContent = 'Transit rides per month';
             }
             const empty = document.getElementById('race-empty');
-            empty.textContent = 'No rides to compare yet.';
+            empty.textContent = 'No full months to compare yet.';
             empty.hidden = transit || bike;
         })
         .catch(error => {

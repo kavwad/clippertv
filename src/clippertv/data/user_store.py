@@ -759,10 +759,10 @@ class UserStore:
                 )
         return views
 
-    def get_comparison_accounts(
+    def get_comparison_cards(
         self, user_id: str, *, lyft: bool = False
-    ) -> list[tuple[User, list[str]]]:
-        """The viewer plus users linked with them, each with account numbers.
+    ) -> list[tuple[User, list[ClipperCard]]]:
+        """The viewer plus users linked with them, each with their cards.
 
         The viewer comes first, then linked users in the order they linked.
         Users without cards are omitted. Nobody else is ever included. Transit
@@ -774,11 +774,11 @@ class UserStore:
             user = self.get_user_by_id(uid)
             if user is not None and via_handle:
                 user = user.seen_by_asker(via_handle)
-            accounts = [
-                c.account_number
+            cards = [
+                c
                 for c in self.get_user_clipper_cards(uid)
                 if (c.kind == "lyft") == lyft
             ]
-            if user is not None and accounts:
-                pairs.append((user, accounts))
+            if user is not None and cards:
+                pairs.append((user, cards))
         return pairs
