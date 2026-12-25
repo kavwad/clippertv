@@ -57,6 +57,19 @@ def test_the_name_is_asked_with_the_clipper_sign_in(store, monkeypatch):
     assert '/race/sam"' in page
 
 
+def test_the_clipper_email_can_differ_from_the_sign_in_email(store):
+    sam = _client("sam@example.com")
+    page = sam.get("/settings").text
+    assert ">clippercard.com login email<" in page
+    assert 'value="sam@example.com"' not in page  # not guessed from the sign-in
+    assert 'href="https://www.clippercard.com/forgot-password"' in page
+    user = store.get_user_by_email("sam@example.com")
+    store.set_clipper_credentials(user.id, "clipper@example.com", "p")
+    page = sam.get("/settings").text
+    assert 'value="clipper@example.com"' in page
+    assert 'href="https://www.clippercard.com/forgot-password"' in page
+
+
 def test_a_claimed_name_gets_a_number(store):
     users = [store.create_user(f"r{i}@example.com") for i in range(4)]
     assert [u.handle for u in users] == ["rider", "rider2", "rider3", "rider4"]

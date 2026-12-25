@@ -2040,6 +2040,28 @@ tbody tr:hover td {
     box-shadow: 0 0 0 3px var(--clipper-wash);
 }
 
+.password-field {
+    position: relative;
+}
+
+.password-field .input {
+    padding-right: 4rem;
+}
+
+.password-toggle {
+    position: absolute;
+    inset: 0 0 0 auto;
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: var(--clipper);
+    background: none;
+    border: none;
+    border-radius: var(--radius-sm);
+    padding: 0 0.75rem;
+    cursor: pointer;
+}
+
 .form-actions {
     display: flex;
     align-items: center;
