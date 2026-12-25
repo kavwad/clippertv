@@ -1,0 +1,34 @@
+<div id="connect-error"></div>
+<form hx-post="/settings/clipper"
+      hx-target="#connect-error"
+      hx-swap="innerHTML"
+      hx-indicator="#connect-spinner"
+      hx-disabled-elt="button[type='submit']"
+      class="stack-form">
+    {% if not user.name %}
+    <label class="field">
+        <span class="field-label">First name</span>
+        <input type="text" name="name" required maxlength="50"
+               autocomplete="given-name" autocapitalize="words" class="input">
+    </label>
+    {% endif %}
+    <label class="field">
+        <span class="field-label">Clipper email</span>
+        <input type="email" name="clipper_email"
+               value="{{ clipper_email or user.email }}" required
+               autocomplete="username" class="input">
+    </label>
+    <label class="field">
+        <span class="field-label">Clipper password</span>
+        <input type="password" name="clipper_password" required
+               autocomplete="current-password" class="input">
+    </label>
+    <div class="form-actions">
+        <button type="submit" class="button">
+            {{ "Update" if clipper_email else "Connect Clipper" }}
+        </button>
+        <span id="connect-spinner" class="htmx-indicator text-muted">
+            Checking with Clipper...
+        </span>
+    </div>
+</form>

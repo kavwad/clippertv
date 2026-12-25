@@ -22,6 +22,7 @@ import html
 import re
 import secrets
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from email.message import EmailMessage
 from email.utils import parseaddr
 
@@ -66,6 +67,18 @@ class TapAddress:
 
     def address(self, domain: str) -> str:
         return f"{self.token}@{domain}"
+
+    @property
+    def just_asked_to_confirm(self) -> bool:
+        """Gmail's confirmation came in the last day and no receipt has since.
+
+        Nothing says when a rider confirms, so the day keeps Settings from
+        holding the Lyft Bike row open until their next bike ride.
+        """
+        if not self.confirm_at or (self.last_receipt_at or "") >= self.confirm_at:
+            return False
+        asked = datetime.fromisoformat(self.confirm_at).replace(tzinfo=UTC)
+        return datetime.now(UTC) - asked < timedelta(days=1)
 
 
 _COLUMNS = "token, confirm_code, confirm_from, confirm_at, last_receipt_at, confirm_url"

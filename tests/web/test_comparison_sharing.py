@@ -171,7 +171,7 @@ def test_settings_page_renders_sharing(store, people):
     store.invite_to_compare(bob, alice.email)
     resp = _client(store, alice).get("/settings")
     assert resp.status_code == 200
-    assert "Race with friends" in resp.text
+    assert "Wants to race you" in resp.text
     assert "panorama" not in resp.text
     assert "bob@example.com" in resp.text
 
