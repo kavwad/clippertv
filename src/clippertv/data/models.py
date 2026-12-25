@@ -1,5 +1,7 @@
 """Data models for ClipperTV."""
 
+from __future__ import annotations
+
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
@@ -57,6 +59,15 @@ class User(BaseModel):
             return self.name.strip()
         handle = self.handle or "A friend"
         return handle.capitalize() if handle.isalpha() else handle
+
+    def seen_by_asker(self, via_handle: str) -> User:
+        """This user as shown to someone who asked through their race link.
+
+        That person never learned the email, so a missing display name falls
+        back to the link's name (the old one if the link is now off).
+        """
+        known = self.model_copy(update={"handle": self.handle or via_handle})
+        return known.model_copy(update={"name": known.race_label})
 
 
 class ComparisonShare(BaseModel):

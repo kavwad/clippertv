@@ -56,6 +56,7 @@ def test_new_rider_signs_up_asks_and_is_accepted(store, alice):
     page = _client().get("/race/Alice")
     assert page.status_code == 200
     assert 'og:title" content="Alice wants to race"' in page.text
+    assert "/static/og-race.jpg?v=" in page.text
     assert "asmith77" not in page.text
     assert '/login?race=alice">Sign up for ClipperTV</a>' in page.text
     assert '/login?race=alice">Sign in</a>' in page.text
@@ -81,8 +82,29 @@ def test_new_rider_signs_up_asks_and_is_accepted(store, alice):
     assert ask.other_email == bob.email
     _client(alice.email).post(f"/settings/sharing/{ask.share.id}/accept")
     assert _friends(store, alice) == ["Bob"]
-    assert "asmith77@" not in bob_client.get("/settings").text
     assert "racing Alice" in bob_client.get("/race/alice").text
+
+
+def test_asking_by_link_never_shows_the_owners_email_name(store, alice):
+    """Without a display name, she stays "Alice", even with her link turned off."""
+    bob = store.create_user("bob@example.com")
+    store.discover_and_sync_cards(alice.id, ["111"])
+    store.client.execute(
+        "INSERT INTO monthly_totals VALUES ('111', '2026-03', 'BART', 1, 1, 3, 0, 0)"
+    )
+    store.client.commit()
+    client = _client(bob.email)
+    client.post("/race/alice")
+    assert [v.other_label for v in store.get_outgoing_invites(bob)] == ["Alice"]
+    store.accept_invite(alice, store.get_incoming_invites(alice)[0].share.id)
+    for _ in range(2):
+        assert _friends(store, bob) == ["Alice"]
+        assert "asmith77" not in client.get("/settings").text
+        [line] = client.get("/api/comparison").json()["datasets"]
+        assert line["label"] == "Alice"
+        store.set_handle(alice.id, "")
+    store.update_user_name(alice.id, "Alice S")
+    assert _friends(store, bob) == ["Alice S"]
 
 
 def test_dashboard_says_someone_wants_to_race(store, alice):
@@ -131,7 +153,9 @@ def test_names_that_do_not_fit_a_link(store, alice, bad):
 
 def test_a_link_can_be_turned_off(store, alice):
     _client(alice.email).post("/settings/sharing/link", data={"handle": ""})
-    assert _client().get("/race/alice").status_code == 404
+    page = _client().get("/race/alice")
+    assert page.status_code == 404
+    assert "/static/og-card.jpg?v=" in page.text
     _client("bob@example.com").post("/race/alice")
     assert store.get_incoming_invites(alice) == []
     # Two riders without a link don't collide.

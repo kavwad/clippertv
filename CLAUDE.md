@@ -233,7 +233,7 @@ uv run modal run modal_app.py::ingest --only kavwad   # one user only
   page and its link preview tags (`og:*`, `twitter:card` in `base.html`); its
   "Tap on" goes to `/login`, which Access still protects. Signed in, the
   browser's `CF_Authorization` cookie still identifies the user on `/`. The
-  preview image is `static/og-card.jpg`, rendered from `scripts/og-card.html`
+  preview image is `static/og-card.jpg` (`og-race.jpg` for race links), rendered from `scripts/og-*.html`
   by `scripts/render_og_card.py`. The home screen icon (`apple-touch-icon.png`,
   plus `icon-192/512.png` in `manifest.webmanifest`) is rendered from
   `scripts/app-icon.html` by `scripts/render_app_icon.py`.

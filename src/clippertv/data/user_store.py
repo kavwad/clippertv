@@ -517,24 +517,28 @@ class UserStore:
         row = result.fetchone()
         return _row_to_share(row) if row else None
 
-    def _linked_user_ids(self, user_id: str) -> list[str]:
-        """IDs of users with an accepted share with this user, oldest first."""
+    def _linked_users(self, user_id: str) -> list[tuple[str, str | None]]:
+        """(id, link) of users with an accepted share with this user, oldest first.
+
+        ``link`` is their race link's name, if this user asked through it.
+        """
         result = self.client.execute(
             "SELECT CASE WHEN inviter_user_id = ? THEN invitee_user_id"
-            " ELSE inviter_user_id END"
+            " ELSE inviter_user_id END,"
+            " CASE WHEN inviter_user_id = ? THEN via_handle END"
             " FROM comparison_shares"
             " WHERE status = 'accepted'"
             " AND (inviter_user_id = ? OR invitee_user_id = ?)"
             " ORDER BY created_at ASC",
-            [user_id, user_id, user_id],
+            [user_id] * 4,
         )
-        return [row[0] for row in result.fetchall() if row[0]]
+        return [(row[0], row[1]) for row in result.fetchall() if row[0]]
 
     def race_state(self, user: User, owner: User) -> RaceState:
         """Where ``user`` stands with the owner of a race link they opened."""
         if user.id == owner.id:
             return "own"
-        if owner.id in self._linked_user_ids(user.id):
+        if owner.id in dict(self._linked_users(user.id)):
             return "linked"
         asked = self.client.execute(
             "SELECT 1 FROM comparison_shares WHERE status = 'pending'"
@@ -669,7 +673,9 @@ class UserStore:
             if share.via_handle:
                 # They asked through a link and never learned the email.
                 owner = self.get_user_by_email(share.invitee_email)
-                label = owner.race_label if owner else share.via_handle
+                label = share.via_handle
+                if owner:
+                    label = owner.seen_by_asker(share.via_handle).public_label
                 email = None
             views.append(ShareView(share=share, other_label=label, other_email=email))
         return views
@@ -691,13 +697,15 @@ class UserStore:
                 else share.inviter_user_id
             )
             other = self.get_user_by_id(other_id) if other_id else None
-            asked_by_link = share.via_handle and share.inviter_user_id == user.id
             if other:
+                email = other.email
+                if share.via_handle and share.inviter_user_id == user.id:
+                    other, email = other.seen_by_asker(share.via_handle), None
                 views.append(
                     ShareView(
                         share=share,
                         other_label=other.public_label,
-                        other_email=None if asked_by_link else other.email,
+                        other_email=email,
                     )
                 )
         return views
@@ -713,8 +721,10 @@ class UserStore:
         ``lyft`` only Lyft Bike ones.
         """
         pairs = []
-        for uid in [user_id, *self._linked_user_ids(user_id)]:
+        for uid, via_handle in [(user_id, None), *self._linked_users(user_id)]:
             user = self.get_user_by_id(uid)
+            if user is not None and via_handle:
+                user = user.seen_by_asker(via_handle)
             accounts = [
                 c.account_number
                 for c in self.get_user_clipper_cards(uid)
