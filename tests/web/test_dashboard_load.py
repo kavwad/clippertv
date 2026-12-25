@@ -96,8 +96,8 @@ def test_page_carries_charts_rides_and_tables(env, rider):
     # Nothing left for the browser to fetch before the page is complete.
     assert 'hx-trigger="load"' not in page
     # Dashboard reads are batched: each statement is a round trip (the eighth
-    # is the Muni lines tab).
-    assert db.count <= 8
+    # is the Muni lines tab, the ninth the days ridden, for the streak).
+    assert db.count <= 9
 
 
 def test_every_part_updated_in_place_is_on_the_page(env, rider):

@@ -33,6 +33,7 @@ def test_every_share_icon_opens_an_image_on_offer(env, rider):  # noqa: F811
     page = client.get("/").text
     keys = set(re.findall(r'data-share-image="([^"]+)"', page))
     assert {"rides:2026-12", "rides:2026", "rides:all", "systems", "line"} <= keys
+    assert not any(k.startswith("streak") for k in keys)  # two days isn't one
     # "data-share" is the race link button's: base.html would share it as a URL.
     assert not re.search(r'data-share="(rides|line|systems|streak)', page)
     for key in keys - {"line"}:  # "line" opens at the most ridden one
@@ -65,3 +66,21 @@ def test_hand_entered_dates_do_not_make_a_streak(env, rider):  # noqa: F811
         " ('900', '2026-12-05T00:00:00', 'Muni', 'Muni Bus', 0, 'manual', 'm:1', 99)"
     )
     assert QueryLayer(db).ride_days(["900"]) == before
+
+
+def test_a_streak_shows_at_the_top_and_opens_its_image(env, rider):  # noqa: F811
+    _store, conn, _db = env
+    conn.executemany(
+        "INSERT INTO raw_csv (trip_id, account_number, start_datetime,"
+        " start_location, fare, operator, last_seen) VALUES"
+        " (?, '900', ?, '6', 2.75, 'AC Transit', '2026-12-19 10:00:00')",
+        [(f"s{d}", f"2026-12-{d}T08:00:00") for d in range(11, 19)],
+    )
+    conn.commit()
+    rebuild(Database(lambda: conn))
+    client = _client(rider)
+    page = client.get("/").text
+    assert 'data-share-image="streak:days"' in page
+    assert 'class="streak-line"' in page and "Your best yet" in page
+    reply = client.get("/share.png", params={"key": "streak:days"})
+    assert reply.status_code == 200

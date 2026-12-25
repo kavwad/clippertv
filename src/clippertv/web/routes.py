@@ -20,6 +20,7 @@ from clippertv.analytics.comparison import (
 )
 from clippertv.analytics.routes import summarize as summarize_routes
 from clippertv.analytics.routes import top_route
+from clippertv.analytics.streaks import headline_streaks
 from clippertv.analytics.summary import (
     compare_totals,
     compute_summary,
@@ -194,6 +195,11 @@ def _dashboard_context(
     stats_dict["month_short"] = recent_dt.strftime("%b")
     stats_dict["most_recent_month_is_january"] = recent_dt.month == 1
 
+    streak, best_streak = headline_streaks(
+        ql.ride_days(counted_accounts),
+        through or _iso_date(recent_date) or datetime.now(LOCAL_TZ).date(),
+    )
+
     return {
         **base,
         **panel_context(user, cards, ql, buckets=raw_monthly),
@@ -214,6 +220,9 @@ def _dashboard_context(
         "yearly_cost_total": yearly_cost_total,
         "routes": summarize_routes(route_rows),
         "top_route": top_route(counted_rows, current_period),
+        "streak": streak,
+        "best_streak": best_streak,
+        "months_ridden": len(all_periods),
         "current_period": current_period,
         "color_map": config.transit_categories.color_map,
     }

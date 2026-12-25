@@ -3,7 +3,7 @@
 import re
 from datetime import date, timedelta
 
-from clippertv.share.build import ShareData, Streak, longest_run, longest_week_run
+from clippertv.share.build import ShareData
 
 
 def _row(op, month, rides, *, mode=None, route=None, a=None, b=None):
@@ -28,20 +28,6 @@ def _text(svg):
 
 
 TWO_YEARS = [_row("AC Transit", "2025-01", 40, route="6"), _row("BART", "2026-11", 60)]
-
-
-def test_longest_run_prefers_the_latest_of_equals():
-    d = date(2026, 1, 1)
-    days = [d, d + timedelta(1), d + timedelta(5), d + timedelta(6), d + timedelta(6)]
-    assert longest_run(days) == Streak(d + timedelta(5), 2)
-    assert longest_run([]) is None
-
-
-def test_week_run_counts_weeks_with_any_ride():
-    # A Saturday, then the Sunday after it, then the next week's Friday.
-    days = [date(2026, 10, 3), date(2026, 10, 4), date(2026, 10, 16)]
-    run = longest_week_run(days)
-    assert run is not None and run.length == 3
 
 
 def test_year_under_way_compares_the_same_days():
@@ -110,9 +96,10 @@ def test_short_runs_are_not_offered_as_streaks():
 
 
 def test_every_offered_choice_draws():
-    days = [date(2026, 10, 1) + timedelta(i) for i in range(30)]
+    days = [date(2026, 12, 1) + timedelta(i) for i in range(22)]
     data, _ = _data(TWO_YEARS, days)
     keys = [c.key for g in data.groups() for c in g.choices]
+    assert "months" in keys
     assert "streak:days" in keys and "streak:weeks" in keys
     assert all(data.svg(key) for key in keys)
 
@@ -130,6 +117,27 @@ def test_all_time_counts_everything_and_says_since_when():
     assert asked == []
 
 
+def test_only_a_streak_still_going_is_offered():
+    days = [date(2026, 10, 1) + timedelta(i) for i in range(30)]
+    data, _ = _data(TWO_YEARS, days)
+    assert "streak" not in [g.kind for g in data.groups()]
+    assert data.svg("streak:days") is None and data.svg("streak:weeks") is None
+
+
+def test_skyline_shows_the_last_12_months_quiet_ones_included():
+    rows = [_row("BART", "2025-06", 7), _row("BART", "2025-12", 5)]
+    data, _ = _data([*rows, _row("Muni", "2026-11", 61)])
+    text = _text(data.svg("months"))
+    assert "SAM’S LAST 12 MONTHS" in text and "66" in text
+    assert text.count("0") == 10 and "7" not in text
+
+
+def test_a_short_history_has_no_skyline():
+    data, _ = _data([_row("BART", "2026-11", 7), _row("BART", "2026-12", 5)])
+    assert data.svg("months") is None
+    assert "months" not in [c.key for g in data.groups() for c in g.choices]
+
+
 def test_totals_leave_out_lyft_bike_beside_transit():
     bike = _row("Lyft Bike", "2026-11", 30)
     data, _ = _data([_row("BART", "2026-11", 12), bike])
@@ -140,3 +148,10 @@ def test_totals_leave_out_lyft_bike_beside_transit():
 
     alone, _ = _data([bike])
     assert "30" in _text(alone.svg("rides:2026-11"))
+
+
+def test_skyline_leaves_out_lyft_bike():
+    rides = [_row("BART", f"2026-{m}", 5) for m in ("10", "11", "12")]
+    data, _ = _data([*rides, _row("Lyft Bike", "2026-11", 30)])
+    text = _text(data.svg("months"))
+    assert "15" in text and "35" not in text

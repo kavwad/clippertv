@@ -62,15 +62,6 @@ def test_every_agency_color_is_readable_as_a_poster(color):
     assert contrast(readable_on(background), background) >= 4.5
 
 
-def test_day_range_names_only_what_changes():
-    october = date(2026, 10, 7)
-    assert cards.day_range(october, date(2026, 10, 29)) == "October 7 to 29, 2026"
-    assert (
-        cards.day_range(october, date(2027, 1, 2))
-        == "October 7, 2026 to January 2, 2027"
-    )
-
-
 @pytest.mark.parametrize(
     "svg",
     [
@@ -80,7 +71,10 @@ def test_day_range_names_only_what_changes():
         cards.systems_card("Sam’s Bay Area", [System("BART", "#258BB4", True)]),
         cards.line_card("Muni", "N", "Judah", 512, "rides in 2026", "#F6AF30"),
         cards.day_streak_card("My streak", date(2025, 1, 1), date(2026, 1, 1)),
-        cards.week_streak_card("My streak", date(2026, 1, 1), date(2026, 3, 1), 9),
+        cards.week_streak_card("My streak", date(2026, 1, 1), 9),
+        cards.skyline_card(
+            "My last 3 months", [(date(2026, m, 1), 400 * (m - 1)) for m in (1, 2, 3)]
+        ),
     ],
 )
 def test_images_render(svg):

@@ -56,12 +56,12 @@
 {% endif -%}
 </div>
 <header class="panorama">
-    <p class="eyebrow">{{ stats.most_recent_month }} {{ stats.year }}{{ share_icon("rides:" ~ current_period, stats.most_recent_month ~ "’s rides") }}</p>
+    <p class="eyebrow">{{ stats.most_recent_month }} {{ stats.year }}</p>
     <h1{% if rider|length > 6 %} class="long-name"{% endif %}>{{ rider }}’s <em>{{ "rides" if bike_only else "transit" }}</em></h1>
     <div class="panorama-art">{% include "partials/bay_svg.html" %}</div>
     <dl class="totals">
         <div>
-            <dt><b data-countup>{{ stats.trips_this_month }}</b> {{ "ride" if stats.trips_this_month == 1 else "rides" }}{% if stats.so_far %} so far{% endif %}</dt>
+            <dt><b data-countup>{{ stats.trips_this_month }}</b> {{ "ride" if stats.trips_this_month == 1 else "rides" }}{% if stats.so_far %} so far{% endif %}{{ share_icon("rides:" ~ current_period, stats.most_recent_month ~ "’s rides") }}</dt>
             <dd class="delta{% if stats.trip_diff and stats.trip_diff_text == 'more' %} is-up{% elif stats.trip_diff %} is-down{% else %} is-flat{% endif %}" title="{{ change_title(stats.trip_diff, stats.trip_diff_text) }}">{{ change(stats.trip_diff, stats.trip_diff_text) }}</dd>
         </div>
         <div>
@@ -76,7 +76,7 @@
         {% endif %}
     </dl>
 </header>
-{% set ledger_cols = 1 + (1 if saved_month.saved >= 1 else 0) + (1 if not stats.most_recent_month_is_january else 0) %}
+{% set ledger_cols = 1 + (1 if best_streak else 0) + (1 if saved_month.saved >= 1 else 0) + (1 if not stats.most_recent_month_is_january else 0) %}
 {% set top_col = color_map.get(stats.most_used_mode, '#006963') %}
 <div class="summary station-ledger cols-{{ ledger_cols }}">
     {% if stats.through %}
@@ -94,18 +94,33 @@
     {% endif %}
     {% endif %}
     <div class="ledger-cell">
-        <span class="ledger-label"><span>Most ridden {{ stats.month_phrase }}</span></span>
+        <span class="ledger-label"><span>Most ridden {{ stats.month_phrase }}</span>{% if top_route %}{{ share_icon("line:" ~ stats.year ~ ":" ~ top_route.system ~ (":" ~ top_route.code if top_route.code else ""), "your top route") }}{% endif %}</span>
         <div class="ledger-main">
             <button type="button" class="cell-link ledger-mode-btn" data-rides="{{ {'category': stats.most_used_mode, 'period': current_period}|urlencode }}" title="{{ stats.most_used_mode }} rides {{ stats.month_phrase }}">
                 <span class="agency-badge is-lg{% if is_light_color(top_col) %} is-light{% endif %}" style="--agency: {{ top_col }}">{{ agency_label(stats.most_used_mode) }}</span>
             </button>
             <span class="ledger-unit">{{ most_used_count }} {{ "ride" if most_used_count == 1 else "rides" }}</span>
-            {% if top_route %}{{ share_icon("line:" ~ stats.year ~ ":" ~ top_route.system ~ (":" ~ top_route.code if top_route.code else ""), "your top route") }}{% endif %}
         </div>
         {% if top_route %}
         <span class="ledger-sub">Top route <button type="button" class="cell-link" data-rides="{{ dict(top_route.rides, period=current_period)|urlencode }}" title="{{ top_route.label }} {{ stats.month_phrase }}">{% if top_route.system %}<span class="route-system">{{ agency_label(top_route.system) }}</span> {% endif %}{% if top_route.code %}<strong>{{ top_route.code }}</strong>{% if top_route.name %} {{ top_route.name }}{% endif %}{% else %}{{ top_route.name }}{% endif %}</button></span>
         {% endif %}
     </div>
+    {% if best_streak %}
+    {% set shown = streak or best_streak %}
+    <div class="ledger-cell">
+        <span class="ledger-label"><span>{{ "Streak" if streak else "Best streak" }}</span>{% if streak %}{{ share_icon(streak.key, "your streak") }}{% endif %}</span>
+        <div class="ledger-main">
+            {% if streak %}
+            {# The end of a line, the last few days or weeks as its stops. #}
+            <span class="streak-line">{% for _ in range([shown.length - 1, 5]|min) %}<i></i>{% endfor %}<b>{{ shown.length }}</b></span>
+            <span class="ledger-unit">{{ shown.unit }}</span>
+            {% else %}
+            <span class="ledger-value">{{ shown.length }} <small>{{ shown.unit }}</small></span>
+            {% endif %}
+        </div>
+        <span class="ledger-sub">{% if not streak %}{{ best_streak.last.strftime("%b %Y") }}{% elif best_streak.length > streak.length %}Best was {{ best_streak.length }}, {{ best_streak.last.strftime("%b %Y") }}{% else %}Your best yet{% endif %}</span>
+    </div>
+    {% endif %}
     {% if saved_month.saved >= 1 %}
     <div class="ledger-cell">
         <span class="ledger-label"><span>Transfer savings</span><span class="ledger-scope">{{ stats.month_short }}</span></span>
@@ -117,10 +132,9 @@
     {% endif %}
     {% if not stats.most_recent_month_is_january %}
     <div class="ledger-cell">
-        <span class="ledger-label"><span>{{ stats.year }} to date</span></span>
+        <span class="ledger-label"><span>{{ stats.year }} to date</span>{{ share_icon("rides:" ~ stats.year, "your " ~ stats.year) }}</span>
         <div class="ledger-main">
             <span class="ledger-value">{{ "{:,}".format(yearly_trip_total) }} <small>rides</small></span>
-            {{ share_icon("rides:" ~ stats.year, "your " ~ stats.year) }}
         </div>
         <span class="ledger-sub ledger-meta"><span>${{ "{:,}".format(yearly_cost_total) }} spent</span>{% if saved_year.saved >= 1 %}<span>${{ "{:,.0f}".format(saved_year.saved) }} saved</span>{% endif %}</span>
         {% if bike_year %}<span class="ledger-sub">Plus {{ "{:,}".format(bike_year[0]) }} Lyft Bike {{ "ride" if bike_year[0] == 1 else "rides" }}</span>{% endif %}
@@ -140,6 +154,7 @@
             <option value="6">Last 6 months</option>
             <option value="0">All time</option>
         </select>
+        {{ share_icon("months" if months_ridden >= 3 else "rides:" ~ current_period, "your rides by month") }}
     </div>
     <div class="plot">
         <div class="chart-skeleton" role="status" aria-label="Loading activity"></div>

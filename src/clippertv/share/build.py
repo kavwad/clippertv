@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
@@ -13,12 +13,12 @@ from clippertv.analytics.routes import (
     reach_system,
     summarize,
 )
+from clippertv.analytics.streaks import current_streak
 from clippertv.config import config
 from clippertv.derive.modes import LYFT_BIKE
 from clippertv.share import cards
 
-MIN_DAYS = 3  # shorter runs aren't a streak worth posting
-MIN_WEEKS = 3
+MIN_MONTHS = 3  # fewer don't make a skyline
 MAX_LINES = 12
 ALL = "all"  # a rider's whole history, in place of a year or month
 
@@ -27,7 +27,8 @@ ALL = "all"  # a rider's whole history, in place of a year or month
 class Choice:
     """One image on offer. ``key`` names it in the URL."""
 
-    key: str  # "rides:2026", "rides:all", "line:2026:AC Transit:51B", "streak:days"
+    # "rides:2026", "rides:all", "months", "line:2026:AC Transit:51B", "streak:days"
+    key: str
     label: str
 
 
@@ -38,31 +39,6 @@ class Group:
     kind: str
     label: str
     choices: list[Choice]
-
-
-@dataclass(frozen=True)
-class Streak:
-    first: date
-    length: int  # days or weeks
-
-
-def longest_run(days: Iterable[date], step: int = 1) -> Streak | None:
-    """The longest run of dates ``step`` days apart, the latest if tied."""
-    best: Streak | None = None
-    start = previous = None
-    for day in sorted(set(days)):
-        if previous is None or start is None or (day - previous).days != step:
-            start = day
-        previous = day
-        length = (day - start).days // step + 1
-        if best is None or length >= best.length:
-            best = Streak(start, length)
-    return best
-
-
-def longest_week_run(days: Iterable[date]) -> Streak | None:
-    """The longest run of Sunday-to-Saturday weeks with a ride in each."""
-    return longest_run((d - timedelta(days=(d.weekday() + 1) % 7) for d in days), 7)
 
 
 class ShareData:
@@ -122,7 +98,10 @@ class ShareData:
                 Group(
                     "month",
                     "Month",
-                    [Choice(f"rides:{m}", _month_name(m)) for m in months],
+                    [
+                        *self._skyline_choices(),
+                        *(Choice(f"rides:{m}", _month_name(m)) for m in months),
+                    ],
                 ),
             ]
         if any(s.ridden for s in self._systems()):
@@ -130,22 +109,28 @@ class ShareData:
         lines = [c for y in years[:2] for c in self._line_choices(y)]
         if lines:
             out.append(Group("line", "Line", lines))
-        streaks = []
-        run = longest_run(self.days)
-        if run and run.length >= MIN_DAYS:
-            streaks.append(Choice("streak:days", f"{run.length} days in a row"))
-        run = longest_week_run(self.days)
-        if run and run.length >= MIN_WEEKS:
-            streaks.append(Choice("streak:weeks", f"{run.length} weeks in a row"))
+        streaks = [
+            Choice(run.key, f"{run.length} {unit} in a row")
+            for unit in ("days", "weeks")
+            if (run := current_streak(self.days, unit, self.today))
+        ]
         if streaks:
             out.append(Group("streak", "Streak", streaks))
         return out
+
+    def _skyline_choices(self) -> list[Choice]:
+        count = len(self._recent_months())
+        if count < MIN_MONTHS:
+            return []
+        return [Choice("months", f"Last {count} months")]
 
     def svg(self, key: str) -> str | None:
         """The image for a choice's key, or None if there's no such ride."""
         kind, _, rest = key.partition(":")
         if kind == "rides":
             return self._rides(rest)
+        if kind == "months" and not rest:
+            return self._skyline()
         if kind == "systems" and not rest:
             return self._systems_card()
         if kind == "line":
@@ -278,21 +263,35 @@ class ShareData:
         )
 
     def _streak(self, unit: str) -> str | None:
+        if unit not in ("days", "weeks"):
+            return None
+        run = current_streak(self.days, unit, self.today)
+        if run is None:
+            return None
         title = cards.owner(self.name, "streak")
         if unit == "days":
-            run = longest_run(self.days)
-            if run and run.length >= MIN_DAYS:
-                last = run.first + timedelta(days=run.length - 1)
-                return cards.day_streak_card(title, run.first, last)
-        if unit == "weeks":
-            run = longest_week_run(self.days)
-            if run and run.length >= MIN_WEEKS:
-                end = run.first + timedelta(days=7 * run.length)
-                ridden = [d for d in self.days if run.first <= d < end]
-                return cards.week_streak_card(
-                    title, min(ridden), max(ridden), run.length
-                )
-        return None
+            return cards.day_streak_card(title, run.first, run.last)
+        return cards.week_streak_card(title, run.first, run.length)
+
+    def _recent_months(self) -> list[tuple[date, int]]:
+        """The last 12 months to have a ride, up to the latest, with the
+        rides in each. Starts later for a rider whose history does."""
+        months = sorted(m for m in self._totals if len(m) == 7)
+        if not months:
+            return []
+        month, first = _span(months[-1])[0], _span(months[0])[0]
+        out: list[tuple[date, int]] = []
+        while month >= first and len(out) < 12:
+            out.append((month, self._totals.get(f"{month:%Y-%m}", 0)))
+            month = (month - timedelta(days=1)).replace(day=1)
+        return out[::-1]
+
+    def _skyline(self) -> str | None:
+        months = self._recent_months()
+        if len(months) < MIN_MONTHS:
+            return None
+        title = cards.owner(self.name, f"last {len(months)} months")
+        return cards.skyline_card(title, months)
 
 
 def system_color(name: str) -> str:
