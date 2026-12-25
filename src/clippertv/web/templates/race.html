@@ -4,7 +4,7 @@
 {% block og_title %}{% if state != "gone" %}{{ name }} wants to race{% else %}{{ super() }}{% endif %}{% endblock %}
 {% block og_url %}{% if state != "gone" %}{{ race_url }}{% else %}{{ super() }}{% endif %}{% endblock %}
 {% block og_image %}{{ static('og-race.jpg') if state != "gone" else super() }}{% endblock %}
-{% block og_image_alt %}{% if state != "gone" %}Race me: three transit lines nearing a finish line{% else %}{{ super() }}{% endif %}{% endblock %}
+{% block og_image_alt %}{% if state != "gone" %}Race me: three transit lines in a race{% else %}{{ super() }}{% endif %}{% endblock %}
 
 {% block content %}
 <div class="page-heading panorama">
