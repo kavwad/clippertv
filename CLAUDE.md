@@ -110,11 +110,12 @@ Counts are boardings (every tap-on, $0 transfers included); journeys are a separ
 - `comparison.py` - Cross-rider month alignment
 - `summary.py` - Dashboard summary stats, `month_to_date()` spans
 - `routes.py` - `summarize()`: a rider's routes on every system (bus lines by code, train/ferry station pairs and Lyft Bike dock pairs either direction), by year, first taken, and how many of each system's lines/stations/docks they've seen, systems ridden of all Clipper systems, top station, BART line badges for station pairs; `top_route()` for a month; feeds the Routes tab and the summary
+- `streaks.py` - `current_streak()`: the days or weeks in a row a rider is on now (at least 3). A day only breaks one once it's `LATE_DAYS` behind the data, since Clipper posts some rides late; `headline_streak()` picks the one at the top of the dashboard
 - `transfers.py` - `transfer_savings()`: free and reduced-fare transfers priced against the rider's own nearest full fare for the same ride (pass months excluded)
 
 ### Share images (`src/clippertv/share/`)
 Posters of a rider's own numbers (1080x1350 PNG), first phase of Wrapped (#41, #45).
-- `build.py` - `ShareData`: what a rider can share (`groups()`) and each image by key (`rides:2026`, `rides:2026-12`, `rides:all`, `systems`, `line:2026:AC Transit:51B`, `line:2026:BART`, `streak:days`, `streak:weeks`). Says "N more than" only when it's more; streaks skip hand-entered rides (placeholder dates)
+- `build.py` - `ShareData`: what a rider can share (`groups()`) and each image by key (`rides:2026`, `rides:2026-12`, `rides:all`, `months` (the last 12 as a skyline), `systems`, `line:2026:AC Transit:51B`, `line:2026:BART`, `streak:days`, `streak:weeks`). Says "N more than" only when it's more; only a streak still going is offered, and streaks skip hand-entered rides (placeholder dates)
 - `cards.py` - Pure functions, numbers → SVG. No spending, ride times or station names on any image: a train's usual pair can give away home and work, so trains, ferries and bikes are shared by system
 - `draw.py` - Text fitting, readable colors, SVG → PNG with `resvg-py` and the fonts in `fonts/` only (built by `scripts/build_share_fonts.py`, with `widths.json` for measuring)
 

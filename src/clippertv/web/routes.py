@@ -14,6 +14,7 @@ from clippertv.analytics.categories import collapse_categories
 from clippertv.analytics.comparison import align_riders
 from clippertv.analytics.routes import summarize as summarize_routes
 from clippertv.analytics.routes import top_route
+from clippertv.analytics.streaks import headline_streak
 from clippertv.analytics.summary import (
     compare_totals,
     compute_summary,
@@ -194,6 +195,11 @@ def _dashboard_context(
         "yearly_cost_total": yearly_cost_total,
         "routes": summarize_routes(route_rows),
         "top_route": top_route(route_rows, current_period),
+        "streak": headline_streak(
+            ql.ride_days(accounts),
+            through or _iso_date(recent_date) or datetime.now(LOCAL_TZ).date(),
+        ),
+        "months_ridden": len(all_periods),
         "current_period": current_period,
         "color_map": config.transit_categories.color_map,
     }

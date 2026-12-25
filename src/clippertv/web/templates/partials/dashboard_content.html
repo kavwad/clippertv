@@ -1,4 +1,4 @@
-{% from "partials/_share.html" import share_icon %}
+{% from "partials/_share.html" import share_glyph, share_icon %}
 <div id="freshness" hidden data-version="{{ version }}" data-pending="{{ 1 if pending else '' }}" data-import="{{ import_state or '' }}" data-back-to="{{ back_to or '' }}"></div>
 {% set bank_card_note %}Rides paid by tapping a bank card or phone wallet don't show up in your Clipper account. You can <a href="/settings#bank-cards">upload them in Settings</a>.{% endset %}
 {% if stats is none %}
@@ -54,8 +54,16 @@
 <div class="banner banner-warn" role="status">Importing got stuck partway.{% if back_to_label %} We have your rides back to {{ back_to_label }} so far.{% endif %} We'll try again tomorrow morning.</div>
 {% endif %}
 <header class="panorama">
-    <p class="eyebrow">{{ stats.most_recent_month }} {{ stats.year }}{{ share_icon("rides:" ~ current_period, stats.most_recent_month ~ "’s rides") }}</p>
+    <p class="eyebrow">{{ stats.most_recent_month }} {{ stats.year }}</p>
     <h1{% if rider|length > 6 %} class="long-name"{% endif %}>{{ rider }}’s <em>{{ "rides" if bike_only else "transit" }}</em></h1>
+    {% if streak %}
+    {# The end of a line, with the last few days or weeks as its stops. #}
+    <button type="button" class="streak" data-share-image="{{ streak.key }}" title="Share your streak" aria-label="{{ streak.length }} {{ streak.unit }} in a row. Share your streak">
+        <span class="streak-line" aria-hidden="true">{% for _ in range([streak.length - 1, 6]|min) %}<i></i>{% endfor %}<b>{{ streak.length }}</b></span>
+        <span class="streak-words">{{ streak.unit }} in a row</span>
+        {{ share_glyph() }}
+    </button>
+    {% endif %}
     <div class="panorama-art">{% include "partials/bay_svg.html" %}</div>
     <dl class="totals">
         <div>
@@ -121,7 +129,7 @@
 
 <section class="chart-panel">
     <div class="chart-header">
-        <h2>Monthly activity</h2>
+        <h2>Monthly activity{{ share_icon("months" if months_ridden >= 3 else "rides:" ~ current_period, "your rides by month") }}</h2>
         <div class="metrics" role="group" aria-label="Chart metric">
             <button type="button" data-metric="trips" aria-pressed="true">Rides</button>
             <button type="button" data-metric="costs" aria-pressed="false">Spending</button>

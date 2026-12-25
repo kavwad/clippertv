@@ -248,6 +248,87 @@ def _bar(slices: Sequence[Slice]) -> str:
     return "".join(parts)
 
 
+# --- Rides by month -----------------------------------------------------------
+
+_GROUND = 1130
+_SKY = "#fa9131"
+_SKYLINE_TOP = 660  # the tallest building's roof, with its number above
+
+
+def skyline_card(title: str, months: Sequence[tuple[date, int]]) -> str:
+    """Rides by month as a skyline at sunset, a lit window for each ride."""
+    total = sum(rides for _, rides in months)
+    number = f"{total:,}"
+    size = fit(number, "display", 300, 560, LOOSE)
+    word_x = MARGIN + text_width(number, "display", size, LOOSE) + 30
+    body = [
+        '<circle cx="770" cy="800" r="330" fill="#fbb43d"/>',
+        _eyebrow(title, TEAL, (RED, CREAM, TEAL)),
+        label(MARGIN - 6, 380, number, size, TEAL, spacing=LOOSE),
+        label(word_x, 380, "RIDES", 130, WHITE, spacing=LOOSE),
+    ]
+    slot = WIDTH / max(len(months), 6)
+    left = (WIDTH - slot * len(months)) / 2
+    width = slot - 6
+    most = max(rides for _, rides in months)
+    # As few windows to a floor as keeps the tallest under 20 floors.
+    across = next((n for n in (2, 3, 4) if most <= n * 20), 4)
+    each = max(1, math.ceil(most / (across * 20)))  # rides to a window
+    floors = max(math.ceil(most / each / across), 6)
+    lobby, roof = 56, 16
+    pitch = (_GROUND - _SKYLINE_TOP - lobby - roof) / floors
+    side = min(14.0, width * 0.16)
+    pane = (width - 2 * side) / (across + (across - 1) * 0.35)
+    for i, (month, rides) in enumerate(months):
+        x = left + i * slot + 3
+        lit = math.ceil(rides / each)
+        height = lobby + (roof + math.ceil(lit / across) * pitch if lit else 0)
+        top = _GROUND - height
+        middle = x + width / 2
+        body.append(
+            f'<rect x="{x:.1f}" y="{top:.1f}" width="{width:.1f}"'
+            f' height="{height:.1f}" fill="{TEAL}"/>'
+        )
+        for w in range(lit):
+            floor, col = divmod(w, across)
+            body.append(
+                f'<rect x="{x + side + col * pane * 1.35:.1f}"'
+                f' y="{_GROUND - lobby - (floor + 1) * pitch:.1f}"'
+                f' width="{pane:.1f}" height="{pitch * 0.64:.1f}" rx="1.5"'
+                ' fill="#ffd073"/>'
+            )
+        count = f"{rides:,}"
+        count_size = fit(count, "display", 54, width - 6, LOOSE)
+        body.append(
+            label(
+                middle,
+                top - 16,
+                count,
+                count_size,
+                TEAL,
+                spacing=LOOSE,
+                anchor="middle",
+            )
+        )
+        body.append(
+            label(
+                middle,
+                _GROUND - 18,
+                f"{month:%b}"[0],
+                26,
+                "#a6ded7",
+                font="mono",
+                anchor="middle",
+            )
+        )
+    body.append(
+        f'<rect y="{_GROUND}" width="{WIDTH}" height="{HEIGHT - _GROUND}"'
+        ' fill="#0b202b"/>'
+    )
+    body.append(_footer(WHITE, GOLD, (WHITE, WHITE, GOLD)))
+    return _svg(_SKY, "".join(body))
+
+
 # --- Systems ridden -----------------------------------------------------------
 
 
@@ -495,14 +576,8 @@ def _streak_poster(title: str, count: int, words: tuple[str, str], note: str) ->
     )
 
 
-def day_range(first: date, last: date) -> str:
-    """ "October 7 to 29, 2026", naming only what changes."""
-    if (first.year, first.month) == (last.year, last.month):
-        return f"{first:%B} {first.day} to {last.day}, {last.year}"
-    start = f"{first:%B} {first.day}"
-    if first.year != last.year:
-        start += f", {first.year}"
-    return f"{start} to {last:%B} {last.day}, {last.year}"
+def since(first: date) -> str:
+    return f"since {first:%B} {first.day}, {first.year}"
 
 
 def day_streak_card(title: str, first: date, last: date) -> str:
@@ -525,7 +600,7 @@ def day_streak_card(title: str, first: date, last: date) -> str:
             title,
             count,
             ("DAYS", "IN A ROW"),
-            f"Rode every day, {day_range(first, last)}",
+            f"Every day {since(first)}",
         )
     ]
     for col, letter in enumerate("SMTWTFS"):
@@ -580,9 +655,9 @@ def day_streak_card(title: str, first: date, last: date) -> str:
     return _svg(YELLOW, "".join(body))
 
 
-def week_streak_card(title: str, first: date, last: date, weeks: int) -> str:
+def week_streak_card(title: str, first: date, weeks: int) -> str:
     """Weeks with a ride in a row, as stops on a winding track."""
-    note = f"Rode every week, {day_range(first, last)}"
+    note = f"Every week {since(first)}"
     return _svg(
         YELLOW,
         _streak_poster(title, weeks, ("WEEKS", "IN A ROW"), note)
