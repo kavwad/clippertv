@@ -2745,16 +2745,26 @@ html:not(.can-share) .share-button {
     .chart-header h2 { width: 100%; font-size: 32px; }
     .chart-panel, .tab-group { margin-top: 32px; }
     .metrics button { font-size: 13.5px; padding: 6px 12px; }
+    /* Pinned while their section scrolls, edge to edge over the page's side
+       padding. Their own overflow only pans sideways with very large text. */
     .tabs {
-        gap: 18px;
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        justify-content: space-between;
+        gap: 12px;
+        margin-inline: -1rem;
+        padding: 4px 1rem;
+        background: var(--bg);
+        border-bottom: 1px solid var(--rule);
         overflow-x: auto;
         white-space: nowrap;
         scrollbar-width: none;
-        -webkit-overflow-scrolling: touch;
-        padding-bottom: 2px;
     }
     .tabs::-webkit-scrollbar { display: none; }
-    .tab-btn { font-size: 15px; flex: none; }
+    .tab-btn { font-size: 15px; flex: none; padding-block: 11px; }
+    .tab-btn::after { bottom: 5px; }
+    .tab-group { padding-top: 8px; }
     #history { margin-left: auto; height: 38px; font-size: 13.5px; }
     .plot { height: 260px; }
 
