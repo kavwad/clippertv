@@ -1206,6 +1206,11 @@ h2 {
     text-align: right;
 }
 
+/* On a touchscreen, tapping a bar only shows its breakdown. */
+@media (hover: none) {
+    .chart-hint { display: none; }
+}
+
 #history {
     -webkit-appearance: none;
     appearance: none;
