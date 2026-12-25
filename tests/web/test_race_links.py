@@ -156,7 +156,12 @@ def test_names_that_do_not_fit_a_link(store, alice, bad):
 
 
 def test_a_link_can_be_turned_off(store, alice):
-    _client(alice.email).post("/settings/sharing/link", data={"handle": ""})
+    client = _client(alice.email)
+    # Clearing the name by mistake doesn't do it.
+    html = client.post("/settings/sharing/link", data={"handle": " "}).text
+    assert "Enter a name" in html
+    assert store.get_user_by_id(alice.id).handle == "alice"
+    assert "Your link is off" in client.post("/settings/sharing/link/off").text
     page = _client().get("/race/alice")
     assert page.status_code == 404
     assert "/static/og-card.jpg?v=" in page.text
@@ -164,6 +169,10 @@ def test_a_link_can_be_turned_off(store, alice):
     assert store.get_incoming_invites(alice) == []
     # Two riders without a link don't collide.
     store.set_handle(store.create_user("bob2@example.com").id, "")
+
+    store.update_user_name(alice.id, "Alice")
+    for _ in range(2):  # pressed twice, it stays the same link
+        assert '/race/alice"' in client.post("/settings/sharing/link/on").text
 
 
 def test_your_own_link(store, alice):

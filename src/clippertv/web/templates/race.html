@@ -42,7 +42,7 @@
 
     {% else %}
     <h2>{{ name }} wants to race</h2>
-    <p class="text-muted">See who rides more Bay Area transit each month. You share ride counts, never fares, places or cards.</p>
+    <p class="text-muted">See who rides more Bay Area transit each month. Friends only see your ride totals.</p>
     {% if current_user %}
     <form method="post" action="/race/{{ handle }}" class="race-actions">
         {% if not current_user.name %}

@@ -164,8 +164,10 @@ def save_race_link(
     store: UserStore = Depends(get_user_store),
     handle: str = Form(""),
 ):
-    """Choose the name in the rider's race link, or turn the link off."""
+    """Choose the name in the rider's race link."""
     try:
+        if not handle.strip():
+            raise HandleError("Enter a name for your link.")
         store.set_handle(user.id, handle)
     except HandleError as e:
         return templates.TemplateResponse(
@@ -178,6 +180,39 @@ def save_race_link(
                 "handle_tried": handle.strip()[:40],
             },
         )
+    return _render_sharing(request, store, store.get_user_by_id(user.id) or user)
+
+
+@router.get("/sharing", response_class=HTMLResponse)
+def sharing(
+    request: Request,
+    user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
+):
+    """The friends section as it stands (Cancel, while editing the link)."""
+    return _render_sharing(request, store, user)
+
+
+@router.post("/sharing/link/off", response_class=HTMLResponse)
+def turn_race_link_off(
+    request: Request,
+    user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
+):
+    """Turn the race link off. Friends already added stay."""
+    store.set_handle(user.id, "")
+    return _render_sharing(request, store, store.get_user_by_id(user.id) or user)
+
+
+@router.post("/sharing/link/on", response_class=HTMLResponse)
+def turn_race_link_on(
+    request: Request,
+    user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
+):
+    """Give a rider whose link is off a new one, named for their first name."""
+    if not user.handle:
+        store.claim_handle(user.id, user.name or "")
     return _render_sharing(request, store, store.get_user_by_id(user.id) or user)
 
 

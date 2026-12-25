@@ -113,12 +113,16 @@
             });
         });
 
-        // An edited field (<input data-saved="value">) marks its form, so
-        // style.css can show Save.
-        document.addEventListener('input', (e) => {
-            const saved = e.target.dataset.saved;
-            if (saved === undefined) return;
-            e.target.form.classList.toggle('is-edited', e.target.value.trim() !== saved);
+        // Edit buttons: <button data-edit> unlocks its form's read-only field;
+        // style.css then swaps the buttons.
+        document.addEventListener('click', (e) => {
+            const form = e.target.closest('[data-edit]')?.form;
+            if (!form) return;
+            const field = form.querySelector('[readonly]');
+            form.classList.add('is-editing');
+            field.readOnly = false;
+            field.focus();
+            field.select();
         });
 
         // Share buttons: <button data-share="url">, shown where the device
