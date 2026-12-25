@@ -113,6 +113,10 @@ function loadCharts() {
     // range changes. Untouched, Lyft Bike starts hidden beside transit, but
     // shows when there's no transit to show, so a bike-only chart isn't blank.
     const hiddenSeries = new Map();
+    // What last pressed the chart: 'mouse', 'touch' or 'pen'. Read here, not
+    // from the click, because older Safari's clicks don't say.
+    let pointerType = 'mouse';
+    canvas.addEventListener('pointerdown', event => { pointerType = event.pointerType; });
 
     function render() {
         const source = cache[metric];
@@ -148,9 +152,11 @@ function loadCharts() {
                 animation: matchMedia('(prefers-reduced-motion: reduce)').matches ? false : { duration: 320 },
                 datasets: { bar: { borderRadius: 2, maxBarThickness: 42, categoryPercentage: sideBar ? .82 : .71, barPercentage: sideBar ? 1 : .9 } },
                 interaction: { mode: 'index', intersect: false },
-                // Tapping a bar opens that month's rides in that service;
-                // tapping elsewhere in the month opens all of them.
+                // Clicking a bar opens that month's rides in that service;
+                // clicking elsewhere in the month opens all of them. A finger
+                // can't hover, so a tap only shows the month's breakdown.
                 onClick(event, _active, chart) {
+                    if (pointerType !== 'mouse') return;
                     const [bar] = chart.getElementsAtEventForMode(event, 'nearest', { intersect: true }, false);
                     const [column] = bar ? [bar] : chart.getElementsAtEventForMode(event, 'index', { intersect: false }, false);
                     if (!column) return;
