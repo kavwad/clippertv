@@ -23,7 +23,9 @@
         <button type="button" class="button" data-share-send hidden>Share</button>
         <a class="button button-secondary" data-share-save>Save image</a>
     </div>
-    <p class="text-muted fine-print">Images never show spending, ride times or which stations you use.{% if not named %} Add your name in <a href="/settings#compare">Settings</a> to put it on them.{% endif %}</p>
+    {% if not named %}
+    <p class="text-muted fine-print">Add your name in <a href="/settings#compare">Settings</a> to put it on your images.</p>
+    {% endif %}
     {% else %}
     <p class="text-muted">No rides to share yet.</p>
     {% endif %}

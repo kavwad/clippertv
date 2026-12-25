@@ -1,5 +1,9 @@
 """Share images over HTTP: signed in only, and only the rider's own rides."""
 
+import re
+
+from clippertv.data.db import Database
+from clippertv.derive.rebuild import rebuild
 from tests.web.test_dashboard_load import _client, env, rider  # noqa: F401
 
 
@@ -13,6 +17,26 @@ def test_dialog_and_image(env, rider):  # noqa: F811
     assert reply.headers["content-type"] == "image/png"
     assert "no-store" in reply.headers["cache-control"]
     assert reply.content.startswith(b"\x89PNG")
+
+
+def test_every_share_icon_opens_an_image_on_offer(env, rider):  # noqa: F811
+    _store, conn, _db = env
+    conn.execute(
+        "INSERT INTO raw_csv (trip_id, account_number, start_datetime,"
+        " start_location, fare, operator, last_seen) VALUES"
+        " ('t9', '900', '2026-12-04T08:00:00', '6', 2.75, 'AC Transit',"
+        " '2026-12-19 10:00:00')"
+    )
+    conn.commit()
+    rebuild(Database(lambda: conn))
+    client = _client(rider)
+    page = client.get("/").text
+    keys = set(re.findall(r'data-share-image="([^"]+)"', page))
+    assert {"rides:2026-12", "rides:2026", "rides:all", "systems", "line"} <= keys
+    # "data-share" is the race link button's: base.html would share it as a URL.
+    assert not re.search(r'data-share="(rides|line|systems|streak)', page)
+    for key in keys - {"line"}:  # "line" opens at the most ridden one
+        assert client.get("/share.png", params={"key": key}).status_code == 200
 
 
 def test_unknown_image_is_404(env, rider):  # noqa: F811

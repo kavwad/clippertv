@@ -19,13 +19,14 @@ from clippertv.share import cards
 MIN_DAYS = 3  # shorter runs aren't a streak worth posting
 MIN_WEEKS = 3
 MAX_LINES = 12
+ALL = "all"  # a rider's whole history, in place of a year or month
 
 
 @dataclass(frozen=True)
 class Choice:
     """One image on offer. ``key`` names it in the URL."""
 
-    key: str  # "rides:2026", "line:2026:AC Transit:51B", "streak:days"
+    key: str  # "rides:2026", "rides:all", "line:2026:AC Transit:51B", "streak:days"
     label: str
 
 
@@ -94,6 +95,7 @@ class ShareData:
         for _op, _mode, _route, _a, _b, month, rides, _first in rows:
             self._totals[month] += rides
             self._totals[month[:4]] += rides
+            self._totals[ALL] += rides
 
     # --- What's on offer ---
 
@@ -104,7 +106,14 @@ class ShareData:
         out = []
         if years:
             out += [
-                Group("year", "Year", [Choice(f"rides:{y}", y) for y in years]),
+                Group(
+                    "year",
+                    "Year",
+                    [
+                        *(Choice(f"rides:{y}", y) for y in years),
+                        Choice(f"rides:{ALL}", "All time"),
+                    ],
+                ),
                 Group(
                     "month",
                     "Month",
@@ -150,13 +159,19 @@ class ShareData:
             return None
         by_system: dict[str, int] = defaultdict(int)
         for op, _mode, _route, _a, _b, month, rides, _first in self.rows:
-            if month.startswith(period):
+            if period == ALL or month.startswith(period):
                 by_system[op] += rides
-        title = period if len(period) == 4 else _month_name(period)
+        if period == ALL:
+            title = "all-time rides"
+            first = min(m for m in self._totals if len(m) == 7)
+            note = [f"since {_month_name(first)}"]
+        else:
+            title = period if len(period) == 4 else _month_name(period)
+            note = self._note(period, total)
         return cards.rides_card(
             cards.owner(self.name, title),
             total,
-            self._note(period, total),
+            note,
             [cards.Slice(op, n, system_color(op)) for op, n in by_system.items()],
         )
 

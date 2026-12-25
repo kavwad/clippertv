@@ -121,3 +121,10 @@ def test_unknown_keys_draw_nothing():
     data, _ = _data(TWO_YEARS)
     for key in ("", "rides:1999", "rides:", "line:2026:BART:X", "line:2026", "nope"):
         assert data.svg(key) is None
+
+
+def test_all_time_counts_everything_and_says_since_when():
+    data, asked = _data(TWO_YEARS)
+    text = _text(data.svg("rides:all"))
+    assert "100" in text and "since January 2025" in text
+    assert asked == []

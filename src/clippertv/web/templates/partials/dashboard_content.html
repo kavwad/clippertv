@@ -1,3 +1,4 @@
+{% from "partials/_share.html" import share_icon %}
 <div id="freshness" hidden data-version="{{ version }}" data-pending="{{ 1 if pending else '' }}" data-import="{{ import_state or '' }}" data-back-to="{{ back_to or '' }}"></div>
 {% set bank_card_note %}Rides paid by tapping a bank card or phone wallet don't show up in your Clipper account. You can <a href="/settings#bank-cards">upload them in Settings</a>.{% endset %}
 {% if stats is none %}
@@ -53,7 +54,7 @@
 <div class="banner banner-warn" role="status">Importing got stuck partway.{% if back_to_label %} We have your rides back to {{ back_to_label }} so far.{% endif %} We'll try again tomorrow morning.</div>
 {% endif %}
 <header class="panorama">
-    <p class="eyebrow">{{ stats.most_recent_month }} {{ stats.year }}</p>
+    <p class="eyebrow">{{ stats.most_recent_month }} {{ stats.year }}{{ share_icon("rides:" ~ current_period, stats.most_recent_month ~ "’s rides") }}</p>
     <h1{% if rider|length > 6 %} class="long-name"{% endif %}>{{ rider }}’s <em>{{ "rides" if bike_only else "transit" }}</em></h1>
     <div class="panorama-art">{% include "partials/bay_svg.html" %}</div>
     <dl class="totals">
@@ -66,7 +67,6 @@
             <dd class="delta{% if stats.cost_diff and stats.cost_diff_text == 'more' %} is-up{% elif stats.cost_diff %} is-down{% else %} is-flat{% endif %}" title="{{ change_title(stats.cost_diff, stats.cost_diff_text, '$') }}">{{ change(stats.cost_diff, stats.cost_diff_text, "$") }}</dd>
         </div>
     </dl>
-    <button type="button" class="button button-secondary button-small share-open" data-share="rides:{{ current_period }}">Share</button>
 </header>
 {% set ledger_cols = 1 + (1 if saved_month.saved >= 1 else 0) + (1 if not stats.most_recent_month_is_january else 0) %}
 {% set top_col = color_map.get(stats.most_used_mode, '#006963') %}
@@ -92,6 +92,7 @@
                 <span class="agency-badge is-lg{% if is_light_color(top_col) %} is-light{% endif %}" style="--agency: {{ top_col }}">{{ agency_label(stats.most_used_mode) }}</span>
             </button>
             <span class="ledger-unit">{{ most_used_count }} {{ "ride" if most_used_count == 1 else "rides" }}</span>
+            {% if top_route %}{{ share_icon("line:" ~ stats.year ~ ":" ~ top_route.system ~ (":" ~ top_route.code if top_route.code else ""), "your top route") }}{% endif %}
         </div>
         {% if top_route %}
         <span class="ledger-sub">Top route <button type="button" class="cell-link" data-rides="{{ dict(top_route.rides, period=current_period)|urlencode }}" title="{{ top_route.label }} {{ stats.month_phrase }}">{% if top_route.system %}<span class="route-system">{{ agency_label(top_route.system) }}</span> {% endif %}{% if top_route.code %}<strong>{{ top_route.code }}</strong>{% if top_route.name %} {{ top_route.name }}{% endif %}{% else %}{{ top_route.name }}{% endif %}</button></span>
@@ -111,6 +112,7 @@
         <span class="ledger-label"><span>{{ stats.year }} to date</span></span>
         <div class="ledger-main">
             <span class="ledger-value">{{ "{:,}".format(yearly_trip_total) }} <small>rides</small></span>
+            {{ share_icon("rides:" ~ stats.year, "your " ~ stats.year) }}
         </div>
         <span class="ledger-sub ledger-meta"><span>${{ "{:,}".format(yearly_cost_total) }} spent</span>{% if saved_year.saved >= 1 %}<span>${{ "{:,.0f}".format(saved_year.saved) }} saved</span>{% endif %}</span>
     </div>

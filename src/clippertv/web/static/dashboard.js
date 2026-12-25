@@ -452,7 +452,7 @@ function pickShareKind(dialog, kind, key) {
 }
 
 document.body.addEventListener('click', async event => {
-    const open = event.target.closest('[data-share]');
+    const open = event.target.closest('[data-share-image]');
     const dialog = document.getElementById('share');
     if (!dialog) return;
     if (open) {
@@ -466,9 +466,10 @@ document.body.addEventListener('click', async event => {
         dialog.showModal();
         const selects = [...dialog.querySelectorAll('select')];
         if (!selects.length) return;
-        const want = open.dataset.share;
+        const want = open.dataset.shareImage;
         const match = selects.find(s => s.dataset.kind === want)
             || selects.find(s => [...s.options].some(o => o.value === want))
+            || selects.find(s => s.dataset.kind === want.split(':')[0])
             || selects[0];
         const listed = [...match.options].some(o => o.value === want);
         pickShareKind(dialog, match.dataset.kind, listed ? want : null);

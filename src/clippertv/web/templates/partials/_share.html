@@ -1,0 +1,4 @@
+{# A small icon that opens the share dialog at one image (a key from share/build.py). #}
+{% macro share_icon(key, what) -%}
+<button type="button" class="share-icon" data-share-image="{{ key }}" aria-label="Share {{ what }}" title="Share {{ what }}"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 15V3m-4.5 4.5L12 3l4.5 4.5M8 11H5v10h14V11h-3"/></svg></button>
+{%- endmacro %}
