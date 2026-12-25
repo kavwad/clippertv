@@ -487,7 +487,9 @@ document.body.addEventListener('click', async event => {
     }
     if (event.target.closest('[data-share-send]') && sharedImage?.file) {
         // Closing the share sheet rejects too; there's nothing to report.
-        navigator.share({ files: [sharedImage.file] }).catch(() => {});
+        const image = { files: [sharedImage.file] };
+        const linked = { ...image, url: location.origin + '/' };
+        navigator.share(navigator.canShare(linked) ? linked : image).catch(() => {});
     }
 });
 
