@@ -1,4 +1,4 @@
-{% from "partials/_share.html" import share_glyph, share_icon %}
+{% from "partials/_share.html" import share_icon %}
 <div id="freshness" hidden data-version="{{ version }}" data-pending="{{ 1 if pending else '' }}" data-import="{{ import_state or '' }}" data-back-to="{{ back_to or '' }}"></div>
 {% set bank_card_note %}Rides paid by tapping a bank card or phone wallet don't show up in your Clipper account. You can <a href="/settings#bank-cards">upload them in Settings</a>.{% endset %}
 {% if stats is none %}
@@ -56,18 +56,10 @@
 <header class="panorama">
     <p class="eyebrow">{{ stats.most_recent_month }} {{ stats.year }}</p>
     <h1{% if rider|length > 6 %} class="long-name"{% endif %}>{{ rider }}’s <em>{{ "rides" if bike_only else "transit" }}</em></h1>
-    {% if streak %}
-    {# The end of a line, with the last few days or weeks as its stops. #}
-    <button type="button" class="streak" data-share-image="{{ streak.key }}" title="Share your streak" aria-label="{{ streak.length }} {{ streak.unit }} in a row. Share your streak">
-        <span class="streak-line" aria-hidden="true">{% for _ in range([streak.length - 1, 6]|min) %}<i></i>{% endfor %}<b>{{ streak.length }}</b></span>
-        <span class="streak-words">{{ streak.unit }} in a row</span>
-        {{ share_glyph() }}
-    </button>
-    {% endif %}
     <div class="panorama-art">{% include "partials/bay_svg.html" %}</div>
     <dl class="totals">
         <div>
-            <dt><b data-countup>{{ stats.trips_this_month }}</b> {{ "ride" if stats.trips_this_month == 1 else "rides" }}{% if stats.so_far %} so far{% endif %}</dt>
+            <dt><b data-countup>{{ stats.trips_this_month }}</b> {{ "ride" if stats.trips_this_month == 1 else "rides" }}{% if stats.so_far %} so far{% endif %}{{ share_icon("rides:" ~ current_period, stats.most_recent_month ~ "’s rides") }}</dt>
             <dd class="delta{% if stats.trip_diff and stats.trip_diff_text == 'more' %} is-up{% elif stats.trip_diff %} is-down{% else %} is-flat{% endif %}" title="{{ change_title(stats.trip_diff, stats.trip_diff_text) }}">{{ change(stats.trip_diff, stats.trip_diff_text) }}</dd>
         </div>
         <div>
@@ -76,7 +68,7 @@
         </div>
     </dl>
 </header>
-{% set ledger_cols = 1 + (1 if saved_month.saved >= 1 else 0) + (1 if not stats.most_recent_month_is_january else 0) %}
+{% set ledger_cols = 1 + (1 if best_streak else 0) + (1 if saved_month.saved >= 1 else 0) + (1 if not stats.most_recent_month_is_january else 0) %}
 {% set top_col = color_map.get(stats.most_used_mode, '#006963') %}
 <div class="summary station-ledger cols-{{ ledger_cols }}">
     {% if stats.through %}
@@ -106,6 +98,17 @@
         <span class="ledger-sub">Top route <button type="button" class="cell-link" data-rides="{{ dict(top_route.rides, period=current_period)|urlencode }}" title="{{ top_route.label }} {{ stats.month_phrase }}">{% if top_route.system %}<span class="route-system">{{ agency_label(top_route.system) }}</span> {% endif %}{% if top_route.code %}<strong>{{ top_route.code }}</strong>{% if top_route.name %} {{ top_route.name }}{% endif %}{% else %}{{ top_route.name }}{% endif %}</button></span>
         {% endif %}
     </div>
+    {% if best_streak %}
+    {% set shown = streak or best_streak %}
+    <div class="ledger-cell">
+        <span class="ledger-label"><span>{{ "Streak" if streak else "Best streak" }}</span></span>
+        <div class="ledger-main">
+            <span class="ledger-value{% if streak %} is-going{% endif %}">{{ shown.length }} <small>{{ shown.unit }} in a row</small></span>
+            {% if streak %}{{ share_icon(streak.key, "your streak") }}{% endif %}
+        </div>
+        <span class="ledger-sub">{% if not streak %}{{ best_streak.last.strftime("%b %Y") }}{% elif best_streak.length > streak.length %}Best was {{ best_streak.length }}, {{ best_streak.last.strftime("%b %Y") }}{% else %}Your best yet{% endif %}</span>
+    </div>
+    {% endif %}
     {% if saved_month.saved >= 1 %}
     <div class="ledger-cell">
         <span class="ledger-label"><span>Transfer savings</span><span class="ledger-scope">{{ stats.month_short }}</span></span>

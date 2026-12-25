@@ -110,7 +110,7 @@ Counts are boardings (every tap-on, $0 transfers included); journeys are a separ
 - `comparison.py` - Cross-rider month alignment
 - `summary.py` - Dashboard summary stats, `month_to_date()` spans
 - `routes.py` - `summarize()`: a rider's routes on every system (bus lines by code, train/ferry station pairs and Lyft Bike dock pairs either direction), by year, first taken, and how many of each system's lines/stations/docks they've seen, systems ridden of all Clipper systems, top station, BART line badges for station pairs; `top_route()` for a month; feeds the Routes tab and the summary
-- `streaks.py` - `current_streak()`: the days or weeks in a row a rider is on now (at least 3). A day only breaks one once it's `LATE_DAYS` behind the data, since Clipper posts some rides late; `headline_streak()` picks the one at the top of the dashboard
+- `streaks.py` - `current_streak()`: the days or weeks in a row a rider is on now (at least 3). A day only breaks one once it's `LATE_DAYS` behind the data, since Clipper posts some rides late; `headline_streaks()` picks the one the dashboard's summary shows (days, or weeks when no day streak is going) and the best of its kind
 - `transfers.py` - `transfer_savings()`: free and reduced-fare transfers priced against the rider's own nearest full fare for the same ride (pass months excluded)
 
 ### Share images (`src/clippertv/share/`)

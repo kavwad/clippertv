@@ -4,7 +4,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from clippertv.analytics.streaks import current_streak, headline_streak
+from clippertv.analytics.streaks import best_streak, current_streak, headline_streaks
 
 
 def _run(last: date, count: int, step: int = 1) -> list[date]:
@@ -49,15 +49,21 @@ def test_short_runs_are_not_a_streak():
     assert current_streak([], "weeks", date(2026, 12, 20)) is None
 
 
-def test_the_headline_is_a_week_of_days_or_else_weeks():
+def test_the_best_is_the_longest_and_the_latest_of_equals():
+    days = _run(date(2026, 3, 9), 5) + _run(date(2026, 6, 9), 5)
+    best = best_streak(days + _run(date(2026, 12, 20), 4), "days")
+    assert best is not None and (best.length, best.last) == (5, date(2026, 6, 9))
+    assert best_streak(_run(date(2026, 3, 9), 2), "days") is None
+
+
+def test_weeks_show_only_when_no_day_streak_is_going():
     last = date(2026, 12, 20)
     weekly = _run(last, 10, 7)
 
     def shown(days):
-        run = headline_streak(days, last)
-        return run and (run.length, run.unit)
+        return [run and (run.length, run.unit) for run in headline_streaks(days, last)]
 
-    assert shown(_run(last, 8)) == (8, "days")
-    assert shown(_run(last, 4) + weekly) == (10, "weeks")
-    assert shown(_run(last, 4)) == (4, "days")
-    assert shown([last]) is None
+    assert shown(_run(last, 4) + weekly) == [(4, "days"), (4, "days")]
+    assert shown(weekly) == [(10, "weeks"), (10, "weeks")]
+    assert shown(_run(date(2026, 10, 1), 6)) == [None, (6, "days")]
+    assert shown([last]) == [None, None]

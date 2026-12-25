@@ -1,4 +1,4 @@
-"""The streak a rider is on now: days, or weeks, in a row with a ride."""
+"""Streaks: days, or weeks, in a row with a ride."""
 
 from __future__ import annotations
 
@@ -25,6 +25,21 @@ class Streak:
         return f"streak:{self.unit}"
 
 
+def _runs(days: Iterable[date], unit: str) -> list[Streak]:
+    """Every run of days or weeks in a row with a ride, oldest first."""
+    step = 7 if unit == "weeks" else 1
+    runs: list[Streak] = []
+    for day in sorted(set(days)):
+        run = runs[-1] if runs else None
+        gap = (_start(day, unit) - _start(run.last, unit)).days if run else None
+        if run and gap is not None and gap <= step:
+            length = run.length + gap // step
+            runs[-1] = Streak(unit, run.first, day, length)
+        else:
+            runs.append(Streak(unit, day, day, 1))
+    return runs
+
+
 def current_streak(days: Iterable[date], unit: str, through: date) -> Streak | None:
     """The run of ``unit`` still going as of ``through``, if it's long enough.
 
@@ -32,33 +47,34 @@ def current_streak(days: Iterable[date], unit: str, through: date) -> Streak | N
     rider's data covers. The day or week under way, and any whose rides may
     not have reached Clipper yet, can't end a streak.
     """
-    ridden = sorted(set(days), reverse=True)
-    if not ridden:
+    runs = _runs(days, unit)
+    if not runs or runs[-1].length < MIN_LENGTH:
         return None
-    step = 7 if unit == "weeks" else 1
-    first, length = ridden[0], 1
     # The day or week after the last one ridden, once it's over and settled.
-    missed = _start(ridden[0], unit) + timedelta(days=2 * step - 1)
-    if missed <= through - timedelta(days=LATE_DAYS):
-        return None
-    for day in ridden[1:]:
-        gap = (_start(first, unit) - _start(day, unit)).days
-        if gap > step:
-            break
-        length += gap // step
-        first = day
-    if length < MIN_LENGTH:
-        return None
-    return Streak(unit, first, ridden[0], length)
+    step = 7 if unit == "weeks" else 1
+    missed = _start(runs[-1].last, unit) + timedelta(days=2 * step - 1)
+    return runs[-1] if missed > through - timedelta(days=LATE_DAYS) else None
 
 
-def headline_streak(days: Iterable[date], through: date) -> Streak | None:
-    """The one to show off: a week or more of days, else weeks, else days."""
+def best_streak(days: Iterable[date], unit: str) -> Streak | None:
+    """The longest run of ``unit`` ever, the latest if tied."""
+    best = max(_runs(days, unit), key=lambda r: (r.length, r.last), default=None)
+    return best if best and best.length >= MIN_LENGTH else None
+
+
+def headline_streaks(
+    days: Iterable[date], through: date
+) -> tuple[Streak | None, Streak | None]:
+    """The streak to show, and the best one of its kind.
+
+    Days whenever there's a day streak going, weeks only when there isn't.
+    With neither, just the best run of days.
+    """
     days = list(days)
-    by_day = current_streak(days, "days", through)
-    if by_day and by_day.length >= 7:
-        return by_day
-    return current_streak(days, "weeks", through) or by_day
+    now = current_streak(days, "days", through) or current_streak(
+        days, "weeks", through
+    )
+    return now, best_streak(days, now.unit if now else "days")
 
 
 def _start(day: date, unit: str) -> date:
