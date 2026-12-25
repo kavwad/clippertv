@@ -3752,10 +3752,11 @@ html:not(.can-share) .share-button {
 .streak-line b {
     display: grid;
     place-items: center;
-    min-width: 27px;
-    height: 27px;
+    min-width: 28px;
+    height: 28px;
     margin-block: -2px;
-    padding-inline: 7px;
+    /* The font sits low in its line, and spacing trails the last digit. */
+    padding: 0 5px 1.4px 5.4px;
     border-radius: 14px;
     background: var(--clipper);
     color: var(--bg);
