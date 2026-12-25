@@ -146,15 +146,26 @@ _INVITE_MESSAGES = {
 }
 
 
-@router.post("/name")
+@router.post("/name", response_class=HTMLResponse)
 def save_name(
+    request: Request,
     user: User = Depends(require_auth),
     store: UserStore = Depends(get_user_store),
     name: str = Form(""),
 ):
-    """Save the first name friends see; reload if it renamed the race link."""
+    """Save the first name friends see, and update what else on the page uses it."""
     renamed = store.set_first_name(user, name)
-    return Response(status_code=204, headers={"HX-Refresh": "true"} if renamed else {})
+    saved = store.get_user_by_id(user.id) or user
+    return templates.TemplateResponse(
+        request,
+        "partials/name_saved.html",
+        {
+            "user": saved,
+            "renamed": renamed,
+            "first_time": saved.name and not user.name,
+            **(_sharing_context(store, saved) if renamed else {}),
+        },
+    )
 
 
 @router.post("/sharing/link", response_class=HTMLResponse)
@@ -360,7 +371,33 @@ def connect_clipper(
         return Response(status_code=200, headers={"HX-Redirect": "/"})
 
     # Saved, so the daily import picks the cards up once there are trips.
-    return Response(status_code=200, headers={"HX-Redirect": "/settings"})
+    return _clipper_account(
+        request,
+        store,
+        user.id,
+        headers={"HX-Retarget": "#clipper-account", "HX-Reswap": "outerHTML"},
+    )
+
+
+def _clipper_account(
+    request: Request,
+    store: UserStore,
+    user_id: str,
+    headers: dict[str, str] | None = None,
+) -> HTMLResponse:
+    """The Clipper card row as it now stands."""
+    user = store.get_user_by_id(user_id)
+    creds = store.decrypt_user_credentials(user) if user else None
+    return templates.TemplateResponse(
+        request,
+        "partials/clipper_account.html",
+        {
+            "user": user,
+            "clipper_email": creds["username"] if creds else None,
+            "cards": store.get_user_clipper_cards(user_id, include_hidden=True),
+        },
+        headers=headers,
+    )
 
 
 def _error_banner(request: Request, error: str) -> HTMLResponse:
@@ -426,14 +463,15 @@ def refresh_cards(
     return card_list()
 
 
-@router.post("/clipper/disconnect")
+@router.post("/clipper/disconnect", response_class=HTMLResponse)
 def disconnect_clipper(
+    request: Request,
     user: User = Depends(require_auth),
     store: UserStore = Depends(get_user_store),
 ):
     """Forget the Clipper login. Rides already imported stay on the dashboard."""
     store.disconnect_clipper(user.id)
-    return Response(status_code=200, headers={"HX-Redirect": "/settings"})
+    return _clipper_account(request, store, user.id)
 
 
 DELETE_CONFIRMATION = "delete"

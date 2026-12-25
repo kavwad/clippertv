@@ -537,7 +537,7 @@ document.body.addEventListener('click', function(event) {
 // in only the parts that came back different, so the scroll position, open
 // tab, chart settings and ride filters all stay as they were.
 const LIVE_PARTS = [
-    '#import-status', '.empty-state',
+    '#banners', '#import-status', '.empty-state',
     '.panorama .eyebrow', '.panorama h1', '.panorama .totals', '.summary',
     '#rides .rides-header', '#rides .ride-filters', '#rides .rides-total',
     '#rides .ride-passes', '#rides .ride-list',
@@ -608,11 +608,25 @@ function keepState(from, to) {
     });
 }
 
+// At the top of the page, a banner that comes or goes slides the page along
+// rather than jolting it. Further down, holdScroll keeps it out of the way.
+function easeHeight(el, from) {
+    const to = el.offsetHeight;
+    if (from === to || scrollY > 0) return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    el.animate(
+        [{ height: from + 'px', overflow: 'hidden' }, { height: to + 'px', overflow: 'hidden' }],
+        { duration: 260, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+    );
+}
+
 function swapPart(old, next) {
     const scrolled = [...old.querySelectorAll('.table-container')].map(el => el.scrollLeft);
     keepState(old, next);
     next.classList.add('is-quiet');
+    const height = old.offsetHeight;
     old.replaceWith(next);
+    if (next.matches('.banners')) easeHeight(next, height);
     next.querySelectorAll('.table-container').forEach((el, i) => {
         el.scrollLeft = scrolled[i] || 0;
     });
@@ -781,8 +795,8 @@ function watchFreshness() {
         lastCheck = Date.now();
         try {
             const now = await getJson('/api/freshness', { cache: 'no-store' });
-            const { version, import: state, backTo } = shown();
-            const changed = now.version !== version || (state === 'running'
+            const { version, import: state, backTo, banners } = shown();
+            const changed = now.version !== version || now.banners !== banners || (state === 'running'
                 && (now.state !== 'running' || (now.back_to || '') !== backTo));
             const mark = changed && await updateDashboard();
             if (mark) document.getElementById('freshness').replaceWith(mark);

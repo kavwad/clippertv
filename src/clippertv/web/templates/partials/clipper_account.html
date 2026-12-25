@@ -1,0 +1,62 @@
+{# The Clipper card row in Settings. Connecting and disconnecting swap it. #}
+{% set clipper_ok = clipper_email and not user.needs_reauth %}
+<details class="fold" id="clipper-account"{% if not clipper_ok %} open{% endif %}>
+    <summary><span class="fold-main">
+        <span class="fold-title">Clipper card</span>
+        <span class="fold-sub">{% if user.needs_reauth %}Password needs updating{% elif clipper_email %}Connected as {{ clipper_email }}{% else %}Not connected{% endif %}</span>
+    </span></summary>
+    <div class="fold-body">
+        {% if user.needs_reauth %}
+        <div class="banner banner-warn">
+            Clipper stopped accepting your saved password. Enter your current
+            one to keep your rides updating.
+        </div>
+        {% elif not clipper_email %}
+        <p class="text-muted">
+            Sign in with your clippercard.com account to import your rides since January 2023. New rides arrive every morning.
+        </p>
+        <p class="text-muted">
+            Your password is encrypted and used only to download your rides. Tap a bank card or phone instead? <a href="#bank-cards">Upload those rides</a>.
+        </p>
+        {% endif %}
+
+        {% if not clipper_ok %}
+        {% include "partials/connect_form.html" %}
+        {% endif %}
+
+        {% set shown = cards | selectattr("kind", "equalto", "clipper") | list %}
+        {% if clipper_ok or shown %}
+        <div id="card-list" class="list">
+            {% with cards = shown %}{% include "partials/card_list.html" %}{% endwith %}
+        </div>
+        {% endif %}
+
+        {% if clipper_email %}
+        <div class="form-actions">
+            {% if clipper_ok %}
+            <button class="button button-secondary"
+                    hx-post="/settings/refresh-cards"
+                    hx-target="#card-list"
+                    hx-swap="innerHTML"
+                    hx-indicator="#refresh-spinner">
+                Refresh cards
+            </button>
+            {% endif %}
+            <button class="button-text danger"
+                    hx-post="/settings/clipper/disconnect"
+                    hx-target="#clipper-account"
+                    hx-swap="outerHTML"
+                    hx-confirm="Stop importing rides and forget your Clipper password? Rides already imported stay. To delete those, delete your account.">
+                Disconnect Clipper
+            </button>
+            <span id="refresh-spinner" class="htmx-indicator text-muted">Checking Clipper...</span>
+        </div>
+        {% endif %}
+        {% if clipper_ok %}
+        <details class="disclosure">
+            <summary>Change Clipper account or password</summary>
+        {% include "partials/connect_form.html" %}
+        </details>
+        {% endif %}
+    </div>
+</details>

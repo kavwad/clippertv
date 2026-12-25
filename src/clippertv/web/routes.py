@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import dataclasses
+import hashlib
+import json
 from collections import defaultdict
 from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
@@ -237,7 +239,9 @@ def dashboard(
     if ctx["stats"] is None:
         # Hidden cards count: "no rides found" is only for an account without.
         ctx["has_cards"] = bool(cards)
-    ctx["race_asks"] = [v.other_label for v in store.get_incoming_invites(user)]
+    notices = _notices(user, shown, store)
+    ctx |= notices
+    ctx["banners"] = _notices_key(user, notices)
     ctx["import_state"] = import_state(user)
     if ctx["import_state"]:
         back_to = ql.first_period(accounts)
@@ -245,18 +249,29 @@ def dashboard(
         ctx["back_to_label"] = (
             datetime.strptime(back_to, "%Y-%m").strftime("%B %Y") if back_to else None
         )
+    return templates.TemplateResponse(request, "dashboard.html", ctx)
+
+
+def _notices(user: User, cards: list[ClipperCard], store: UserStore) -> dict:
+    """What the dashboard's banners ask of the rider (partials/banners.html)."""
+    notices: dict = {
+        "race_asks": [v.other_label for v in store.get_incoming_invites(user)]
+    }
     now = datetime.now(UTC).replace(tzinfo=None)
-    due = due_for_upload(shown, now)
-    if due:
-        last_month = (now.replace(day=1) - timedelta(days=1)).strftime("%B")
-        names = [c.card_name for c in due]
-        ctx["bank_nudge"] = {
-            "month": last_month,
+    if names := [c.card_name for c in due_for_upload(cards, now)]:
+        notices["bank_nudge"] = {
+            "month": (now.replace(day=1) - timedelta(days=1)).strftime("%B"),
             "cards": " and ".join(
                 [", ".join(names[:-1]), names[-1]] if len(names) > 1 else names
             ),
         }
-    return templates.TemplateResponse(request, "dashboard.html", ctx)
+    return notices
+
+
+def _notices_key(user: User, notices: dict) -> str:
+    """Changes whenever the banners would say something else."""
+    said = json.dumps([user.needs_reauth, notices], sort_keys=True)
+    return hashlib.sha256(said.encode()).hexdigest()[:12]
 
 
 def import_state(user: User) -> str | None:
@@ -274,8 +289,9 @@ def import_state(user: User) -> str | None:
 @router.get("/api/freshness")
 def get_freshness(
     user: User = Depends(require_auth),
-    accounts: list[str] = Depends(user_accounts),
+    cards: list[ClipperCard] = Depends(visible_cards),
     ql: QueryLayer = Depends(get_queries),
+    store: UserStore = Depends(get_user_store),
 ):
     """Whether the rider's data has changed since the dashboard was rendered.
 
@@ -283,7 +299,10 @@ def get_freshness(
     the daily import, a bank-card upload's rebuild, or each month a first
     import adds. ``state`` and ``back_to`` follow a first import; ``pending``
     is an upload still waiting for its rebuild, so the page checks sooner.
+    ``banners`` moves when there's something new to tell the rider, such as a
+    friend asking to race.
     """
+    accounts = [c.account_number for c in cards]
     state = import_state(user)
     fresh = ql.freshness(accounts)
     return {
@@ -291,6 +310,7 @@ def get_freshness(
         "pending": fresh.pending,
         "state": state,
         "back_to": ql.first_period(accounts) if state else None,
+        "banners": _notices_key(user, _notices(user, cards, store)),
     }
 
 
