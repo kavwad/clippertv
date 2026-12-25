@@ -213,10 +213,7 @@ def dashboard(
         # Signed in at Cloudflare but has neither connected Clipper nor
         # uploaded a bank card's trips. (Someone who disconnected Clipper
         # keeps their cards and their dashboard.)
-        # A new rider gives their first name before that.
-        return RedirectResponse(
-            "/settings" if user.name else "/welcome", status_code=303
-        )
+        return RedirectResponse("/settings", status_code=303)
     accounts = [c.account_number for c in shown]
     fresh = ql.freshness(accounts)
     ql = ql.snapshot(fresh.rebuilt)

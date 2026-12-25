@@ -120,9 +120,6 @@ def _sharing_context(store: UserStore, user: User, message: str | None = None) -
     return {
         "race_url": race_url(user.handle) if user.handle else None,
         "race_prefix": race_url("").split("://")[-1],
-        "race_suggestion": (
-            store.free_handle(user.name) if user.name and not user.handle else None
-        ),
         "incoming": store.get_incoming_invites(user),
         "outgoing": store.get_outgoing_invites(user),
         "links": store.get_links(user),
@@ -155,9 +152,9 @@ def save_name(
     store: UserStore = Depends(get_user_store),
     name: str = Form(""),
 ):
-    """Save the display name other people see on Comparison."""
-    store.update_user_name(user.id, name[:50])
-    return Response(status_code=204)
+    """Save the first name friends see; reload if it renamed the race link."""
+    renamed = store.set_first_name(user, name)
+    return Response(status_code=204, headers={"HX-Refresh": "true"} if renamed else {})
 
 
 @router.post("/sharing/link", response_class=HTMLResponse)
@@ -292,9 +289,16 @@ def connect_clipper(
     store: UserStore = Depends(get_user_store),
     clipper_email: str = Form(...),
     clipper_password: str = Form(...),
+    name: str = Form(""),
     limiter: LoginLimiter = Depends(get_login_limiter),
 ):
-    """Connect (or reconnect) the user's Clipper account and find their cards."""
+    """Connect (or reconnect) the user's Clipper account and find their cards.
+
+    A new rider gives their first name in the same form; it's kept even if
+    Clipper turns the sign-in away.
+    """
+    if name.strip() and not user.name:
+        store.set_first_name(user, name)
     if not limiter.allow(user.id):
         return _error_banner(request, _TOO_MANY)
     try:

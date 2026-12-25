@@ -102,6 +102,9 @@ RaceState = Literal["open", "own", "asked", "linked"]
 
 _HANDLE = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?")
 
+# What a rider with no name yet gets.
+_DEFAULT_HANDLE = re.compile(r"rider\d*")
+
 
 class HandleError(ValueError):
     """Why a race link name can't be used, in words for the rider."""
@@ -170,6 +173,8 @@ class UserStore:
             [user_id, email, now, now],
         )
         self.client.commit()
+        # Everyone has a race link; giving a name renames it (set_first_name).
+        self.claim_handle(user_id, "")
         user = self.get_user_by_id(user_id)
         assert user is not None
         return user
@@ -299,6 +304,19 @@ class UserStore:
         )
         self.client.commit()
 
+    def set_first_name(self, user: User, name: str) -> bool:
+        """Save the rider's name; return whether it changed their race link.
+
+        A link still called rider, rider2... takes the name. One the rider
+        chose, or turned off, stays as it is.
+        """
+        name = name.strip()[:50]
+        self.update_user_name(user.id, name)
+        if not name or not _DEFAULT_HANDLE.fullmatch(user.handle or ""):
+            return False
+        self.claim_handle(user.id, name)
+        return True
+
     def get_user_by_handle(self, handle: str) -> User | None:
         """Find the user whose race link has this name (any case)."""
         row = self.client.execute(
@@ -338,8 +356,12 @@ class UserStore:
             raise HandleError(f"{val} is taken. Try another.") from None
 
     def free_handle(self, name: str) -> str:
-        """The race link name for a first name: "Sam" -> sam, or sam2, sam3..."""
-        plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+        """The race link name for a name: "Sam Lee" -> sam, or sam2, sam3...
+
+        Only the first word is used: anyone can open the link.
+        """
+        first = "".join(name.split()[:1])
+        plain = unicodedata.normalize("NFKD", first).encode("ascii", "ignore").decode()
         base = re.sub(r"[^a-z0-9]+", "-", re.sub(r"['’]", "", plain.lower()))
         # Room for a number within the 30 characters a handle can have.
         base = base[:26].strip("-") or "rider"

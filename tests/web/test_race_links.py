@@ -64,18 +64,16 @@ def test_new_rider_signs_up_asks_and_is_accepted(store, alice):
     # Back from Cloudflare's sign-in, with no account until now.
     bob_client = _client("bob@example.com")
     back = bob_client.get("/login?race=alice")
-    assert back.headers["location"] == "/welcome?race=alice"
-    page = bob_client.get("/welcome?race=alice")
-    assert "What's your first name?" in page.text
-    assert 'name="race" value="alice"' in page.text
-    named = bob_client.post("/welcome", data={"name": "Bob", "race": "alice"})
-    assert named.headers["location"] == "/race/alice"
+    assert back.headers["location"] == "/race/alice"
     page = bob_client.get("/race/alice")
+    assert 'placeholder="Your first name"' in page.text
     assert "Race Alice</button>" in page.text
     bob = store.get_user_by_email("bob@example.com")
     assert store.get_outgoing_invites(bob) == []  # opening it asks nothing
 
-    assert bob_client.post("/race/alice").headers["location"] == "/race/alice"
+    asked = bob_client.post("/race/alice", data={"name": "Bobby"})
+    assert asked.headers["location"] == "/race/alice"
+    assert store.get_user_by_email("bob@example.com").handle == "bobby"
     page = bob_client.get("/race/alice")
     assert "Waiting for Alice to accept" in page.text
     assert "Connect Clipper</a>" in page.text
@@ -86,7 +84,7 @@ def test_new_rider_signs_up_asks_and_is_accepted(store, alice):
     [ask] = store.get_incoming_invites(alice)
     assert ask.other_email == bob.email
     _client(alice.email).post(f"/settings/sharing/{ask.share.id}/accept")
-    assert _friends(store, alice) == ["Bob"]
+    assert _friends(store, alice) == ["Bobby"]
     assert "racing Alice" in bob_client.get("/race/alice").text
 
 
@@ -108,8 +106,9 @@ def test_asking_by_link_never_shows_the_owners_email_name(store, alice):
         [line] = client.get("/api/comparison").json()["datasets"]
         assert line["label"] == "Alice"
         store.set_handle(alice.id, "")
-    store.update_user_name(alice.id, "Alice S")
-    assert _friends(store, bob) == ["Alice S"]
+    # Nor the last name: the link shows only the first.
+    store.update_user_name(alice.id, "Ali Smith")
+    assert _friends(store, bob) == ["Ali"]
 
 
 def test_dashboard_says_someone_wants_to_race(store, alice):
@@ -144,7 +143,7 @@ def test_losing_a_race_for_a_name_says_it_is_taken(store, alice, monkeypatch):
     monkeypatch.setattr(store, "get_user_by_handle", late)
     with pytest.raises(HandleError, match="taken"):
         store.set_handle(bob.id, "alice")
-    assert store.get_user_by_id(bob.id).handle is None
+    assert store.get_user_by_id(bob.id).handle == "rider"
 
 
 @pytest.mark.parametrize("bad", ["a b", "-a", "a-", "a/b", "é", "x" * 31, "<b>"])
@@ -189,13 +188,8 @@ def test_asking_signed_out_goes_to_sign_in(store, alice):
 
 def test_sign_in_only_returns_to_this_site(store, alice):
     evil = "//evil.example/../x"
-    store.update_user_name(alice.id, "Alice")
-    for resp in (
-        _client(alice.email).get("/login", params={"race": evil}),
-        _client(alice.email).get("/welcome", params={"race": evil}),
-        _client("bob@example.com").post("/welcome", data={"name": "B", "race": evil}),
-    ):
-        assert resp.headers["location"] == "/race/%2F%2Fevil.example%2F..%2Fx"
+    resp = _client(alice.email).get("/login", params={"race": evil})
+    assert resp.headers["location"] == "/race/%2F%2Fevil.example%2F..%2Fx"
 
 
 def test_request_log_leaves_the_handle_out(store, alice, monkeypatch):

@@ -1,6 +1,7 @@
 """Personal race links: ``/race/<handle>``.
 
-A rider picks the handle in Settings and shares the link with anyone. Handles
+Every rider has one, named for their first name (``UserStore.claim_handle``),
+and can change it in Settings and share it with anyone. Handles
 can be guessed, so opening one shares nothing: it lets a friend ask to race,
 and the rider accepts (on the dashboard's notice or in Settings).
 
@@ -15,7 +16,7 @@ from __future__ import annotations
 
 from urllib.parse import quote, urlencode
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from clippertv.config import EnvConfig
@@ -71,11 +72,17 @@ def ask_to_race(
     handle: str,
     user: User | None = Depends(current_user),
     store: UserStore = Depends(get_user_store),
+    name: str = Form(""),
 ) -> Response:
-    """Ask the link's owner to race, then show the page with the outcome."""
+    """Ask the link's owner to race, then show the page with the outcome.
+
+    A new rider gives their first name in the same form.
+    """
     if user is None:
         return RedirectResponse(_sign_in_url(handle), status_code=303)
     owner = store.get_user_by_handle(handle)
     if owner is not None:
+        if name.strip() and not user.name:
+            store.set_first_name(user, name)
         store.invite_to_compare(user, owner.email, via_handle=owner.handle)
     return RedirectResponse(f"/race/{quote(handle, safe='')}", status_code=303)

@@ -113,6 +113,14 @@
             });
         });
 
+        // An edited field (<input data-saved="value">) marks its form, so
+        // style.css can show Save.
+        document.addEventListener('input', (e) => {
+            const saved = e.target.dataset.saved;
+            if (saved === undefined) return;
+            e.target.form.classList.toggle('is-edited', e.target.value.trim() !== saved);
+        });
+
         // Share buttons: <button data-share="url">, shown where the device
         // has a share sheet (style.css hides them otherwise).
         document.documentElement.classList.toggle('can-share', !!navigator.share);

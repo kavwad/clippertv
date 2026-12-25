@@ -12,6 +12,8 @@ which Access still protects.
 
 from __future__ import annotations
 
+from urllib.parse import quote
+
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
@@ -19,7 +21,6 @@ from clippertv.config import EnvConfig
 from clippertv.data.models import User
 from clippertv.web.auth import current_user
 from clippertv.web.templating import agency_color, make_templates
-from clippertv.web.welcome_routes import next_page
 
 router = APIRouter()
 templates = make_templates()
@@ -82,11 +83,11 @@ def login_page(
 ):
     """Point unauthenticated visitors at the public, Access-protected URL.
 
-    A signed-in rider goes on to the first-name question if they haven't
-    answered it, then to the friend's race link they came from, if any.
+    Someone who signed in from a friend's race link goes back to it.
     """
     if user is not None:
-        return RedirectResponse(next_page(user, race), status_code=303)
+        target = f"/race/{quote(race, safe='')}" if race else "/"
+        return RedirectResponse(target, status_code=303)
     return signed_out_page(request, status_code=401)
 
 

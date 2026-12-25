@@ -2157,23 +2157,25 @@ tbody tr:hover td {
     font: inherit;
 }
 
+/* Copy and Share, or Save while the name is being edited. */
+.race-link-form {
+    margin-top: 0.5rem;
+}
+
+.race-link-form:not(.is-edited) .race-link-save,
+.race-link-form.is-edited [data-copy],
+.race-link-form.is-edited [data-share] {
+    display: none;
+}
+
 /* Only where the device has a share sheet (base.html sets the class). */
 html:not(.can-share) .share-button {
     display: none;
 }
 
-.welcome-form {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 0.6rem;
-    width: 100%;
-    max-width: 26rem;
-}
-
-.welcome-form .input {
-    flex: 1 1 12rem;
-    width: auto;
+.race-actions .input {
+    flex: 1 0 100%;
+    max-width: 20rem;
 }
 
 .race-actions {
