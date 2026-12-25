@@ -1,3 +1,10 @@
-{% if lyft_rides %}
-<p class="text-muted">{{ lyft_rides[2] }} bike ride{{ "s" if lyft_rides[2] != 1 }} from {{ lyft_rides[0][:10] | short_date }} to {{ lyft_rides[1][:10] | short_date }}.</p>
-{% endif %}
+{# The Lyft Bike row's summary in Settings; an upload swaps in a fresh one. #}
+<span class="fold-main">
+    <span class="fold-title">Lyft Bike</span>
+    <span class="fold-sub">
+        {%- if lyft_rides %}{{ lyft_rides[2] }} ride{{ "s" if lyft_rides[2] != 1 }} uploaded{% endif -%}
+        {%- if lyft_rides and tap.last_receipt_at %}, {% endif -%}
+        {%- if tap.last_receipt_at %}last receipt {{ tap.last_receipt_at[:10] | short_date }}{% endif -%}
+        {%- if not lyft_rides and not tap.last_receipt_at %}Forward ride receipts or upload past rides{% endif -%}
+    </span>
+</span>

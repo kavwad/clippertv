@@ -348,13 +348,17 @@ def refresh_cards(
             request,
             "partials/card_list.html",
             {
-                "cards": store.get_user_clipper_cards(user.id, include_hidden=True),
+                "cards": [
+                    c
+                    for c in store.get_user_clipper_cards(user.id, include_hidden=True)
+                    if c.kind == "clipper"
+                ],
                 "error": error,
             },
         )
 
     if not creds:
-        return card_list("Connect Clipper above first.")
+        return card_list("Connect Clipper first.")
     if not limiter.allow(user.id):
         return card_list(_TOO_MANY)
 
@@ -372,7 +376,7 @@ def refresh_cards(
         store.record_fetch_failure(user.id, flag_reauth_at=REAUTH_AFTER_FAILURES)
         return card_list(
             "Clipper turned the sign-in away. If your Clipper password changed,"
-            " reconnect above; otherwise try again later."
+            " update it below; otherwise try again later."
         )
 
     if account_numbers:
@@ -443,6 +447,7 @@ def tap_renew(
 def _lyft_result(
     request: Request,
     store: UserStore,
+    db: Database,
     user: User,
     *,
     error: str | None = None,
@@ -457,6 +462,7 @@ def _lyft_result(
             "message": message,
             "cards": cards,
             "lyft_rides": store.lyft_rides(user.id),
+            **_tap_context(tap_address(db, user.id)),
         },
     )
 
@@ -480,12 +486,17 @@ def upload_lyft_download(
         return _lyft_result(
             request,
             store,
+            db,
             user,
             error=f"Open the zip and upload only {DOWNLOAD_FILE}.",
         )
     if len(raw) > MAX_CSV_BYTES:
         return _lyft_result(
-            request, store, user, error="That file is too big to be Lyft's bike CSV."
+            request,
+            store,
+            db,
+            user,
+            error="That file is too big to be Lyft's bike CSV.",
         )
     try:
         rides = parse_download_csv(raw.decode("utf-8-sig"))
@@ -493,18 +504,21 @@ def upload_lyft_download(
         return _lyft_result(
             request,
             store,
+            db,
             user,
             error=f"That isn't Lyft's {DOWNLOAD_FILE}.",
         )
     unlocked = [r for r in rides if r["unlocked_at"]]
     if not unlocked:
         return _lyft_result(
-            request, store, user, error="That download has no bike rides in it."
+            request, store, db, user, error="That download has no bike rides in it."
         )
     new = min(store_download(db, user.id, rides), len(unlocked))
     if new:
         request_rebuild()
-    return _lyft_result(request, store, user, message=_lyft_message(len(unlocked), new))
+    return _lyft_result(
+        request, store, db, user, message=_lyft_message(len(unlocked), new)
+    )
 
 
 def _lyft_message(seen: int, new: int) -> str:
@@ -545,7 +559,6 @@ def _upload_result(
         {
             "error": error,
             "message": message,
-            "cards": cards,
             **_bank_context(store, user.id, cards),
         },
     )

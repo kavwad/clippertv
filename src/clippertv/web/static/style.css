@@ -451,17 +451,163 @@ h2 {
     border-top: 1px solid var(--rule);
 }
 
-.settings-section {
-    padding-left: 31%;
-    position: relative;
+.settings {
+    display: grid;
+    grid-template-columns: 24% minmax(0, 1fr);
+    gap: 7%;
+    padding-top: 34px;
+    border-top: 1px solid var(--rule);
 }
 
-.settings-section .panel-title {
-    position: absolute;
-    left: 0;
-    width: 29%;
-    font: 800 clamp(24px, 2.5vw, 30px)/1 "Barlow Condensed", sans-serif;
+.settings-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.settings-nav a {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0 0.5rem 0.8rem;
+    border-left: 4px solid transparent;
+    font: 800 26px/1 "Barlow Condensed", sans-serif;
     text-transform: uppercase;
+    white-space: nowrap;
+    color: var(--muted);
+}
+
+.settings-nav a:hover {
+    color: var(--heading);
+    text-decoration: none;
+}
+
+.settings-nav a[aria-current] {
+    color: var(--heading);
+    border-color: var(--accent);
+}
+
+/* A dot on a tab whose pane has something waiting. Read from the pane
+   itself, so answering a request or uploading clears it. */
+.nav-dot {
+    display: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+}
+
+.settings:has(#rides .badge-due, #rides .banner-warn) [data-pane="rides"] .nav-dot,
+.settings:has(#sharing [hx-post$="/accept"]) [data-pane="friends"] .nav-dot {
+    display: block;
+}
+
+/* A link to a whole pane stays at the top, with the title and tabs in view. */
+.settings-section,
+#compare {
+    scroll-margin-top: 50rem;
+}
+
+.settings-section > .text-muted,
+.fold-body > .text-muted {
+    margin-bottom: 0.75rem;
+    max-width: 62ch;
+}
+
+.settings-section > .stack-form {
+    margin-top: 1.75rem;
+}
+
+.settings-section .save-status {
+    min-height: 1.5em;
+    margin-top: 0.6rem;
+}
+
+/* A settings row: name and status, opening for the rest. */
+.fold,
+.settings-row {
+    border-bottom: 1px solid var(--hairline);
+}
+
+.fold > summary,
+.settings-row {
+    padding: 0.95rem 0;
+}
+
+.fold > summary {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    list-style: none;
+    cursor: pointer;
+}
+
+.settings-section > h2 + .fold > summary,
+.settings-section > h2 + .settings-row {
+    padding-top: 0;
+}
+
+.fold > summary::-webkit-details-marker {
+    display: none;
+}
+
+.fold > summary::after {
+    content: "";
+    flex: none;
+    width: 8px;
+    height: 8px;
+    margin: 0 6px;
+    border: solid var(--clipper);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg) translate(-2px, -2px);
+}
+
+.fold[open] > summary::after {
+    transform: rotate(-135deg) translate(-2px, -2px);
+}
+
+.fold > summary:hover .fold-title {
+    color: var(--clipper);
+}
+
+.fold-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.fold-title {
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.fold-sub {
+    font-size: 0.85rem;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+}
+
+.fold-body {
+    padding-bottom: 1.4rem;
+}
+
+.fold-body > .stack-form + .list {
+    margin-top: 1rem;
+}
+
+.fold-body .disclosure {
+    margin-top: 0.9rem;
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }
 
 .panel-title {
@@ -2402,8 +2548,20 @@ html:not(.can-share) .share-button {
         border-left: 1px solid var(--hairline);
         padding-right: 0;
     }
-    .settings-section { padding-left: 0; }
-    .settings-section .panel-title { position: static; width: auto; }
+    .settings { display: block; padding-top: 0; border-top: 0; }
+    .settings-nav {
+        flex-direction: row;
+        justify-content: space-between;
+        max-width: 30rem;
+        margin-bottom: 22px;
+        box-shadow: 0 1px 0 var(--rule);
+    }
+    .settings-nav a {
+        padding: 0.4rem 0 0.5rem;
+        border-left: 0;
+        border-bottom: 4px solid transparent;
+        font-size: clamp(17px, 5.6vw, 22px);
+    }
 }
 
 @media (max-width: 719px) {
@@ -3368,11 +3526,6 @@ html:not(.can-share) .share-button {
     background: var(--hairline);
     user-select: all;
     overflow-wrap: anywhere;
-}
-
-.panel-subtitle {
-    margin: 1.5rem 0 0.25rem;
-    font-size: 1rem;
 }
 
 /* The read-only preview deployment (CLIPPERTV_PREVIEW=1). */

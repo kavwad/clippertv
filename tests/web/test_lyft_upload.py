@@ -40,7 +40,7 @@ def test_uploading_the_bike_csv_stores_its_rides(rebuild_soon, env):  # noqa: F8
     assert r.status_code == 200
     assert "3 bike rides in that download" in r.text
     rebuild_soon.assert_called_once()
-    assert "3 bike rides from" in r.text
+    assert "3 rides uploaded" in r.text
     (card,) = store.get_user_clipper_cards(user.id)
     assert (card.kind, card.account_number) == ("lyft", bike_account(user.id))
 

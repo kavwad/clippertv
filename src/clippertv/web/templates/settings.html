@@ -1,231 +1,246 @@
 {% extends "base.html" %}
 
+{# One pane shows at a time, picked by the sidebar (tabs on a phone) or by a
+   link to anything inside it, like /settings#bank-cards. #}
+{% macro row(id, title, open=false) %}
+<details class="fold" id="{{ id }}"{% if open %} open{% endif %}>
+    <summary><span class="fold-main">
+        <span class="fold-title">{{ title }}</span>
+        {{ caller() }}
+    </span></summary>
+{% endmacro %}
+
 {% block title %}Settings | ClipperTV{% endblock %}
 
 {% block content %}
+{% set clipper_ok = clipper_email and not user.needs_reauth %}
+{% set gmail_waiting = tap.confirm_at and (not tap.last_receipt_at or tap.confirm_at > tap.last_receipt_at) %}
 <h1 class="settings-title">Settings</h1>
 
-<section class="panel settings-section" id="clipper-account">
-    <h2 class="panel-title">Clipper account</h2>
+<div class="settings" id="settings">
+<nav class="settings-nav" aria-label="Settings">
+    <a href="#rides" data-pane="rides">Rides<span class="nav-dot"><span class="visually-hidden">, needs attention</span></span></a>
+    <a href="#friends" data-pane="friends">Friends<span class="nav-dot"><span class="visually-hidden">, new request</span></span></a>
+    <a href="#dashboard" data-pane="dashboard">Dashboard</a>
+    <a href="#account" data-pane="account">Account</a>
+</nav>
+<div>
 
-    {% if user.needs_reauth %}
-    <div class="banner banner-warn">
-        Clipper stopped accepting your saved password. Enter your current
-        Clipper password below to keep your rides updating.
-    </div>
-    {% elif clipper_email %}
-    <p class="status-line"><span class="status-dot" aria-hidden="true"></span>Connected as {{ clipper_email }}</p>
-    {% else %}
-    <p class="text-muted">
-        Sign in with your clippercard.com email and password to import your Clipper card rides since January 2023. New rides are added to the dashboard every morning.
-    </p>
-    <p class="text-muted">
-        Your Clipper password is encrypted and used only to download your ride history. Rides paid by tapping a bank card or phone wallet don't show up in your Clipper account; you can <a href="#bank-cards">upload them below</a>.
-    </p>
-    {% endif %}
+<section class="settings-section" id="rides">
+    <h2 class="visually-hidden">Rides</h2>
 
-    {% if clipper_email and not user.needs_reauth %}
-    <details class="disclosure">
-        <summary>Change Clipper account or password</summary>
-    {% endif %}
-    <div id="connect-error"></div>
-    <form hx-post="/settings/clipper"
-          hx-target="#connect-error"
-          hx-swap="innerHTML"
-          hx-indicator="#connect-spinner"
-          hx-disabled-elt="button[type='submit']"
-          class="stack-form">
-        <label class="field">
-            <span class="field-label">Clipper email</span>
-            <input type="email" name="clipper_email"
-                   value="{{ clipper_email or user.email }}" required
-                   autocomplete="username" class="input">
-        </label>
-        <label class="field">
-            <span class="field-label">Clipper password</span>
-            <input type="password" name="clipper_password" required
-                   autocomplete="current-password" class="input">
-        </label>
-        <div class="form-actions">
-            <button type="submit" class="button">
-                {{ "Update" if clipper_email else "Connect Clipper" }}
-            </button>
-            <span id="connect-spinner" class="htmx-indicator text-muted">
-                Checking with Clipper...
-            </span>
+    {% call row("clipper-account", "Clipper card", open=not clipper_ok) %}
+    <span class="fold-sub">{% if user.needs_reauth %}Password needs updating{% elif clipper_email %}Connected as {{ clipper_email }}{% else %}Not connected{% endif %}</span>
+    {% endcall %}
+        <div class="fold-body">
+            {% if user.needs_reauth %}
+            <div class="banner banner-warn">
+                Clipper stopped accepting your saved password. Enter your current
+                one to keep your rides updating.
+            </div>
+            {% elif not clipper_email %}
+            <p class="text-muted">
+                Sign in with your clippercard.com account to import your rides since January 2023. New rides arrive every morning.
+            </p>
+            <p class="text-muted">
+                Your password is encrypted and used only to download your rides. Tap a bank card or phone instead? <a href="#bank-cards">Upload those rides</a>.
+            </p>
+            {% endif %}
+
+            {% if not clipper_ok %}
+            <div id="connect-error"></div>
+            <form hx-post="/settings/clipper"
+                  hx-target="#connect-error"
+                  hx-swap="innerHTML"
+                  hx-indicator="#connect-spinner"
+                  hx-disabled-elt="button[type='submit']"
+                  class="stack-form">
+                <label class="field">
+                    <span class="field-label">Clipper email</span>
+                    <input type="email" name="clipper_email"
+                           value="{{ clipper_email or user.email }}" required
+                           autocomplete="username" class="input">
+                </label>
+                <label class="field">
+                    <span class="field-label">Clipper password</span>
+                    <input type="password" name="clipper_password" required
+                           autocomplete="current-password" class="input">
+                </label>
+                <div class="form-actions">
+                    <button type="submit" class="button">
+                        {{ "Update" if clipper_email else "Connect Clipper" }}
+                    </button>
+                    <span id="connect-spinner" class="htmx-indicator text-muted">
+                        Checking with Clipper...
+                    </span>
+                </div>
+            </form>
+            {% endif %}
+
+            {% set shown = cards | selectattr("kind", "equalto", "clipper") | list %}
+            {% if clipper_ok or shown %}
+            <div id="card-list" class="list">
+                {% with cards = shown %}{% include "partials/card_list.html" %}{% endwith %}
+            </div>
+            {% endif %}
+
+            {% if clipper_email %}
+            <div class="form-actions">
+                {% if clipper_ok %}
+                <button class="button button-secondary"
+                        hx-post="/settings/refresh-cards"
+                        hx-target="#card-list"
+                        hx-swap="innerHTML"
+                        hx-indicator="#refresh-spinner">
+                    Refresh cards
+                </button>
+                {% endif %}
+                <button class="button-text danger"
+                        hx-post="/settings/clipper/disconnect"
+                        hx-confirm="Stop importing rides and forget your Clipper password? Rides already imported stay. To delete those, delete your account.">
+                    Disconnect Clipper
+                </button>
+                <span id="refresh-spinner" class="htmx-indicator text-muted">Checking Clipper...</span>
+            </div>
+            {% endif %}
+            {% if clipper_ok %}
+            <details class="disclosure">
+                <summary>Change Clipper account or password</summary>
+            <div id="connect-error"></div>
+            <form hx-post="/settings/clipper"
+                  hx-target="#connect-error"
+                  hx-swap="innerHTML"
+                  hx-indicator="#connect-spinner"
+                  hx-disabled-elt="button[type='submit']"
+                  class="stack-form">
+                <label class="field">
+                    <span class="field-label">Clipper email</span>
+                    <input type="email" name="clipper_email"
+                           value="{{ clipper_email or user.email }}" required
+                           autocomplete="username" class="input">
+                </label>
+                <label class="field">
+                    <span class="field-label">Clipper password</span>
+                    <input type="password" name="clipper_password" required
+                           autocomplete="current-password" class="input">
+                </label>
+                <div class="form-actions">
+                    <button type="submit" class="button">
+                        {{ "Update" if clipper_email else "Connect Clipper" }}
+                    </button>
+                    <span id="connect-spinner" class="htmx-indicator text-muted">
+                        Checking with Clipper...
+                    </span>
+                </div>
+            </form>
+            </details>
+            {% endif %}
         </div>
-    </form>
-    {% if clipper_email and not user.needs_reauth %}
     </details>
-    {% endif %}
-    {% if clipper_email %}
-    <div class="form-actions">
-        <button class="button-text danger"
-                hx-post="/settings/clipper/disconnect"
-                hx-confirm="Stop importing rides and forget your Clipper password? This won't delete any rides we've already imported. To delete those, delete your account at the bottom of this page.">
-            Disconnect Clipper
-        </button>
-    </div>
-    {% endif %}
-</section>
 
-<section class="panel settings-section">
-    <h2 class="panel-title">Cards</h2>
-    <p class="text-muted">Tap or click a card's name to rename it. Hiding a card keeps its rides out of your dashboard.</p>
-
-    <div id="card-list" class="list">
-        {% for card in cards %}
-        {% include "partials/card_row.html" %}
-        {% endfor %}
-        {% if not cards %}
-        <p class="text-muted">No cards found yet.{% if clipper_email %} Use Refresh cards from Clipper below.{% endif %}</p>
-        {% endif %}
-    </div>
-
-    {% if clipper_email %}
-    <div class="form-actions">
-        <button class="button button-secondary"
-                hx-post="/settings/refresh-cards"
-                hx-target="#card-list"
-                hx-swap="innerHTML"
-                hx-indicator="#refresh-spinner">
-            Refresh cards from Clipper
-        </button>
-        <span id="refresh-spinner" class="htmx-indicator text-muted">Checking Clipper...</span>
-    </div>
-    {% endif %}
-</section>
-
-<section class="panel settings-section" id="bank-cards">
-    <h2 class="panel-title">Tapping a bank card or phone</h2>
-    <p class="text-muted">
-        Rides you pay for by tapping a bank card or phone wallet don't show up in your Clipper account. You can download these rides from Clipper and upload them here.
-    </p>
-    <ol class="steps">
-        <li>Open Clipper's
-            <a href="https://www.clippercard.com/bankcardtriphistory"
-               target="_blank" rel="noopener">Bank Card Trip History</a>
-            and enter your card info.</li>
-        <li>Download the trip history as a CSV file.</li>
-        <li>Upload it below. Only new rides are added.
-            <small class="step-note">Picked the wrong card? Upload it again under the right one.</small></li>
-    </ol>
-
-    <div id="bank-card-status">{% include "partials/bank_status.html" %}</div>
-
-    <div id="bank-upload-result"></div>
-    <form hx-post="/settings/bank-cards/upload"
-          hx-encoding="multipart/form-data"
-          hx-target="#bank-upload-result"
-          hx-swap="innerHTML"
-          hx-indicator="#bank-upload-spinner"
-          hx-disabled-elt="button[type='submit']"
-          hx-on::after-request="if(event.detail.successful && !document.querySelector('#bank-upload-result .banner-error')) this.reset()"
-          class="stack-form">
-        <label class="field">
-            <span class="field-label">Trip history file</span>
-            <input type="file" name="file" accept=".csv,text/csv" required class="input">
-        </label>
-        {% include "partials/bank_card_picker.html" %}
-        <div class="form-actions">
-            <button type="submit" class="button">Upload</button>
-            <span id="bank-upload-spinner" class="htmx-indicator text-muted">Reading the file...</span>
+    <details class="fold" id="bank-cards">
+        <summary id="bank-status">{% include "partials/bank_status.html" %}</summary>
+        <div class="fold-body">
+            <p class="text-muted">
+                Rides paid with a bank card or phone wallet aren't in your Clipper account. Download them from Clipper and upload them here.
+            </p>
+            <div id="bank-card-list" class="list">
+                {% for card in bank_cards %}{% include "partials/card_row.html" %}{% endfor %}
+            </div>
+            <ol class="steps">
+                <li>Open Clipper's
+                    <a href="https://www.clippercard.com/bankcardtriphistory"
+                       target="_blank" rel="noopener">Bank Card Trip History</a>
+                    and enter your card info.</li>
+                <li>Download the trip history as a CSV file.</li>
+                <li>Upload it below. Only new rides are added.
+                    <small class="step-note">Picked the wrong card? Upload it again under the right one.</small></li>
+            </ol>
+            <div id="bank-upload-result"></div>
+            <form hx-post="/settings/bank-cards/upload"
+                  hx-encoding="multipart/form-data"
+                  hx-target="#bank-upload-result"
+                  hx-swap="innerHTML"
+                  hx-indicator="#bank-upload-spinner"
+                  hx-disabled-elt="button[type='submit']"
+                  hx-on::after-request="if(event.detail.successful && !document.querySelector('#bank-upload-result .banner-error')) this.reset()"
+                  class="stack-form">
+                <label class="field">
+                    <span class="field-label">Trip history file</span>
+                    <input type="file" name="file" accept=".csv,text/csv" required class="input">
+                </label>
+                {% include "partials/bank_card_picker.html" %}
+                <div class="form-actions">
+                    <button type="submit" class="button">Upload</button>
+                    <span id="bank-upload-spinner" class="htmx-indicator text-muted">Reading the file...</span>
+                </div>
+            </form>
         </div>
-    </form>
+    </details>
+
+    <details class="fold" id="lyft-bike"{% if gmail_waiting %} open{% endif %}>
+        <summary id="lyft-status">{% include "partials/lyft_status.html" %}</summary>
+        <div class="fold-body">
+            <div id="lyft-card-list" class="list">
+                {% for card in cards if card.kind == "lyft" %}{% include "partials/card_row.html" %}{% endfor %}
+            </div>
+            <p class="text-muted">Forward your ride receipts to this address:</p>
+            {% include "partials/tap_status.html" %}
+            <details class="disclosure"{% if not tap.last_receipt_at %} open{% endif %}>
+                <summary>Set up forwarding in Gmail</summary>
+                <ol class="steps">
+                    <li>In Gmail, open
+                        <a href="https://mail.google.com/mail/u/0/#settings/fwdandpop"
+                           target="_blank" rel="noopener">Forwarding settings</a>,
+                        click <strong>Add a forwarding address</strong> and enter the address above.</li>
+                    <li>Gmail sends a confirmation link. It'll appear here in a few seconds; click
+                        <strong>Confirm forwarding</strong>.</li>
+                    <li>Make a filter: in Gmail's search bar, open search options, type
+                        <code>updates.lyftbikes.com</code> in <strong>From</strong>, and click
+                        <strong>Create filter</strong>. Check <strong>Forward it to</strong>, pick your
+                        address above, and click <strong>Create filter</strong>.</li>
+                </ol>
+                <p class="text-muted">Stuck? See
+                    <a href="https://support.google.com/mail/answer/10957"
+                       target="_blank" rel="noopener">Google's forwarding help</a>.
+                    Other mail apps can forward receipts, too.</p>
+            </details>
+            <details class="disclosure">
+                <summary>Add older Lyft Bike rides</summary>
+                <ol class="steps">
+                    <li>Request your data at
+                        <a href="https://account.lyft.com/privacy/data"
+                           target="_blank" rel="noopener">Lyft's privacy page</a>.</li>
+                    <li>Lyft emails you a download link, usually within a few days.</li>
+                    <li>Open the zip and upload only <code>lyft_bike_scooters.csv</code>.</li>
+                </ol>
+                <div id="lyft-upload-result"></div>
+                <form hx-post="/settings/lyft/upload"
+                      hx-encoding="multipart/form-data"
+                      hx-target="#lyft-upload-result"
+                      hx-swap="innerHTML"
+                      hx-indicator="#lyft-upload-spinner"
+                      hx-disabled-elt="button[type='submit']"
+                      hx-on::after-request="if(event.detail.successful && !document.querySelector('#lyft-upload-result .banner-error')) this.reset()"
+                      class="stack-form">
+                    <label class="field">
+                        <span class="field-label">lyft_bike_scooters.csv</span>
+                        <input type="file" name="file" accept=".csv,text/csv" required class="input">
+                    </label>
+                    <div class="form-actions">
+                        <button type="submit" class="button">Upload</button>
+                        <span id="lyft-upload-spinner" class="htmx-indicator text-muted">Reading the file...</span>
+                    </div>
+                </form>
+            </details>
+        </div>
+    </details>
 </section>
 
-<section class="panel settings-section" id="lyft-bike">
-    <h2 class="panel-title">Lyft Bike</h2>
-    <p class="text-muted">
-        To see your Lyft Bike rides on your dashboard, forward your ride receipts to the address below.
-    </p>
-
-    {% include "partials/tap_status.html" %}
-
-    <ol class="steps">
-        <li>In Gmail, open
-            <a href="https://mail.google.com/mail/u/0/#settings/fwdandpop"
-               target="_blank" rel="noopener">Forwarding settings</a>,
-            click <strong>Add a forwarding address</strong> and enter the address above.</li>
-        <li>Gmail sends a confirmation link. It'll appear here in a few seconds; click
-            <strong>Confirm forwarding</strong>.</li>
-        <li>Make a filter: in Gmail's search bar, open search options, type
-            <code>updates.lyftbikes.com</code> in <strong>From</strong>, and click
-            <strong>Create filter</strong>. Check <strong>Forward it to</strong>, pick your
-            address above, and click <strong>Create filter</strong>.</li>
-    </ol>
-    <p class="text-muted">Stuck? See
-        <a href="https://support.google.com/mail/answer/10957"
-           target="_blank" rel="noopener">Google's forwarding help</a>.
-        You can set up other mail apps to forward receipts, too.</p>
-
-    <h3 class="panel-subtitle">Older Lyft Bike rides</h3>
-    <p class="text-muted">You can backfill your Lyft Bike history with the steps below.</p>
-    <ol class="steps">
-        <li>Request your data at
-            <a href="https://account.lyft.com/privacy/data"
-               target="_blank" rel="noopener">Lyft's privacy page</a>.</li>
-        <li>Lyft emails you a download link, usually within a few days.</li>
-        <li>Open the zip and upload only <code>lyft_bike_scooters.csv</code>.</li>
-    </ol>
-
-    <div id="lyft-status">{% include "partials/lyft_status.html" %}</div>
-
-    <div id="lyft-upload-result"></div>
-    <form hx-post="/settings/lyft/upload"
-          hx-encoding="multipart/form-data"
-          hx-target="#lyft-upload-result"
-          hx-swap="innerHTML"
-          hx-indicator="#lyft-upload-spinner"
-          hx-disabled-elt="button[type='submit']"
-          hx-on::after-request="if(event.detail.successful && !document.querySelector('#lyft-upload-result .banner-error')) this.reset()"
-          class="stack-form">
-        <label class="field">
-            <span class="field-label">lyft_bike_scooters.csv</span>
-            <input type="file" name="file" accept=".csv,text/csv" required class="input">
-        </label>
-        <div class="form-actions">
-            <button type="submit" class="button">Upload</button>
-            <span id="lyft-upload-spinner" class="htmx-indicator text-muted">Reading the file...</span>
-        </div>
-    </form>
-</section>
-
-<section class="panel settings-section">
-    <h2 class="panel-title">Dashboard categories</h2>
-    <p class="text-muted">Choose which kinds of transit get their own color. The rest are grouped into "Other".</p>
-
-    <form hx-post="/settings/categories"
-          hx-swap="none"
-          hx-indicator="#categories-spinner"
-          hx-on::after-request="if(event.detail.successful) this.querySelector('.save-status').textContent = 'Saved'">
-        <div class="chips">
-            {% for cat in all_categories %}
-            <label class="chip">
-                <input type="checkbox" name="categories" value="{{ cat }}"
-                       {{ "checked" if cat in selected_categories else "" }}>
-                <span class="chip-swatch" data-swatch="{{ color_map.get(cat, '#888888') }}"></span>
-                {{ cat }}
-            </label>
-            {% endfor %}
-        </div>
-        <div class="form-actions">
-            <button type="submit" class="button button-secondary">Save</button>
-            <span id="categories-spinner" class="htmx-indicator text-muted">Saving...</span>
-            <span class="save-status"></span>
-        </div>
-    </form>
-</section>
-
-<section class="panel settings-section" id="compare">
-    <h2 class="panel-title">Race with friends</h2>
-    <p class="text-muted">Add friends to see each other's monthly ride counts on the dashboard. It's mutual: once someone accepts, you both see each other. Only ride counts are shared, never fares, places or card details. Either of you can stop at any time.</p>
+<section class="settings-section" id="friends">
+    <h2 class="visually-hidden">Friends</h2>
+    <p class="text-muted" id="compare">See who rides more each month. Friends see your ride counts, never fares, places or cards.</p>
     {% include "partials/sharing.html" %}
-</section>
-
-<section class="panel settings-section">
-    <h2 class="panel-title">Account</h2>
-    <p class="text-muted">Signed in as {{ user.email }}</p>
     <form hx-post="/settings/name"
           hx-swap="none"
           hx-on::after-request="if(event.detail.successful) this.querySelector('.save-status').textContent = 'Saved'"
@@ -243,33 +258,78 @@
     </form>
 </section>
 
-<section class="panel settings-section" id="your-data">
-    <h2 class="panel-title">Your data</h2>
-    <p class="text-muted">
-        ClipperTV keeps your sign-in email, your Clipper email and password
-        (encrypted, and used only to download your ride history once a day),
-        and the rides it imports. Friends you link with see your monthly ride
-        counts, nothing else. The person who runs this site can see the
-        database, so connect Clipper only if you're comfortable with that.
-    </p>
-    <p class="text-muted">
-        Deleting your account removes your Clipper login, your cards, your
-        links with friends and every ride imported for your cards. It can't
-        be undone, but you can always make a new account!
-    </p>
-    <div id="delete-error"></div>
-    <form hx-post="/settings/delete-account"
-          hx-target="#delete-error"
-          hx-swap="innerHTML"
-          hx-confirm="Delete your ClipperTV account and all your rides?"
-          class="stack-form">
-        <label class="field">
-            <span class="field-label">Type "delete" to confirm</span>
-            <input type="text" name="confirm" class="input" autocomplete="off" required>
-        </label>
-        <div class="form-actions">
-            <button type="submit" class="button button-secondary">Delete my account</button>
+<section class="settings-section" id="dashboard">
+    <h2 class="visually-hidden">Dashboard</h2>
+    <h3 class="fold-title">Chart colors</h3>
+    <p class="text-muted">Systems you uncheck are grouped into "Other".</p>
+    <form hx-post="/settings/categories"
+          hx-trigger="change"
+          hx-swap="none"
+          hx-on::before-request="this.querySelector('.save-status').textContent = ''"
+          hx-on::after-request="this.querySelector('.save-status').textContent = event.detail.successful ? 'Saved' : 'Not saved. Try again.'">
+        <div class="chips">
+            {% for cat in all_categories %}
+            <label class="chip">
+                <input type="checkbox" name="categories" value="{{ cat }}"
+                       {{ "checked" if cat in selected_categories else "" }}>
+                <span class="chip-swatch" data-swatch="{{ color_map.get(cat, '#888888') }}"></span>
+                {{ cat }}
+            </label>
+            {% endfor %}
         </div>
+        <p class="save-status" role="status"></p>
     </form>
 </section>
+
+<section class="settings-section" id="account">
+    <h2 class="visually-hidden">Account</h2>
+    <div class="fold-main settings-row">
+        <span class="fold-title">Signed in</span>
+        <span class="fold-sub">{{ user.email }}</span>
+    </div>
+
+    {% call row("privacy", "Privacy") %}
+    <span class="fold-sub">What's stored and who can see it</span>
+    {% endcall %}
+        <div class="fold-body">
+            <p class="text-muted">
+                ClipperTV stores your sign-in email, your Clipper email and password
+                (encrypted, and used only to download your ride history once a day),
+                and the rides it imports. Friends see your monthly ride counts,
+                nothing else. The person who runs this site can see the database, so
+                connect Clipper only if you're comfortable with that.
+            </p>
+        </div>
+    </details>
+
+    {% call row("delete", "Delete account") %}
+    <span class="fold-sub">Removes your cards, rides and friends</span>
+    {% endcall %}
+        <div class="fold-body">
+            <p class="text-muted">
+                This removes your Clipper login, your cards, your links with friends
+                and every ride imported for your cards. It can't be undone, but you
+                can always make a new account!
+            </p>
+            <div id="delete-error"></div>
+            <form hx-post="/settings/delete-account"
+                  hx-target="#delete-error"
+                  hx-swap="innerHTML"
+                  hx-confirm="Delete your ClipperTV account and all your rides?"
+                  class="stack-form">
+                <label class="field">
+                    <span class="field-label">Type "delete" to confirm</span>
+                    <input type="text" name="confirm" class="input" autocomplete="off" required>
+                </label>
+                <div class="form-actions">
+                    <button type="submit" class="button button-secondary">Delete my account</button>
+                </div>
+            </form>
+        </div>
+    </details>
+</section>
+
+</div>
+</div>
+<script src="{{ static('settings.js') }}"></script>
 {% endblock %}

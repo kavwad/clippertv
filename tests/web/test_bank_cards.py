@@ -208,4 +208,26 @@ def test_the_connect_form_points_bank_card_riders_below(env):
     store, _db = env
     user = store.create_user("a@example.com")
     r = _client(user).get("/settings")
-    assert 'href="#bank-cards">upload them below</a>' in r.text
+    assert 'href="#bank-cards">Upload those rides</a>' in r.text
+
+
+def test_settings_lists_each_card_under_its_own_source(env):
+    store, _ = env
+    user = store.create_user("a@example.com")
+    store.discover_and_sync_cards(user.id, ["100000000002"])
+    store.create_bank_card(user.id, "Visa 1234")
+
+    html = _client(user).get("/settings").text
+    clipper, bank = html.split('id="bank-cards"')
+    assert "100000000002" in clipper and "Visa 1234" not in clipper
+    assert "Visa 1234" in bank and "100000000002" not in bank
+    assert html.count('value="Visa 1234"') == 1
+
+
+def test_settings_has_the_anchors_other_pages_link_to(env):
+    store, _ = env
+    html = _client(store.create_user("a@example.com")).get("/settings").text
+    for anchor in ("clipper-account", "bank-cards", "compare"):
+        assert f'id="{anchor}"' in html
+    # Nothing connected yet, so the Clipper row starts open.
+    assert '<details class="fold" id="clipper-account" open>' in html

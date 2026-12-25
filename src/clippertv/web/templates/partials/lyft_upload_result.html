@@ -3,7 +3,7 @@
 {% else %}
 <div class="banner banner-info">{{ message }}</div>
 {% endif %}
-<div id="lyft-status" hx-swap-oob="true">{% include "partials/lyft_status.html" %}</div>
-<div id="card-list" class="list" hx-swap-oob="true">
-    {% include "partials/card_list.html" %}
+<summary id="lyft-status" hx-swap-oob="true">{% include "partials/lyft_status.html" %}</summary>
+<div id="lyft-card-list" class="list" hx-swap-oob="true">
+    {% for card in cards if card.kind == "lyft" %}{% include "partials/card_row.html" %}{% endfor %}
 </div>
