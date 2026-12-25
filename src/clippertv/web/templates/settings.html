@@ -14,7 +14,6 @@
 
 {% block content %}
 {% set clipper_ok = clipper_email and not user.needs_reauth %}
-{% set gmail_waiting = tap.confirm_at and (not tap.last_receipt_at or tap.confirm_at > tap.last_receipt_at) %}
 <h1 class="settings-title">Settings</h1>
 
 <section class="settings-section" id="rides">
@@ -117,7 +116,7 @@
         </div>
     </details>
 
-    <details class="fold" id="lyft-bike"{% if gmail_waiting %} open{% endif %}>
+    <details class="fold" id="lyft-bike"{% if tap.just_asked_to_confirm %} open{% endif %}>
         <summary id="lyft-status">{% include "partials/lyft_status.html" %}</summary>
         <div class="fold-body">
             <div id="lyft-card-list" class="list">

@@ -134,3 +134,24 @@ def test_deleting_the_account_removes_bike_data(env):  # noqa: F811
     store.delete_user(user)
     for table in ("raw_lyft_ride", "tap_addresses"):
         assert db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0
+
+
+def test_lyft_row_opens_only_while_gmails_confirmation_is_new(env):  # noqa: F811
+    store, db = env
+    user = store.create_user("a@example.com")
+    client = _client(user)
+    opened = '<details class="fold" id="lyft-bike" open>'
+
+    def settings(confirm_at: str, last_receipt_at: str = "NULL") -> str:
+        db.execute(
+            f"UPDATE tap_addresses SET confirm_at = {confirm_at},"
+            f" last_receipt_at = {last_receipt_at} WHERE user_id = ?",
+            [user.id],
+        )
+        db.commit()
+        return client.get("/settings").text
+
+    assert opened not in client.get("/settings").text
+    assert opened in settings("datetime('now', '-1 hour')")
+    assert opened not in settings("datetime('now', '-2 days')")
+    assert opened not in settings("datetime('now', '-1 hour')", "datetime('now')")
