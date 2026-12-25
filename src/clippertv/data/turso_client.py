@@ -1,7 +1,5 @@
-"""Turso database client initialization and management."""
+"""Opens connections to the Turso database."""
 
-import contextlib
-from threading import Lock
 from typing import Any
 
 try:
@@ -10,12 +8,8 @@ except ImportError:
     libsql = None
 
 
-_conn_lock = Lock()
-_cached_conn: Any | None = None
-
-
-def _create_turso_client():
-    """Create a new Turso client connection."""
+def connect() -> Any:
+    """Open a new connection to the configured Turso database."""
     if libsql is None:
         raise ImportError("libsql is not installed. Install it with: uv add libsql")
 
@@ -38,35 +32,3 @@ def _create_turso_client():
 
     # Connect directly to remote (simpler, no cache issues)
     return libsql.connect(db_url, auth_token=auth_token)  # ty: ignore[missing-attribute]
-
-
-def get_turso_client():
-    """Get or create Turso database client.
-
-    Returns:
-        libsql.Connection: Initialized Turso connection
-
-    Raises:
-        ImportError: If libsql is not installed
-        ValueError: If required environment variables are not set
-    """
-    global _cached_conn
-
-    if _cached_conn is not None:
-        return _cached_conn
-
-    with _conn_lock:
-        if _cached_conn is None:
-            _cached_conn = _create_turso_client()
-
-    return _cached_conn
-
-
-def reset_turso_client() -> None:
-    """Reset the cached Turso client (for broken streams)."""
-    global _cached_conn
-    with _conn_lock:
-        if _cached_conn is not None:
-            with contextlib.suppress(Exception):
-                _cached_conn.close()
-            _cached_conn = None

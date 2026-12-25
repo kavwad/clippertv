@@ -336,22 +336,25 @@ def check() -> int:
     db = get_database()
     resolver = Resolver(read_stations())
     ops = ", ".join(f"'{op}'" for op in SYSTEMS)
+    # Pairs are listed one way round in the file.
+    routed = {
+        frozenset((d.from_id, d.to_id))
+        for d in read_distances()
+        if d.route_km is not None
+    }
     rows = db.execute(
-        "SELECT b.operator, b.source, b.location, b.end_location,"
-        " b.station_id, b.end_station_id, d.route_km"
-        " FROM boardings b LEFT JOIN station_distances d"
-        " ON d.from_id = b.station_id AND d.to_id = b.end_station_id"
-        f" WHERE b.operator IN ({ops})"
+        "SELECT operator, source, location, end_location, station_id,"
+        f" end_station_id FROM boardings WHERE operator IN ({ops})"
     ).fetchall()
     unmatched: dict[tuple[str, str], int] = {}
     report: dict[str, dict[str, int]] = {}
-    for op, source, loc, end, start_id, end_id, km in rows:
+    for op, source, loc, end, start_id, end_id in rows:
         r = report.setdefault(op, {"tapped": 0, "joined": 0, "manual": 0, "no_exit": 0})
         if source == "manual":
             r["manual"] += 1
             continue
         r["tapped"] += 1
-        r["joined"] += km is not None
+        r["joined"] += frozenset((start_id, end_id)) in routed
         r["no_exit"] += end_id is None and not end
         for text, sid in ((loc, start_id), (end, end_id)):
             if text and sid is None and resolver.station(op, text) is None:

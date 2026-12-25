@@ -89,6 +89,35 @@ def test_unlinked_user_sees_only_own_cards(store, people):
     assert _labels(_client(store, alice)) == ["Card 1"]
 
 
+def test_more_friends_take_no_more_queries(store, people, monkeypatch):
+    alice, bob, carol = people
+    client = _client(store, alice)
+    statements: list[str] = []
+    real = store.client.execute
+
+    class Counting:
+        def execute(self, sql, *args):
+            statements.append(sql)
+            return real(sql, *args)
+
+        def __getattr__(self, name):
+            return getattr(real.__self__, name)
+
+    def queries() -> int:
+        statements.clear()
+        _labels(client)
+        return len(statements)
+
+    for friend in (bob, carol):
+        store.invite_to_compare(alice, friend.email)
+        [invite] = store.get_incoming_invites(friend)
+        store.accept_invite(friend, invite.share.id)
+        if friend is bob:
+            monkeypatch.setattr(store, "client", Counting())
+            one = queries()
+    assert queries() == one > 0
+
+
 def _bike_rides(store, user, months: list[str]) -> None:
     conn = store.client
     ensure_bike_card(Database(lambda: conn), user.id)

@@ -378,10 +378,39 @@ def test_journeys_chain_within_two_hours_and_manual_rides_stand_alone():
     assert journeys[(K1, 10, 30)] != journeys[(K1, 8, 0)]
     assert journeys[(B1, 8, 0)] != journeys[(K1, 8, 0)]
     assert journeys[(K1, 0, 0)] not in {journeys[(K1, 8, 0)], journeys[(K1, 10, 30)]}
+    flags = {
+        (b.account_number, b.ts.hour, b.ts.minute): (b.transfer, b.operator_seen)
+        for b in built.boardings
+    }
+    assert flags.pop((K1, 8, 30)) == (True, False)  # Muni, then BART
+    assert set(flags.values()) == {(False, False)}
     total = sum(t.journeys for t in built.totals.values())
     assert total == 5
     k2 = sum(t.journeys for (acct, _, _), t in built.totals.items() if acct == K2)
     assert k2 == 1
+
+
+def test_a_transfer_back_to_the_same_operator_is_marked():
+    rides = [
+        csv_row(K1, "2025-01-01T08:00:00", "Muni", 2.85),
+        csv_row(K1, "2025-01-01T08:30:00", "BART", 4.0),
+        csv_row(K1, "2025-01-01T09:00:00", "Muni", 0.0),
+    ]
+    built = run(csv=rides)
+    flags = [(b.transfer, b.operator_seen) for b in built.boardings]
+    assert flags == [(False, False), (True, False), (True, True)]
+
+
+def test_a_new_ride_leaves_other_journeys_numbers_alone():
+    rides = [
+        csv_row(K1, "2025-01-02T08:00:00", "Muni", 2.85),
+        csv_row(K2, "2025-01-02T08:00:00", "Muni", 2.85),
+    ]
+    earlier = csv_row(K1, "2025-01-01T08:00:00", "BART", 4.0)
+    before = {b.source_ref: b.journey for b in run(csv=rides).boardings}
+    after = {b.source_ref: b.journey for b in run(csv=[earlier, *rides]).boardings}
+    assert len(after) == 3
+    assert before.items() <= after.items()
 
 
 def test_totals_count_passes_and_adjustments_but_not_reloads():

@@ -22,6 +22,7 @@ from __future__ import annotations
 import contextlib
 import threading
 import time
+from collections import defaultdict
 from collections.abc import Callable, Generator, Sequence
 from typing import Any
 
@@ -155,9 +156,9 @@ def get_database() -> Database:
     if _database is None:
         with _database_lock:
             if _database is None:
-                from clippertv.data.turso_client import _create_turso_client
+                from clippertv.data.turso_client import connect
 
-                _database = Database(_create_turso_client)
+                _database = Database(connect)
     return _database
 
 
@@ -184,3 +185,49 @@ def insert_rows(
             f"{verb} INTO {table} ({cols}) VALUES {', '.join([one] * len(part))}",
             params,
         )
+
+
+def sync_rows(
+    db: Database,
+    table: str,
+    columns: Sequence[str],
+    rows: Sequence[Sequence[Any]],
+    *,
+    chunk: int = 500,
+) -> int:
+    """Make ``table`` hold exactly ``rows``, writing only what differs.
+
+    Turso bills every row written, so rows already there are left alone. A
+    changed row is deleted and inserted again. Call it inside a transaction
+    that already holds the write lock (``lock_for_writing``): another writer
+    between the read and the writes could leave rows doubled. Returns how many
+    rows were deleted plus inserted.
+    """
+    stored: dict[tuple[Any, ...], list[int]] = defaultdict(list)
+    for rowid, *values in db.execute(
+        f"SELECT rowid, {', '.join(columns)} FROM {table}"
+    ).fetchall():
+        stored[tuple(values)].append(rowid)
+    missing = []
+    for row in rows:
+        same = stored.get(tuple(row))
+        if same:
+            same.pop()
+        else:
+            missing.append(row)
+    stale = [rowid for rowids in stored.values() for rowid in rowids]
+    for i in range(0, len(stale), chunk):
+        part = stale[i : i + chunk]
+        marks = ", ".join("?" * len(part))
+        db.execute(f"DELETE FROM {table} WHERE rowid IN ({marks})", part)
+    insert_rows(db, table, columns, missing)
+    return len(stale) + len(missing)
+
+
+def lock_for_writing(db: Database, table: str) -> None:
+    """Take the write lock now, without writing a row.
+
+    A transaction starts at its first write, not at a SELECT, so without this
+    another writer could slip in between a read and the writes based on it.
+    """
+    db.execute(f"DELETE FROM {table} WHERE 0")

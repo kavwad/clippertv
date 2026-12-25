@@ -115,11 +115,11 @@ def main(argv: list[str] | None = None) -> int:
 
     from dotenv import load_dotenv
 
-    from clippertv.data.turso_client import get_turso_client
+    from clippertv.data.turso_client import connect
 
     load_dotenv()
 
-    conn = get_turso_client()
+    conn = connect()
     todo = pending(conn)
     if args.dry_run:
         for mig in todo:

@@ -152,3 +152,35 @@ def test_historic_streetcar_is_renamed_muni_streetcar(tmp_path):
     assert cats == '["Muni Bus", "Muni Streetcar"]'
     row = conn.execute("SELECT category FROM monthly_totals").fetchone()
     assert row[0] == "Muni Streetcar"
+
+
+def test_transfer_flags_are_filled_in_for_stored_boardings(tmp_path):
+    import shutil
+
+    from clippertv.data.migrate import MIGRATIONS_DIR
+
+    early = tmp_path / "early"
+    early.mkdir()
+    for path in sorted(MIGRATIONS_DIR.iterdir()):
+        if path.name[:4].isdigit() and path.name[:4] < "0020":
+            shutil.copy(path, early / path.name)
+
+    conn = sqlite3.connect(":memory:", isolation_level=None)
+    migrate(conn, early)
+    conn.executemany(
+        "INSERT INTO boardings (account_number, ts, operator, mode, fare, source,"
+        " source_ref, journey) VALUES ('1', ?, ?, 'm', 0, 'csv', ?, ?)",
+        [
+            ("2026-03-02T08:00:00", "Muni", "a", 1),
+            ("2026-03-02T08:30:00", "BART", "b", 1),
+            ("2026-03-02T09:00:00", "Muni", "c", 1),
+            ("2026-03-03T08:00:00", "Muni", "d", 2),
+        ],
+    )
+
+    migrate(conn)
+
+    rows = conn.execute(
+        "SELECT source_ref, transfer, operator_seen FROM boardings ORDER BY id"
+    ).fetchall()
+    assert rows == [("a", 0, 0), ("b", 1, 0), ("c", 1, 1), ("d", 0, 0)]

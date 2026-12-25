@@ -20,9 +20,9 @@ image = app_image.add_local_python_source("modal_app")
 @app.function(image=image, secrets=[clippertv_secret], timeout=300)
 def migrate() -> list[str]:
     from clippertv.data.migrate import migrate as run_migrations
-    from clippertv.data.turso_client import get_turso_client
+    from clippertv.data.turso_client import connect
 
-    return [m.name for m in run_migrations(get_turso_client())]
+    return [m.name for m in run_migrations(connect())]
 
 
 @app.local_entrypoint()
