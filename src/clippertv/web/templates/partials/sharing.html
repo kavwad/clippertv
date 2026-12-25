@@ -39,8 +39,8 @@
                    autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false"
                    value="{{ handle_tried or user.handle }}"{% if not handle_error %} readonly{% endif %}>
         </label>
-        <button type="button" class="button button-secondary" data-edit>Edit</button>
         <button type="button" class="button" data-copy="{{ race_url }}">Copy</button>
+        <button type="button" class="button button-secondary" data-edit>Edit</button>
         <button type="button" class="button button-secondary share-button" data-share="{{ race_url }}">Share</button>
         <button type="submit" class="button" data-editing>Save</button>
         <button type="button" class="button button-secondary" data-editing
