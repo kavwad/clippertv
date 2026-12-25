@@ -3,6 +3,7 @@
 import re
 import unicodedata
 import uuid
+from collections.abc import Iterable
 from datetime import datetime
 from typing import Literal
 
@@ -200,7 +201,7 @@ class UserStore:
         """Find user by email address (case-insensitive)."""
         result = self.client.execute(
             f"SELECT {_USER_COLUMNS} FROM users WHERE lower(email) = ?",
-            [email.strip().lower()],
+            [_normalize_email(email)],
         )
         row = result.fetchone()
         return _row_to_user(row) if row else None
@@ -213,6 +214,21 @@ class UserStore:
         )
         row = result.fetchone()
         return _row_to_user(row) if row else None
+
+    def _users_by(
+        self, column: Literal["id", "email"], values: Iterable[str | None]
+    ) -> dict[str, User]:
+        """Several users in one round trip, keyed by ``column`` (emails lowercased)."""
+        wanted = sorted({v for v in values if v})
+        if not wanted:
+            return {}
+        where = "lower(email)" if column == "email" else "id"
+        marks = ", ".join("?" * len(wanted))
+        rows = self.client.execute(
+            f"SELECT {_USER_COLUMNS} FROM users WHERE {where} IN ({marks})", wanted
+        ).fetchall()
+        users = map(_row_to_user, rows)
+        return {u.email.lower() if column == "email" else u.id: u for u in users}
 
     def set_clipper_credentials(
         self, user_id: str, clipper_email: str, password: str
@@ -694,10 +710,11 @@ class UserStore:
             " ORDER BY created_at ASC",
             [_normalize_email(user.email)],
         )
+        shares = [_row_to_share(row) for row in result.fetchall()]
+        inviters = self._users_by("id", [s.inviter_user_id for s in shares])
         views = []
-        for row in result.fetchall():
-            share = _row_to_share(row)
-            inviter = self.get_user_by_id(share.inviter_user_id)
+        for share in shares:
+            inviter = inviters.get(share.inviter_user_id)
             if inviter:
                 views.append(
                     ShareView(
@@ -716,12 +733,16 @@ class UserStore:
             " ORDER BY created_at ASC",
             [user.id],
         )
+        shares = [_row_to_share(row) for row in result.fetchall()]
+        # They asked through a link and never learned the email.
+        asked = self._users_by(
+            "email", [s.invitee_email for s in shares if s.via_handle]
+        )
         views = []
-        for share in map(_row_to_share, result.fetchall()):
+        for share in shares:
             label, email = share.invitee_email, share.invitee_email
             if share.via_handle:
-                # They asked through a link and never learned the email.
-                owner = self.get_user_by_email(share.invitee_email)
+                owner = asked.get(share.invitee_email)
                 label = share.via_handle
                 if owner:
                     label = owner.seen_by_asker(share.via_handle).public_label
@@ -738,14 +759,20 @@ class UserStore:
             " ORDER BY created_at ASC",
             [user.id, user.id],
         )
+        shares = [_row_to_share(row) for row in result.fetchall()]
+        others = self._users_by(
+            "id", [i for s in shares for i in (s.inviter_user_id, s.invitee_user_id)]
+        )
         views = []
-        for share in map(_row_to_share, result.fetchall()):
-            other_id = (
-                share.invitee_user_id
-                if share.inviter_user_id == user.id
-                else share.inviter_user_id
+        for share in shares:
+            other = others.get(
+                (
+                    share.invitee_user_id
+                    if share.inviter_user_id == user.id
+                    else share.inviter_user_id
+                )
+                or ""
             )
-            other = self.get_user_by_id(other_id) if other_id else None
             if other:
                 email = other.email
                 if share.via_handle and share.inviter_user_id == user.id:
@@ -760,25 +787,30 @@ class UserStore:
         return views
 
     def get_comparison_cards(
-        self, user_id: str, *, lyft: bool = False
+        self, user_id: str
     ) -> list[tuple[User, list[ClipperCard]]]:
         """The viewer plus users linked with them, each with their cards.
 
         The viewer comes first, then linked users in the order they linked.
-        Users without cards are omitted. Nobody else is ever included. Transit
-        and Lyft Bike are raced apart: by default only transit cards, with
-        ``lyft`` only Lyft Bike ones.
+        Users without cards are omitted, and hidden cards are left out. Nobody
+        else is ever included. Three round trips, however many friends.
         """
+        linked = {user_id: None, **dict(self._linked_users(user_id))}
+        users = self._users_by("id", linked)
+        marks = ", ".join("?" * len(linked))
+        rows = self.client.execute(
+            f"SELECT {_CARD_COLUMNS} FROM clipper_cards"
+            f" WHERE user_id IN ({marks}) AND hidden = 0 ORDER BY created_at ASC",
+            list(linked),
+        ).fetchall()
+        cards: dict[str, list[ClipperCard]] = {}
+        for card in map(_row_to_card, rows):
+            cards.setdefault(card.user_id, []).append(card)
         pairs = []
-        for uid, via_handle in [(user_id, None), *self._linked_users(user_id)]:
-            user = self.get_user_by_id(uid)
-            if user is not None and via_handle:
-                user = user.seen_by_asker(via_handle)
-            cards = [
-                c
-                for c in self.get_user_clipper_cards(uid)
-                if (c.kind == "lyft") == lyft
-            ]
-            if user is not None and cards:
-                pairs.append((user, cards))
+        for uid, via_handle in linked.items():
+            user = users.get(uid)
+            if user is None or uid not in cards:
+                continue
+            seen = user.seen_by_asker(via_handle) if via_handle else user
+            pairs.append((seen, cards[uid]))
         return pairs

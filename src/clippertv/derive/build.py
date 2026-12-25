@@ -200,6 +200,9 @@ class Boarding:
     source_ref: str
     end_location: str | None = None
     journey: int = 0
+    # Not the first ride of its journey, and not the first on its operator.
+    transfer: bool = False
+    operator_seen: bool = False
     # Set where a source knows the stations; otherwise resolved from names.
     station_id: str | None = None
     end_station_id: str | None = None
@@ -822,6 +825,8 @@ def from_bikes(
 def add_journeys(boardings: list[Boarding]) -> None:
     """Number journeys: tapped boardings within 120 min of the chain's first one.
 
+    Every boarding after a chain's first is marked a transfer.
+
     Chains run per card, so hiding one card never takes away a journey that
     began on another. A hand-entered ride has only a date, so it is always its
     own journey and never breaks up a chain of taps. So is a bike ride: there
@@ -847,6 +852,7 @@ def add_journeys(boardings: list[Boarding]) -> None:
     n = 0
     card = None
     start: datetime | None = None
+    ridden: set[str] = set()  # operators so far in this chain
     for b in boardings:
         if b.source in alone:
             b.journey = number(b)
@@ -854,8 +860,12 @@ def add_journeys(boardings: list[Boarding]) -> None:
         if b.account_number != card or start is None or b.ts - start > JOURNEY_WINDOW:
             n = number(b)
             start = b.ts
+            ridden = set()
         card = b.account_number
         b.journey = n
+        b.transfer = bool(ridden)
+        b.operator_seen = b.operator in ridden
+        ridden.add(b.operator)
 
 
 def build(

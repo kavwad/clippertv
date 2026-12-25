@@ -55,8 +55,9 @@ def test_to_yearly(ql):
     assert bart.total_fare == pytest.approx(13.65)
 
 
-def test_monthly_trip_counts(ql):
-    assert ql.monthly_trip_counts(["A"]) == [("2026-02", 2), ("2026-03", 3)]
+def test_monthly_rides_by_card(ql):
+    assert ql.monthly_rides_by_card(["A", "C"]) == {"A": {"2026-02": 2, "2026-03": 3}}
+    assert ql.monthly_rides_by_card([]) == {}
 
 
 def test_most_recent_date(ql):
@@ -70,16 +71,16 @@ def rides_ql():
     conn = sqlite3.connect(":memory:")
     migrate(conn)
     rows = [
-        # account, ts, mode, location, end_location, fare, journey
-        ("A", "2026-03-02T08:00:00", "BART", "Fruitvale", "16th St Mission", 4.0, 1),
-        ("A", "2026-03-02T08:40:00", "Muni Bus", "Mission", None, 0.0, 1),
-        ("A", "2026-03-20T18:00:00", "Muni Metro", "Castro", None, 2.5, 2),
-        ("B", "2026-04-01T09:00:00", "Caltrain", "Palo Alto", "4th and King", 0, 3),
+        # account, ts, mode, location, end_location, fare, journey, transfer
+        ("A", "2026-03-02T08:00:00", "BART", "Fruitvale", "16th St Mission", 4.0, 1, 0),
+        ("A", "2026-03-02T08:40:00", "Muni Bus", "Mission", None, 0.0, 1, 1),
+        ("A", "2026-03-20T18:00:00", "Muni Metro", "Castro", None, 2.5, 2, 0),
+        ("B", "2026-04-01T09:00:00", "Caltrain", "Palo Alto", "4th and King", 0, 3, 0),
     ]
     conn.executemany(
         "INSERT INTO boardings (account_number, ts, operator, mode, location,"
-        " end_location, fare, source, source_ref, journey)"
-        " VALUES (?, ?, 'x', ?, ?, ?, ?, 'csv', 'r', ?)",
+        " end_location, fare, source, source_ref, journey, transfer)"
+        " VALUES (?, ?, 'x', ?, ?, ?, ?, 'csv', 'r', ?, ?)",
         rows,
     )
     conn.executemany(
@@ -102,7 +103,6 @@ def test_rides_newest_first_with_transfers(rides_ql):
     rides = rides_ql.rides(["A", "B"])
     assert [r.mode for r in rides] == ["Caltrain", "Muni Metro", "Muni Bus", "BART"]
     assert [r.transfer for r in rides] == [False, False, True, False]
-    assert [r.operator_seen for r in rides] == [False, False, True, False]
     assert rides[-1].end_location == "16th St Mission"
 
 
@@ -121,8 +121,8 @@ def test_rides_filters(rides_ql):
 
 
 def test_operator_ferry_means_all_three_ferries():
-    sql, params = RideFilter(operator="Ferry").where("b")
-    assert "b.operator IN (?, ?, ?)" in sql
+    sql, params = RideFilter(operator="Ferry").where()
+    assert "operator IN (?, ?, ?)" in sql
     assert params == ["SF Bay Ferry", "Golden Gate Ferry", "Treasure Island Ferry"]
     sql, params = RideFilter(operator="BART").where()
     assert "operator = ?" in sql and params == ["BART"]

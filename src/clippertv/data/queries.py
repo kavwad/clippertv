@@ -89,43 +89,42 @@ class RideFilter:
     line: tuple[str, str] | None = None
     trip: tuple[str, str] | None = None
 
-    def where(self, alias: str = "") -> tuple[str, list]:
+    def where(self) -> tuple[str, list]:
         """SQL conditions (joined with AND, leading ' AND ') and their params."""
-        col = f"{alias}." if alias else ""
         sql: list[str] = []
         params: list = []
         if self.start:
-            sql.append(f"{col}ts >= ?")
+            sql.append("ts >= ?")
             params.append(self.start.isoformat())
         if self.end:
-            sql.append(f"{col}ts < ?")
+            sql.append("ts < ?")
             params.append(self.end.isoformat())
         if self.modes:
-            sql.append(f"{col}mode IN ({_placeholders(len(self.modes))})")
+            sql.append(f"mode IN ({_placeholders(len(self.modes))})")
             params.extend(self.modes)
         if self.exclude_modes:
-            sql.append(f"{col}mode NOT IN ({_placeholders(len(self.exclude_modes))})")
+            sql.append(f"mode NOT IN ({_placeholders(len(self.exclude_modes))})")
             params.extend(self.exclude_modes)
         if self.location:
-            sql.append(f"({col}location = ? OR {col}end_location = ?)")
+            sql.append("(location = ? OR end_location = ?)")
             params.extend([self.location, self.location])
         if self.operator == FERRY:
-            sql.append(f"{col}operator IN ({_placeholders(len(FERRIES))})")
+            sql.append(f"operator IN ({_placeholders(len(FERRIES))})")
             params.extend(FERRIES)
         elif self.operator:
-            sql.append(f"{col}operator = ?")
+            sql.append("operator = ?")
             params.append(self.operator)
         if self.station:
-            sql.append(f"({col}station_id = ? OR {col}end_station_id = ?)")
+            sql.append("(station_id = ? OR end_station_id = ?)")
             params.extend([self.station, self.station])
         if self.line:
-            sql.append(f"{col}operator = ? AND {col}route = ?")
+            sql.append("operator = ? AND route = ?")
             params.extend(self.line)
         if self.trip:
             a, b = self.trip
             sql.append(
-                f"(({col}station_id = ? AND {col}end_station_id = ?)"
-                f" OR ({col}station_id = ? AND {col}end_station_id = ?))"
+                "((station_id = ? AND end_station_id = ?)"
+                " OR (station_id = ? AND end_station_id = ?))"
             )
             params.extend([a, b, b, a])
         return "".join(f" AND {c}" for c in sql), params
@@ -194,20 +193,24 @@ class QueryLayer:
             for r in rows
         ]
 
-    def monthly_trip_counts(self, account_numbers: list[str]) -> list[tuple[str, int]]:
-        """Boardings per month, all categories together (comparison chart)."""
+    def monthly_rides_by_card(
+        self, account_numbers: list[str]
+    ) -> dict[str, dict[str, int]]:
+        """Boardings per card and month, all categories together (Friends race)."""
         if not account_numbers:
-            return []
-        ph = _placeholders(len(account_numbers))
+            return {}
         rows = self.conn.execute(
             f"""
-            SELECT period, SUM(boardings) FROM monthly_totals
-            WHERE account_number IN ({ph})
-            GROUP BY period ORDER BY period
+            SELECT account_number, period, SUM(boardings) FROM monthly_totals
+            WHERE account_number IN ({_placeholders(len(account_numbers))})
+            GROUP BY account_number, period
             """,
             account_numbers,
         ).fetchall()
-        return [(r[0], r[1]) for r in rows]
+        by_card: dict[str, dict[str, int]] = defaultdict(dict)
+        for account, period, rides in rows:
+            by_card[account][period] = rides
+        return dict(by_card)
 
     def most_recent_date(self, account_numbers: list[str]) -> str | None:
         """ISO date of the latest boarding."""
@@ -234,59 +237,56 @@ class QueryLayer:
         """
         if not account_numbers:
             return Freshness(None, None, "", pending=False, rebuilt=self.rebuilt())
-        ph = _placeholders(len(account_numbers))
+        mine = ", ".join(["(?)"] * len(account_numbers))
         row = self.conn.execute(
             f"""
+            WITH mine(account_number) AS (VALUES {mine}),
+            cards AS (
+              SELECT c.kind, c.uploaded_at, u.last_fetched_at
+              FROM clipper_cards c LEFT JOIN users u ON u.id = c.user_id
+              WHERE c.account_number IN mine
+            ),
+            newest AS (  -- one index lookup per card, not a scan of its rides
+              SELECT
+                COALESCE((SELECT kind FROM clipper_cards c
+                          WHERE c.account_number = m.account_number), 'clipper')
+                  AS kind,
+                (SELECT DATE(ts) FROM boardings b
+                 WHERE b.account_number = m.account_number
+                 ORDER BY ts DESC LIMIT 1) AS ride
+              FROM mine m
+            )
             SELECT
-              (SELECT MAX(DATE(ts)) FROM boardings
-               WHERE account_number IN ({ph})),
-              (SELECT MIN(u.last_fetched_at)
-               FROM clipper_cards c JOIN users u ON u.id = c.user_id
-               WHERE c.account_number IN ({ph}) AND c.kind = 'clipper'
-                 AND u.last_fetched_at IS NOT NULL),
-              (SELECT MAX(last_seen) FROM raw_csv
-               WHERE account_number IN ({ph})),
-              (SELECT MIN(uploaded_at) FROM clipper_cards
-               WHERE account_number IN ({ph}) AND kind = 'bank'
-                 AND uploaded_at IS NOT NULL),
+              MAX(CASE kind WHEN 'clipper' THEN ride END),
+              MAX(CASE kind WHEN 'bank' THEN ride END),
+              MAX(CASE kind WHEN 'lyft' THEN ride END),
+              COALESCE(
+                (SELECT MIN(last_fetched_at) FROM cards WHERE kind = 'clipper'),
+                (SELECT MAX(last_seen) FROM raw_csv WHERE account_number IN mine)),
+              (SELECT MIN(uploaded_at) FROM cards WHERE kind = 'bank'),
+              (SELECT datetime(MAX(uploaded_at)) FROM cards WHERE kind = 'bank')
+                > COALESCE((SELECT datetime(finished_at) FROM rebuild_log
+                            ORDER BY id DESC LIMIT 1), ''),
               (SELECT COUNT(*) || ':' || COALESCE(SUM(boardings), 0) || ':'
                       || ROUND(COALESCE(SUM(fares + passes + adjustments), 0), 2)
-               FROM monthly_totals WHERE account_number IN ({ph})),
-              EXISTS (
-                SELECT 1 FROM clipper_cards
-                WHERE account_number IN ({ph}) AND kind = 'bank'
-                  AND uploaded_at IS NOT NULL
-                  AND datetime(uploaded_at) > COALESCE(
-                    (SELECT datetime(MAX(finished_at)) FROM rebuild_log), '')
-              ),
-              (SELECT COALESCE(MAX(id), 0) FROM rebuild_log),
-              (SELECT MAX(DATE(ts)) FROM boardings
-               WHERE account_number IN ({ph}) AND account_number NOT IN (
-                 SELECT account_number FROM clipper_cards
-                 WHERE kind IN ('bank', 'lyft'))),
-              (SELECT MAX(DATE(ts)) FROM boardings
-               WHERE account_number IN ({ph}) AND account_number IN (
-                 SELECT account_number FROM clipper_cards WHERE kind = 'bank')),
-              (SELECT MAX(DATE(ts)) FROM boardings
-               WHERE account_number IN ({ph}) AND account_number IN (
-                 SELECT account_number FROM clipper_cards WHERE kind = 'lyft'))
+               FROM monthly_totals WHERE account_number IN mine),
+              (SELECT COALESCE(MAX(id), 0) FROM rebuild_log)
+            FROM newest
             """,
-            account_numbers * 9,
+            account_numbers,
         ).fetchone()
-        recent, fetched, last_seen, uploaded, totals, pending, rebuilt = row[:7]
-        clipper_ride, bank_ride, bike_ride = row[7:]
-        clipper_raw = fetched or last_seen
+        clipper_ride, bank_ride, bike_ride = row[:3]
+        clipper_raw, uploaded, pending, totals, rebuilt = row[3:]
         as_of_raw = clipper_raw or uploaded
-        as_of = datetime.fromisoformat(as_of_raw) if as_of_raw else None
-        version = f"{totals}|{clipper_raw or ''}|{uploaded or ''}"
+        transit_ride = max(clipper_ride or "", bank_ride or "")
         return Freshness(
-            recent or None,
-            as_of,
-            version,
+            max(transit_ride, bike_ride or "") or None,
+            datetime.fromisoformat(as_of_raw) if as_of_raw else None,
+            f"{totals}|{clipper_raw or ''}|{uploaded or ''}",
             pending=bool(pending),
             rebuilt=int(rebuilt or 0),
             newest_ride=(clipper_ride if clipper_raw else bank_ride) or None,
-            newest_transit_ride=max(clipper_ride or "", bank_ride or "") or None,
+            newest_transit_ride=transit_ride or None,
             newest_bike_ride=bike_ride or None,
         )
 
@@ -311,25 +311,26 @@ class QueryLayer:
     ) -> list[tuple[int, float]]:
         """``totals_between`` for several (accounts, start, end), in one round trip."""
         parts: list[str] = []
-        params: list[str] = []
-        for accounts, start, end in groups:
-            ph = _placeholders(len(accounts))
-            cond = f"account_number IN ({ph}) AND ts >= ? AND ts < ?"
+        params: list[Any] = []
+        for i, (accounts, start, end) in enumerate(groups):
+            cond = (
+                f"account_number IN ({_placeholders(len(accounts))})"
+                " AND ts >= ? AND ts < ?"
+            )
             parts.append(
                 f"""
-            (SELECT COUNT(*) FROM boardings WHERE {cond}),
-            (SELECT COALESCE(SUM(fare), 0) FROM boardings WHERE {cond}),
-            (SELECT COALESCE(SUM(amount), 0) FROM purchases
-             WHERE {cond} AND kind IN ('pass', 'adjustment'))"""
+            SELECT {i}, COUNT(*), COALESCE(SUM(fare), 0),
+                   (SELECT COALESCE(SUM(amount), 0) FROM purchases
+                    WHERE {cond} AND kind IN ('pass', 'adjustment'))
+            FROM boardings WHERE {cond}"""
             )
-            params += [*accounts, start.isoformat(), end.isoformat()] * 3
+            params += [*accounts, start.isoformat(), end.isoformat()] * 2
         if not parts:
             return []
-        row = self.conn.execute("SELECT " + ",".join(parts), params).fetchone()
-        return [
-            (int(row[i]), float(row[i + 1]) + float(row[i + 2]))
-            for i in range(0, 3 * len(parts), 3)
-        ]
+        rows = self.conn.execute(
+            " UNION ALL".join(parts) + " ORDER BY 1", params
+        ).fetchall()
+        return [(int(n), float(fares) + float(bought)) for _, n, fares, bought in rows]
 
     def rides(
         self,
@@ -342,32 +343,24 @@ class QueryLayer:
         """Boardings newest first, ``limit`` at a time.
 
         ``before`` is the (ts, id) of the last ride of the previous page. A
-        boarding is a transfer when it is not the first of its journey; that
-        is worked out over all of the cards' rides, before any filter.
+        boarding is a transfer when it is not the first of its journey,
+        whether or not the filter keeps that first one.
         """
         if not account_numbers:
             return []
         ph = _placeholders(len(account_numbers))
-        cond, params = (where or RideFilter()).where("b")
+        cond, params = (where or RideFilter()).where()
         if before:
-            cond += " AND (b.ts < ? OR (b.ts = ? AND b.id < ?))"
+            cond += " AND (ts < ? OR (ts = ? AND id < ?))"
             params += [before[0], before[0], before[1]]
         rows = self.conn.execute(
             f"""
-            WITH ordered AS (
-                SELECT id, ROW_NUMBER() OVER (
-                    PARTITION BY journey ORDER BY ts, id
-                ) AS leg, ROW_NUMBER() OVER (
-                    PARTITION BY journey, operator ORDER BY ts, id
-                ) AS operator_leg
-                FROM boardings WHERE account_number IN ({ph})
-            )
-            SELECT b.id, b.account_number, b.ts, b.operator, b.mode,
-                   b.location, b.end_location, b.route, b.fare, b.source,
-                   b.journey, o.leg > 1, o.operator_leg > 1, b.fare_estimated
-            FROM boardings b JOIN ordered o ON o.id = b.id
-            WHERE 1 = 1{cond}
-            ORDER BY b.ts DESC, b.id DESC
+            SELECT id, account_number, ts, operator, mode, location,
+                   end_location, route, fare, source, journey, transfer,
+                   operator_seen, fare_estimated
+            FROM boardings
+            WHERE account_number IN ({ph}){cond}
+            ORDER BY ts DESC, id DESC
             LIMIT ?
             """,
             [*account_numbers, *params, limit],
@@ -530,7 +523,6 @@ class _Memo:
 _REMEMBERED = (
     "first_period",
     "monthly_by_category",
-    "monthly_trip_counts",
     "totals_by_group",
     "rides",
     "ride_totals",

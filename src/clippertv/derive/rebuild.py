@@ -6,8 +6,8 @@ every row written against a monthly limit.
 
 Runs after every ingest, never from a web request, so the
 dashboard reads either the old totals or the new ones, never a half-written
-mix. The station tables are copied from the reference files shipped with the
-code, and each boarding is tagged with the stations it started and ended at.
+mix. Each boarding is tagged with the stations it started and ended at and
+their published fare, from the reference files shipped with the code.
 
     uv run clippertv-rebuild
 """
@@ -43,13 +43,8 @@ from clippertv.ingest.lyft_bike import (
 )
 from clippertv.stations.aliases import Resolver
 from clippertv.stations.fares import FareTable
-from clippertv.stations.gtfs import Distance, Station, nearest
-from clippertv.stations.reference import (
-    ListFare,
-    read_distances,
-    read_list_fares,
-    read_stations,
-)
+from clippertv.stations.gtfs import Station, nearest
+from clippertv.stations.reference import read_list_fares, read_stations
 
 
 def _ts(text: str) -> datetime:
@@ -258,40 +253,6 @@ def load(db: Database, stations: list[Station] | None = None) -> Built:
     )
 
 
-def _sync_stations(
-    db: Database,
-    stations: list[Station],
-    pairs: list[Distance],
-    fares: list[ListFare],
-) -> int:
-    written = sync_rows(
-        db,
-        "stations",
-        ("station_id", "system", "name", "lat", "lon", "source_id"),
-        [(s.station_id, s.system, s.name, s.lat, s.lon, s.source_id) for s in stations],
-    )
-    written += sync_rows(
-        db,
-        "station_distances",
-        ("from_id", "to_id", "straight_km", "route_km"),
-        [
-            row
-            for d in pairs
-            for row in (
-                (d.from_id, d.to_id, d.straight_km, d.route_km),
-                (d.to_id, d.from_id, d.straight_km, d.route_km),
-            )[: 1 if d.from_id == d.to_id else 2]
-        ],
-    )
-    written += sync_rows(
-        db,
-        "fares",
-        ("system", "effective_from", "from_id", "to_id", "price"),
-        [(f.system, f.effective_from, f.from_id, f.to_id, f.price) for f in fares],
-    )
-    return written
-
-
 def rebuild(db: Database) -> Built:
     """Bring boardings, purchases and monthly_totals up to date with the raw tables.
 
@@ -310,9 +271,9 @@ def rebuild(db: Database) -> Built:
 
 
 def _rebuild(db: Database) -> tuple[Built, int]:
-    stations, pairs, fares = read_stations(), read_distances(), read_list_fares()
+    stations = read_stations()
     resolver = Resolver(stations)
-    table = FareTable(fares)
+    table = FareTable(read_list_fares())
     # Read and priced before the write lock is taken, to hold it only briefly.
     built = load(db, stations)
     ends = [
@@ -323,8 +284,7 @@ def _rebuild(db: Database) -> tuple[Built, int]:
     ]
     with db.transaction():
         lock_for_writing(db, "boardings")
-        written = _sync_stations(db, stations, pairs, fares)
-        written += sync_rows(
+        written = sync_rows(
             db,
             "boardings",
             (
@@ -339,6 +299,8 @@ def _rebuild(db: Database) -> tuple[Built, int]:
                 "source",
                 "source_ref",
                 "journey",
+                "transfer",
+                "operator_seen",
                 "station_id",
                 "end_station_id",
                 "list_fare",
@@ -357,6 +319,8 @@ def _rebuild(db: Database) -> tuple[Built, int]:
                     b.source,
                     b.source_ref,
                     b.journey,
+                    int(b.transfer),
+                    int(b.operator_seen),
                     *stops,
                     table.price(*stops, b.ts.date()),
                     int(b.fare_estimated),

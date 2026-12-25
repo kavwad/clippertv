@@ -124,9 +124,10 @@ def store_rides(db: Database, rides: Sequence[CsvRide]) -> StoreResult:
                 f"UPDATE raw_csv SET {sets}, last_seen = ? WHERE trip_id = ?",
                 [*values[1:], now, values[0]],
             )
-        seen = [tid for tid in existing if tid in latest]
-        for i in range(0, len(seen), _IN_CHUNK):
-            part = seen[i : i + _IN_CHUNK]
+        corrected = {values[0] for values in changed}
+        unchanged = [tid for tid in existing if tid not in corrected]
+        for i in range(0, len(unchanged), _IN_CHUNK):
+            part = unchanged[i : i + _IN_CHUNK]
             marks = ", ".join("?" * len(part))
             db.execute(
                 f"UPDATE raw_csv SET last_seen = ? WHERE trip_id IN ({marks})",

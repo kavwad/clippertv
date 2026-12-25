@@ -5,7 +5,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
 
@@ -377,8 +377,12 @@ def get_comparison_data(
     Only complete months the viewer's own data covers are compared, and a line
     is null, not zero, outside what that person's data covers.
     """
-    transit = _race(user, store, ql, lyft=False)
-    bike = _race(user, store, ql, lyft=True)
+    people = store.get_comparison_cards(user.id)
+    rides = ql.monthly_rides_by_card(
+        sorted({c.account_number for _, cards in people for c in cards})
+    )
+    transit = _race(user, people, rides, lyft=False)
+    bike = _race(user, people, rides, lyft=True)
     if (transit.viewer_rode or bike.viewer_rode) and not (transit.own or bike.own):
         # Their first month isn't over: there is nothing to compare yet.
         return {"labels": [], "datasets": [], "bike": {"labels": [], "datasets": []}}
@@ -399,8 +403,23 @@ class _Race:
     viewer_rode: bool
 
 
-def _race(user: User, store: UserStore, ql: QueryLayer, *, lyft: bool) -> _Race:
-    people = store.get_comparison_cards(user.id, lyft=lyft)
+def _race(
+    user: User,
+    people: list[tuple[User, list[ClipperCard]]],
+    rides: dict[str, dict[str, int]],
+    *,
+    lyft: bool,
+) -> _Race:
+    """The race between ``people``, from each card's ``rides`` by month.
+
+    Transit and Lyft Bike are raced apart: only transit cards count, or with
+    ``lyft`` only Lyft Bike ones.
+    """
+    people = [
+        (person, kept)
+        for person, cards in people
+        if (kept := [c for c in cards if (c.kind == "lyft") == lyft])
+    ]
     today = _today()
     counts: dict[str, list[tuple[str, int]]] = {}
     spans: dict[str, Span] = {}
@@ -412,7 +431,7 @@ def _race(user: User, store: UserStore, ql: QueryLayer, *, lyft: bool) -> _Race:
         for card in cards:
             card_accounts[card.card_name].append(card.account_number)
         for name, accounts in card_accounts.items():
-            counts[name] = ql.monthly_trip_counts(accounts)
+            counts[name] = _monthly_rides(rides, accounts)
             if ridden := _ridden(counts[name]):
                 spans[name] = ridden[0], ridden[-1]
         every = [month for months in counts.values() for month in _ridden(months)]
@@ -422,7 +441,7 @@ def _race(user: User, store: UserStore, ql: QueryLayer, *, lyft: bool) -> _Race:
     own, viewer_rode = None, False
     for rider_user, cards in people:
         label = _rider_label(rider_user, counts)
-        counts[label] = ql.monthly_trip_counts([c.account_number for c in cards])
+        counts[label] = _monthly_rides(rides, [c.account_number for c in cards])
         ridden = _ridden(counts[label])
         span = full_months(ridden, _fetched_day(rider_user, cards), today)
         if span:
@@ -430,6 +449,16 @@ def _race(user: User, store: UserStore, ql: QueryLayer, *, lyft: bool) -> _Race:
         if rider_user.id == user.id:
             own, viewer_rode = span, bool(ridden)
     return _Race(counts, spans, own, viewer_rode)
+
+
+def _monthly_rides(
+    rides: dict[str, dict[str, int]], accounts: list[str]
+) -> list[tuple[str, int]]:
+    """These cards' boardings per month, summed, oldest month first."""
+    months: Counter[str] = Counter()
+    for account in accounts:
+        months.update(rides.get(account, {}))
+    return sorted(months.items())
 
 
 def _ridden(counts: list[tuple[str, int]]) -> list[str]:
