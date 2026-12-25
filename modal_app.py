@@ -251,6 +251,12 @@ def ingest(weekly: bool = False, only: str = "") -> dict[str, int]:
         if alert:
             ev.fail("ingest needs a look", summary=summary)
 
+    # Outside the event above, so a limit we're near is a page of its own.
+    from clippertv.data.db import get_database
+    from clippertv.scheduler.growth import check_growth
+
+    check_growth(get_database())
+
     return {
         "accounts": len(results),
         "new_rows": total_new,
