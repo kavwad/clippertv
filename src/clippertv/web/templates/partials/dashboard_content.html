@@ -66,6 +66,7 @@
             <dd class="delta{% if stats.cost_diff and stats.cost_diff_text == 'more' %} is-up{% elif stats.cost_diff %} is-down{% else %} is-flat{% endif %}" title="{{ change_title(stats.cost_diff, stats.cost_diff_text, '$') }}">{{ change(stats.cost_diff, stats.cost_diff_text, "$") }}</dd>
         </div>
     </dl>
+    <button type="button" class="button button-secondary button-small share-open" data-share="rides:{{ current_period }}">Share</button>
 </header>
 {% set ledger_cols = 1 + (1 if saved_month.saved >= 1 else 0) + (1 if not stats.most_recent_month_is_january else 0) %}
 {% set top_col = color_map.get(stats.most_used_mode, '#006963') %}
@@ -169,4 +170,5 @@
         <p class="text-muted fine-print">Add friends in <a href="/settings#compare">Settings</a>. Only ride counts are shared with friends.</p>
     </div>
 </section>
+<dialog id="share" class="share-dialog" aria-label="Share an image"></dialog>
 {% endif %}

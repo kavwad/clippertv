@@ -241,6 +241,11 @@ def _rides_by_reach(rides: dict[str, int]) -> dict[str, int]:
 _CLIPPER_SYSTEMS = {reach_system(op) for op in OPERATORS.values()}
 
 
+def clipper_systems() -> set[str]:
+    """Every system that takes Clipper, the ferries as one."""
+    return set(_CLIPPER_SYSTEMS)
+
+
 def _steady(routes: list[RouteStat]) -> list[RouteStat]:
     """The routes "Newest" and "New in" draw from. Bike-share dock pairs change
     from ride to ride, so they'd swamp both: they count only when the rider

@@ -43,7 +43,7 @@
 
     <div class="route-overview">
         <section class="route-coverage">
-            <h3 class="table-heading heading-split" title="All time"><span>Your reach</span>{% if routes.systems %}<span class="route-heading-note">{{ routes.systems }} of {{ routes.systems_total }} systems</span>{% endif %}</h3>
+            <h3 class="table-heading heading-split" title="All time"><span>Your reach</span>{% if routes.systems %}<span class="route-heading-note">{{ routes.systems }} of {{ routes.systems_total }} systems <button type="button" class="cell-link share-link" data-share="systems">Share</button></span>{% endif %}</h3>
             <ul>
                 {% for c in routes.collections %}
                 <li{% if loop.index > shown %} class="route-fact-more"{% endif %} style="--mode: {{ agency_color(c.system) }}">
@@ -81,7 +81,7 @@
         {% endif %}
     </div>
 
-    <h3 class="table-heading heading-split"><span>Rides by route</span><span class="route-heading-note">All time</span></h3>
+    <h3 class="table-heading heading-split"><span>Rides by route</span><span class="route-heading-note">All time <button type="button" class="cell-link share-link" data-share="line">Share</button></span></h3>
     <div class="table-container">
         <table class="routes-table" id="routes-table">
             <thead>

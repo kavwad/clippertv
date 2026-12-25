@@ -28,16 +28,20 @@ const charts = {};
 // a sign-in cookie that Access itself no longer takes. Every other path is
 // then bounced to Access's sign-in page, which a fetch() can't follow
 // (another origin), so the page would look fine with its fetched parts
-// silently empty. getJson() reports that bounce as SignedOut.
+// silently empty. getOwn() reports that bounce as SignedOut.
 class SignedOut extends Error {}
 
-async function getJson(url, options = {}) {
+async function getOwn(url, options = {}) {
     const response = await fetch(url, { ...options, redirect: 'manual' });
     if (response.type === 'opaqueredirect' || response.status === 401) {
         throw new SignedOut(url);
     }
     if (!response.ok) throw new Error(response.status);
-    return response.json();
+    return response;
+}
+
+async function getJson(url, options) {
+    return (await getOwn(url, options)).json();
 }
 
 // Sign in again through /login (Access-protected, back to "/" afterwards).
@@ -394,6 +398,101 @@ document.addEventListener('click', (event) => {
     const on = btn.getAttribute('aria-pressed') !== 'true';
     btn.setAttribute('aria-pressed', String(on));
     document.getElementById(btn.dataset.showNew)?.classList.toggle('only-new', on);
+});
+
+// Share dialog: pick an image, then hand it to the phone's share sheet or save
+// it. The image is fetched as soon as it's picked, because browsers only open
+// the share sheet straight from a tap, with the file already in hand.
+let sharedImage = null;
+
+async function showShareImage(dialog, key) {
+    const image = dialog.querySelector('.share-image');
+    const frame = dialog.querySelector('.share-frame');
+    const send = dialog.querySelector('[data-share-send]');
+    const save = dialog.querySelector('[data-share-save]');
+    const failed = dialog.querySelector('.share-failed');
+    const wanted = {};
+    sharedImage = wanted;
+    frame.classList.add('is-loading');
+    failed.hidden = true;
+    send.disabled = true;
+    save.removeAttribute('href');
+    try {
+        const reply = await getOwn('/share.png?key=' + encodeURIComponent(key));
+        const blob = await reply.blob();
+        if (sharedImage !== wanted) return;  // another was picked meanwhile
+        const name = 'clippertv-' + key.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.png';
+        wanted.file = new File([blob], name, { type: 'image/png' });
+        if (image.src) URL.revokeObjectURL(image.src);
+        image.src = URL.createObjectURL(blob);
+        image.alt = dialog.querySelector('select:not([hidden])').selectedOptions[0].text;
+        save.href = image.src;
+        save.download = name;
+        send.hidden = !navigator.canShare?.({ files: [wanted.file] });
+        send.disabled = false;
+    } catch (error) {
+        if (error instanceof SignedOut && signInAgain()) return;
+        if (sharedImage === wanted) failed.hidden = false;
+    } finally {
+        if (sharedImage === wanted) frame.classList.remove('is-loading');
+    }
+}
+
+function pickShareKind(dialog, kind, key) {
+    dialog.querySelectorAll('[data-share-kind]').forEach(btn => {
+        btn.setAttribute('aria-pressed', String(btn.dataset.shareKind === kind));
+    });
+    let shown;
+    dialog.querySelectorAll('select').forEach(select => {
+        select.hidden = select.dataset.kind !== kind;
+        if (!select.hidden) shown = select;
+    });
+    if (key) shown.value = key;
+    showShareImage(dialog, shown.value);
+}
+
+document.body.addEventListener('click', async event => {
+    const open = event.target.closest('[data-share]');
+    const dialog = document.getElementById('share');
+    if (!dialog) return;
+    if (open) {
+        sharedImage = null;
+        try {
+            dialog.innerHTML = await (await getOwn('/partials/share')).text();
+        } catch (error) {
+            if (error instanceof SignedOut) signInAgain();
+            return;
+        }
+        dialog.showModal();
+        const selects = [...dialog.querySelectorAll('select')];
+        if (!selects.length) return;
+        const want = open.dataset.share;
+        const match = selects.find(s => s.dataset.kind === want)
+            || selects.find(s => [...s.options].some(o => o.value === want))
+            || selects[0];
+        const listed = [...match.options].some(o => o.value === want);
+        pickShareKind(dialog, match.dataset.kind, listed ? want : null);
+        return;
+    }
+    // A click on the dialog itself is on the backdrop around its content.
+    if (event.target === dialog || event.target.closest('[data-share-close]')) {
+        dialog.close();
+        return;
+    }
+    const kind = event.target.closest('[data-share-kind]');
+    if (kind) {
+        pickShareKind(dialog, kind.dataset.shareKind);
+        return;
+    }
+    if (event.target.closest('[data-share-send]') && sharedImage?.file) {
+        // Closing the share sheet rejects too; there's nothing to report.
+        navigator.share({ files: [sharedImage.file] }).catch(() => {});
+    }
+});
+
+document.body.addEventListener('change', event => {
+    const select = event.target.closest('#share select');
+    if (select) showShareImage(document.getElementById('share'), select.value);
 });
 
 // Re-init charts after HTMX swaps dashboard content

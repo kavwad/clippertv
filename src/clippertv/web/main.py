@@ -16,6 +16,7 @@ from clippertv.web.rides import router as rides_router
 from clippertv.web.routes import router
 from clippertv.web.same_origin import SameOriginMiddleware
 from clippertv.web.settings_routes import router as settings_router
+from clippertv.web.share import router as share_router
 from clippertv.web.static_files import CachedStaticFiles
 
 logs.configure("web")
@@ -53,6 +54,7 @@ app.include_router(race_router)
 app.include_router(settings_router)
 app.include_router(router)
 app.include_router(rides_router)
+app.include_router(share_router)
 app.include_router(inbound_router)
 
 
