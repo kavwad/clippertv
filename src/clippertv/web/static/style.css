@@ -1199,18 +1199,6 @@ h2 {
     color: var(--clipper);
 }
 
-.chart-hint {
-    margin-top: 10px;
-    font-size: 0.78rem;
-    color: var(--faint);
-    text-align: right;
-}
-
-/* On a touchscreen, tapping a bar only shows its breakdown. */
-@media (hover: none) {
-    .chart-hint { display: none; }
-}
-
 #history {
     -webkit-appearance: none;
     appearance: none;
@@ -2547,7 +2535,6 @@ tbody tr:hover td {
     .chart-header { flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
     .chart-header h2 { width: 100%; font-size: 32px; }
     .chart-panel, .tab-group { margin-top: 32px; }
-    .chart-hint { text-align: center; margin-top: 10px; }
     .metrics button { font-size: 13.5px; padding: 6px 12px; }
     .tabs {
         gap: 18px;
