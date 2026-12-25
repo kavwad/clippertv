@@ -48,11 +48,13 @@
     {%- endif -%}
 {% endmacro %}
 
-{% if import_state == "running" %}
+<div id="import-status">
+{%- if import_state == "running" %}
 <div class="banner banner-info" role="status">Still importing older rides from Clipper{% if back_to_label %}: we've reached back to {{ back_to_label }} so far{% endif %}. This page will continue to update.</div>
 {% elif import_state == "stalled" %}
 <div class="banner banner-warn" role="status">Importing got stuck partway.{% if back_to_label %} We have your rides back to {{ back_to_label }} so far.{% endif %} We'll try again tomorrow morning.</div>
-{% endif %}
+{% endif -%}
+</div>
 <header class="panorama">
     <p class="eyebrow">{{ stats.most_recent_month }} {{ stats.year }}{{ share_icon("rides:" ~ current_period, stats.most_recent_month ~ "’s rides") }}</p>
     <h1{% if rider|length > 6 %} class="long-name"{% endif %}>{{ rider }}’s <em>{{ "rides" if bike_only else "transit" }}</em></h1>

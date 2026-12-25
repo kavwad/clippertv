@@ -5,6 +5,7 @@ import re
 
 import libsql
 import pytest
+from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 
 from clippertv.auth.crypto import CredentialEncryption
@@ -18,7 +19,7 @@ from clippertv.web import auth as web_auth
 from clippertv.web.cf_access import HEADER_NAME, AccessVerifier
 from clippertv.web.deps import get_queries, get_user_store
 from clippertv.web.main import app
-from clippertv.web.templating import static_url
+from clippertv.web.templating import STATIC_DIR, static_url
 from tests.ingest.test_lyft_bike import DOWNLOAD
 
 
@@ -97,6 +98,27 @@ def test_page_carries_charts_rides_and_tables(env, rider):
     # Dashboard reads are batched: each statement is a round trip (the eighth
     # is the Muni lines tab).
     assert db.count <= 8
+
+
+def test_every_part_updated_in_place_is_on_the_page(env, rider):
+    # dashboard.js swaps these selectors by name when new rides land: a renamed
+    # class would quietly stop updating.
+    _store, conn, _db = env
+    conn.execute(
+        "INSERT INTO raw_csv (trip_id, account_number, start_datetime,"
+        " start_location, fare, operator, last_seen) VALUES"
+        " ('r1', '900', '2026-12-04T08:00:00', '51B', 2.5, 'AC Transit',"
+        " '2026-12-19 10:00:00')"
+    )  # a known line, for the Routes tab
+    conn.commit()
+    rebuild(Database(lambda: conn))
+    script = (STATIC_DIR / "dashboard.js").read_text()
+    listed = re.search(r"const LIVE_PARTS = \[(.*?)\];", script, re.S).group(1)
+    parts = set(re.findall(r"'([^']+)'", listed))
+    page = BeautifulSoup(_client(rider).get("/").text, "html.parser")
+    missing = {part for part in parts if len(page.select(part)) != 1}
+    # Only without rides, and only in a filtered rides panel.
+    assert missing == {".empty-state", "#rides .rides-total", "#rides .ride-passes"}
 
 
 def test_headline_says_rides_for_a_lyft_bike_only_rider(env, rider):
