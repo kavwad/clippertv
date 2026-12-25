@@ -81,6 +81,6 @@ def test_a_streak_shows_at_the_top_and_opens_its_image(env, rider):  # noqa: F81
     client = _client(rider)
     page = client.get("/").text
     assert 'data-share-image="streak:days"' in page
-    assert "days in a row" in page
+    assert 'class="streak-line"' in page and "Your best yet" in page
     reply = client.get("/share.png", params={"key": "streak:days"})
     assert reply.status_code == 200
