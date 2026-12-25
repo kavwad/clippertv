@@ -33,6 +33,7 @@ All runtime deps live in `[project.dependencies]` and install with `uv sync`:
 - Auth: `pyjwt` (Cloudflare Access tokens), `cryptography`, `pydantic[email]`
 - HTTP: `requests`, `beautifulsoup4`
 - Web: `fastapi`, `jinja2`, `uvicorn`, `python-multipart`
+- Share images: `resvg-py` (SVG to PNG)
 
 Dev/deploy tooling is in the `dev` dependency-group: `pytest`, `ruff`, `ty`, `modal`.
 
@@ -111,6 +112,12 @@ Counts are boardings (every tap-on, $0 transfers included); journeys are a separ
 - `routes.py` - `summarize()`: a rider's routes on every system (bus lines by code, train/ferry station pairs and Lyft Bike dock pairs either direction), by year, first taken, and how many of each system's lines/stations/docks they've seen, systems ridden of all Clipper systems, top station, BART line badges for station pairs; `top_route()` for a month; feeds the Routes tab and the summary
 - `transfers.py` - `transfer_savings()`: free and reduced-fare transfers priced against the rider's own nearest full fare for the same ride (pass months excluded)
 
+### Share images (`src/clippertv/share/`)
+Posters of a rider's own numbers (1080x1350 PNG), first phase of Wrapped (#41, #45).
+- `build.py` - `ShareData`: what a rider can share (`groups()`) and each image by key (`rides:2026`, `rides:2026-12`, `rides:all`, `systems`, `line:2026:AC Transit:51B`, `line:2026:BART`, `streak:days`, `streak:weeks`). Says "N more than" only when it's more; streaks skip hand-entered rides (placeholder dates)
+- `cards.py` - Pure functions, numbers → SVG. No spending, ride times or station names on any image: a train's usual pair can give away home and work, so trains, ferries and bikes are shared by system
+- `draw.py` - Text fitting, readable colors, SVG → PNG with `resvg-py` and the fonts in `fonts/` only (built by `scripts/build_share_fonts.py`, with `widths.json` for measuring)
+
 ### Authentication (`src/clippertv/auth/`)
 - `crypto.py` - CredentialEncryption (Fernet encryption for Clipper credentials)
 
@@ -125,6 +132,7 @@ Counts are boardings (every tap-on, $0 transfers included); journeys are a separ
 - `settings_routes.py` - Connect or disconnect Clipper, card rename/hide, categories (chips are the categories the rider has ridden), delete account (removes the user, cards, shares and the rides of cards no other user has). Clipper logins from the web are capped per user and overall (`clipper_limit.py`)
 - `routes.py` - Dashboard and API endpoints (reads `monthly_totals` through queries). The headline compares month to date (same days last month) while the data's last fetch falls inside the latest month, whole months otherwise. "Clipper rides through" is the day before the last fetch, or a newer Clipper ride's day (`covered_through()`). Sources go stale separately: a bank card is compared only up to its last upload (`last_month_end()`), and tapping the date lists each source. The page renders everything (chart data, rides panel, tables) in one response from a handful of batched queries; each query is a round trip to Turso, so keep new reads batched (`freshness()`, `totals_for_spans()`). `/api/freshness` gives a per-rider `version` that the open dashboard polls (5 s during an import or a pending upload rebuild, 60 s otherwise, only while visible, idle after 30 min) and reloads on change
 - `rides.py` - Rides feed (an estimated Lyft Bike fare shows as `~$x` with "Estimated"): `/api/rides` (JSON) and `/partials/rides` (HTMX panel), filtered by period, category (`Other` = modes the charts fold away), stop, card, line (`line=AC Transit:6`) and station pair (`trip=a|b`), paged by cursor (25 a page). Unfiltered, it opens on the last 2 days that had rides (at most 8). A filter form (mode, year, month, card, stop) sits on top. Table cells and stops open it via `data-rides`, and so does clicking a chart bar with a mouse (a tap only shows the month's breakdown)
+- `share.py` - `/partials/share` (the Share dialog's choices) and `/share.png?key=` (signed in, own rides only, never cached). The name on an image is the display name, never the email. The dashboard's share icons (`partials/_share.html`) open the dialog at a key via `data-share-image`; `data-share` is the race link's own button. `dashboard.js` fetches the image when it's picked, so the phone's share sheet can open on the tap
 - `static/` - `dashboard.js`, `style.css`, `vendor/` (Chart.js, htmx, served by the app, not a CDN). `static_files.py` caches `?v=` fingerprinted files for a year
 - `templates/` - Jinja2 templates with Chart.js and HTMX
 

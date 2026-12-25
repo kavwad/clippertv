@@ -3384,3 +3384,182 @@ html:not(.can-share) .share-button {
     font-size: 0.875rem;
     text-align: center;
 }
+
+/* ---------- Share dialog ---------- */
+
+.share-dialog {
+    margin: auto;
+    padding: 0;
+    width: min(440px, calc(100vw - 24px));
+    max-height: calc(100dvh - 24px);
+    color: var(--ink);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+}
+
+.share-dialog::backdrop {
+    background: rgb(11 32 43 / .6);
+}
+
+.share-body {
+    display: grid;
+    gap: 12px;
+    padding: 18px 20px 20px;
+}
+
+.share-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.share-head h2 {
+    font: 800 28px/1 "Barlow Condensed", sans-serif;
+    text-transform: uppercase;
+    color: var(--heading);
+}
+
+.share-kinds {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+}
+
+.share-kinds button {
+    padding: 8px 2px;
+    border: 0;
+    background: var(--surface);
+    color: var(--muted);
+    font: 600 13px var(--font);
+    cursor: pointer;
+}
+
+.share-kinds button + button {
+    border-left: 1px solid var(--border);
+}
+
+.share-kinds button[aria-pressed="true"] {
+    background: var(--clipper);
+    color: var(--on-button);
+}
+
+.share-body select {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--ink);
+    /* 16px keeps iOS from zooming in on focus. */
+    font: 500 16px var(--font);
+}
+
+.share-body select[hidden],
+.share-actions [hidden] {
+    display: none;
+}
+
+/* The image keeps its shape and shrinks so the buttons stay on screen. */
+.share-frame {
+    justify-self: center;
+    aspect-ratio: 4 / 5;
+    width: min(100%, calc((100dvh - 330px) * .8));
+    min-width: 200px;
+    background: var(--hairline);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+}
+
+.share-image {
+    display: block;
+    width: 100%;
+    height: auto;
+    transition: opacity 160ms ease;
+}
+
+.share-frame.is-loading .share-image,
+.share-image:not([src]) {
+    opacity: .25;
+}
+
+.share-actions {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 10px;
+}
+
+.share-failed {
+    color: var(--danger);
+}
+
+/* The icon by each part of the dashboard that can be shared. The tap target
+   is bigger than the icon, without making its line of text any taller. */
+.share-icon {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    margin: -12px -10px -12px 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--faint);
+    vertical-align: middle;
+    cursor: pointer;
+    transition: color 160ms ease;
+}
+
+.share-icon .icon {
+    width: 16px;
+    height: 16px;
+}
+
+.share-icon:hover {
+    color: var(--clipper);
+}
+
+.share-icon:focus-visible {
+    outline: 2px solid var(--clipper);
+    outline-offset: -4px;
+}
+
+/* In the corner, level with the label, so neither line has to make room. */
+.ledger-cell {
+    position: relative;
+}
+
+.ledger-cell .share-icon {
+    position: absolute;
+    top: 7px;
+    right: -2px;
+    margin: 0;
+}
+
+.ledger-cell:has(.share-icon) .ledger-label {
+    padding-right: 12px;
+}
+
+@media (max-width: 820px) {
+    .ledger-cell .share-icon {
+        top: 3px;
+    }
+}
+
+/* Beside the month at the top, a little larger and in its color. */
+.eyebrow .share-icon {
+    margin-left: -12px;
+    color: inherit;
+}
+
+.eyebrow .share-icon .icon {
+    width: 19px;
+    height: 19px;
+}
