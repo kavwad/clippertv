@@ -11,3 +11,14 @@
     addEventListener('hashchange', openLinked);
     openLinked();
 })();
+
+// The Show / Hide button inside a password field.
+document.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-show-password]');
+    if (!button) return;
+    const input = document.getElementById(button.getAttribute('aria-controls'));
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    button.textContent = show ? 'Hide' : 'Show';
+    button.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+});

@@ -13,16 +13,22 @@
     </label>
     {% endif %}
     <label class="field">
-        <span class="field-label">Clipper email</span>
+        <span class="field-label">clippercard.com login email</span>
         <input type="email" name="clipper_email"
-               value="{{ clipper_email or user.email }}" required
+               value="{{ clipper_email or '' }}" required
                autocomplete="username" class="input">
     </label>
-    <label class="field">
-        <span class="field-label">Clipper password</span>
-        <input type="password" name="clipper_password" required
-               autocomplete="current-password" class="input">
-    </label>
+    <div class="field">
+        <label class="field-label" for="clipper-password">clippercard.com login password</label>
+        <div class="password-field">
+            <input type="password" name="clipper_password" id="clipper-password" required
+                   autocomplete="current-password" autocapitalize="none"
+                   spellcheck="false" class="input">
+            <button type="button" class="password-toggle" aria-label="Show password"
+                    aria-controls="clipper-password" data-show-password>Show</button>
+        </div>
+        <span class="field-help">Forgot your password? <a href="https://www.clippercard.com/forgot-password" target="_blank" rel="noopener">Reset it on clippercard.com</a>.</span>
+    </div>
     <div class="form-actions">
         <button type="submit" class="button">
             {{ "Update" if clipper_email else "Connect Clipper" }}
