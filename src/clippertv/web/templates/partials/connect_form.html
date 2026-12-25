@@ -17,12 +17,16 @@
         <input type="email" name="clipper_email"
                value="{{ clipper_email or user.email }}" required
                autocomplete="username" class="input">
+        {% if not clipper_email %}
+        <span class="field-help">Use the email for your Clipper account, even if you sign in to ClipperTV with a different one.</span>
+        {% endif %}
     </label>
-    <label class="field">
-        <span class="field-label">Clipper password</span>
-        <input type="password" name="clipper_password" required
+    <div class="field">
+        <label class="field-label" for="clipper-password">Clipper password</label>
+        <input type="password" name="clipper_password" id="clipper-password" required
                autocomplete="current-password" class="input">
-    </label>
+        <span class="field-help">Forgot your password? <a href="https://www.clippercard.com/forgot-password" target="_blank" rel="noopener">Reset it on clippercard.com</a>.</span>
+    </div>
     <div class="form-actions">
         <button type="submit" class="button">
             {{ "Update" if clipper_email else "Connect Clipper" }}
