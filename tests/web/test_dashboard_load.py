@@ -5,6 +5,7 @@ import re
 
 import libsql
 import pytest
+from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 
 from clippertv.auth.crypto import CredentialEncryption
@@ -18,7 +19,7 @@ from clippertv.web import auth as web_auth
 from clippertv.web.cf_access import HEADER_NAME, AccessVerifier
 from clippertv.web.deps import get_queries, get_user_store
 from clippertv.web.main import app
-from clippertv.web.templating import static_url
+from clippertv.web.templating import STATIC_DIR, static_url
 from tests.ingest.test_lyft_bike import DOWNLOAD
 
 
@@ -99,6 +100,27 @@ def test_page_carries_charts_rides_and_tables(env, rider):
     assert db.count <= 8
 
 
+def test_every_part_updated_in_place_is_on_the_page(env, rider):
+    # dashboard.js swaps these selectors by name when new rides land: a renamed
+    # class would quietly stop updating.
+    _store, conn, _db = env
+    conn.execute(
+        "INSERT INTO raw_csv (trip_id, account_number, start_datetime,"
+        " start_location, fare, operator, last_seen) VALUES"
+        " ('r1', '900', '2026-12-04T08:00:00', '51B', 2.5, 'AC Transit',"
+        " '2026-12-19 10:00:00')"
+    )  # a known line, for the Routes tab
+    conn.commit()
+    rebuild(Database(lambda: conn))
+    script = (STATIC_DIR / "dashboard.js").read_text()
+    listed = re.search(r"const LIVE_PARTS = \[(.*?)\];", script, re.S).group(1)
+    parts = set(re.findall(r"'([^']+)'", listed))
+    page = BeautifulSoup(_client(rider).get("/").text, "html.parser")
+    missing = {part for part in parts if len(page.select(part)) != 1}
+    # Only without rides, and only in a filtered rides panel.
+    assert missing == {".empty-state", "#rides .rides-total", "#rides .ride-passes"}
+
+
 def test_headline_says_rides_for_a_lyft_bike_only_rider(env, rider):
     store, conn, _db = env
     assert "’s <em>transit</em>" in _client(rider).get("/").text
@@ -109,6 +131,47 @@ def test_headline_says_rides_for_a_lyft_bike_only_rider(env, rider):
     rebuild(db)
     page = _client(biker).get("/").text
     assert "’s <em>rides</em>" in page
+
+
+def _headline(page: str) -> list[str]:
+    totals = re.search(r'<dl class="totals">(.*?)</dl>', page, re.S).group(1)
+    text = re.sub(
+        r"<[^>]+>", " ", re.sub(r"<dd class=.*?</dd>", " ", totals, flags=re.S)
+    )
+    return text.split()
+
+
+def test_totals_leave_out_lyft_bike_beside_transit(env, rider):
+    store, conn, _db = env
+    before = _headline(_client(rider).get("/").text)
+    db = Database(lambda: conn)
+    store_download(db, rider.id, read_download_bytes(DOWNLOAD.encode()))
+    rebuild(db)
+    # A bike ride in a month without transit doesn't become "this month".
+    conn.execute(
+        "INSERT INTO monthly_totals VALUES (?, '2027-01', 'Lyft Bike', 1, 1, 4, 0, 0)",
+        [f"lyftbike:{rider.id}"],
+    )
+    conn.commit()
+
+    page = _client(rider).get("/").text
+    assert "’s <em>transit</em>" in page
+    # Still December, with the same rides and spending as without the bikes.
+    assert "December 2026" in page
+    after = _headline(page)
+    assert after[: len(before)] == before
+    assert " ".join(after[len(before) :]).startswith("Plus 3 Lyft Bike rides, $")
+
+
+def test_lyft_bike_only_rider_has_their_rides_in_the_totals(env):
+    store, conn, _db = env
+    biker = store.create_user("b@example.com")
+    db = Database(lambda: conn)
+    store_download(db, biker.id, read_download_bytes(DOWNLOAD.encode()))
+    rebuild(db)
+    page = _client(biker).get("/").text
+    assert int(_headline(page)[0]) > 0
+    assert "totals-bike" not in page
 
 
 def test_freshness_moves_when_new_rides_land(env, rider):

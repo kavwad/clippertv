@@ -727,6 +727,23 @@ h2 {
     content: "↓";
 }
 
+/* Lyft Bike isn't in the totals above it, so it's a quiet line under them. */
+.totals .totals-bike {
+    flex-basis: 100%;
+    grid-column: 1 / -1; /* on phones the totals are a grid */
+    display: flex;
+    gap: .35em;
+}
+
+.totals .totals-bike dt,
+.totals .totals-bike dd {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: normal;
+    color: var(--muted);
+}
+
 /* Sits on the right end of the summary rule, cutting into it. */
 .summary .updated {
     position: absolute;
@@ -2975,6 +2992,14 @@ html:not(.can-share) .share-button {
 
     .tab-content.active {
         animation: rise-in 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    /* Swapped in by a quiet update (dashboard.js): no entrance */
+    .is-quiet,
+    .is-quiet::before,
+    .is-quiet *,
+    .is-quiet *::before {
+        animation: none !important;
     }
 
     /* Subtle stagger for first 8 ride rows (refreshes cleanly on HTMX filter swaps) */

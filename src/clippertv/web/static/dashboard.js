@@ -1,11 +1,11 @@
-// Chart.js defaults to match style.css. Chart.js is only loaded on a
-// dashboard that has rides to chart.
+// Chart.js defaults to match style.css. Chart.js is only loaded once a
+// dashboard has rides to chart.
 function chartPalette() {
     const css = getComputedStyle(document.documentElement);
     Chart.defaults.color = css.getPropertyValue('--muted').trim();
     Chart.defaults.borderColor = css.getPropertyValue('--hairline').trim();
 }
-if (window.Chart) {
+function setUpCharts() {
     Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
     Chart.defaults.font.size = 12;
     chartPalette();
@@ -21,8 +21,10 @@ if (window.Chart) {
 // Month labels like "Jan 2025": skip some rather than tilt them
 const monthTicks = { maxRotation: 0, autoSkip: true, autoSkipPadding: 12 };
 
-// Track chart instances for cleanup on rider switch
+// Chart instances by name, to replace or recolor them
 const charts = {};
+// Set by loadCharts(): redraws the activity chart from new data in place.
+let refreshActivity = null;
 
 // "/" is a public path in Cloudflare Access, so the dashboard can render from
 // a sign-in cookie that Access itself no longer takes. Every other path is
@@ -104,6 +106,7 @@ function loadCharts() {
         loadComparisonChart();
     }
     destroyChart('activity');
+    refreshActivity = null;
     const canvas = document.getElementById('activity');
     if (!canvas) return;
     const status = canvas.previousElementSibling;
@@ -122,7 +125,8 @@ function loadCharts() {
     let pointerType = 'mouse';
     canvas.addEventListener('pointerdown', event => { pointerType = event.pointerType; });
 
-    function render() {
+    // quiet: new data under a chart that's already up, so don't regrow it.
+    function render(quiet = false) {
         const source = cache[metric];
         const money = metric === 'costs';
         const format = value => (value < 0 ? '−' : '') + (money ? '$' : '')
@@ -143,6 +147,7 @@ function loadCharts() {
                 ?? (series.stack === 'bike' && transit);
         });
         const sideBar = datasets.some(series => series.stack === 'bike');
+        const animation = matchMedia('(prefers-reduced-motion: reduce)').matches ? false : { duration: 320 };
 
         destroyChart('activity');
         status.hidden = true;
@@ -153,7 +158,7 @@ function loadCharts() {
             data: { labels, datasets },
             options: {
                 maintainAspectRatio: false,
-                animation: matchMedia('(prefers-reduced-motion: reduce)').matches ? false : { duration: 320 },
+                animation: quiet ? false : animation,
                 datasets: { bar: { borderRadius: 2, maxBarThickness: 42, categoryPercentage: sideBar ? .82 : .71, barPercentage: sideBar ? 1 : .9 } },
                 interaction: { mode: 'index', intersect: false },
                 // Clicking a bar opens that month's rides in that service;
@@ -223,7 +228,14 @@ function loadCharts() {
                 }
             }
         });
+        if (quiet) charts.activity.options.animation = animation;
     }
+
+    refreshActivity = data => {
+        Object.assign(cache, data);
+        if (charts.activity && cache[metric].labels.length) render(true);
+        else selectMetric(metric);
+    };
 
     async function selectMetric(key) {
         metric = key;
@@ -286,6 +298,9 @@ function loadComparisonChart() {
 }
 
 function raceChart(name, sectionId, data, wide, narrow) {
+    // Already drawn once: this is newer data, so skip the entrance.
+    const quiet = Boolean(charts[name]);
+    destroyChart(name);
     const section = document.getElementById(sectionId);
     section.hidden = false;
     // Months a person's data doesn't cover are null, so their line stops there.
@@ -299,6 +314,7 @@ function raceChart(name, sectionId, data, wide, narrow) {
         data: { labels: data.labels, datasets },
         options: {
             responsive: true,
+            ...(quiet && { animation: false }),
             maintainAspectRatio: true,
             aspectRatio: window.innerWidth < 640 ? narrow : wide,
             elements: {
@@ -504,16 +520,6 @@ document.body.addEventListener('change', event => {
     if (select) showShareImage(document.getElementById('share'), select.value);
 });
 
-// Re-init charts after HTMX swaps dashboard content
-document.body.addEventListener('htmx:afterSwap', function(event) {
-    if (event.detail.target.id === 'dashboard-content') {
-        destroyChart('comparison');
-        destroyChart('bikeComparison');
-        loadCharts();
-        animateHeroNumbers();
-    }
-});
-
 // An HTMX request bounced to Access's sign-in page fails like a dropped
 // connection; ask once more to tell the two apart.
 document.body.addEventListener('htmx:sendError', () => {
@@ -533,8 +539,222 @@ document.body.addEventListener('click', function(event) {
     }
 });
 
+// Quiet updates. When the rider's data changes, fetch the page again and swap
+// in only the parts that came back different, so the scroll position, open
+// tab, chart settings and ride filters all stay as they were.
+const LIVE_PARTS = [
+    '#import-status', '.empty-state',
+    '.panorama .eyebrow', '.panorama h1', '.panorama .totals', '.summary',
+    '#rides .rides-header', '#rides .ride-filters', '#rides .rides-total',
+    '#rides .ride-passes', '#rides .ride-list',
+    '#table-tabs', '#routes',
+];
+// Each part as the server last sent it, before clicks and scripts changed it.
+const sentParts = new Map();
+// The rides panel's own request, once it's been filtered, and whether
+// "Load more" has added to its list.
+let ridesUrl = null;
+let ridesExtended = false;
+
+function rememberParts(within = '') {
+    for (const part of LIVE_PARTS) {
+        if (!part.startsWith(within)) continue;
+        sentParts.set(part, document.querySelector(part)?.outerHTML);
+    }
+}
+
+document.body.addEventListener('htmx:afterSwap', event => {
+    const { target, pathInfo } = event.detail;
+    if (target.id === 'rides') {
+        ridesUrl = pathInfo.finalRequestPath;
+        ridesExtended = false;
+        rememberParts('#rides');
+    } else if (target.matches('.ride-more')) {
+        ridesExtended = true;
+    }
+});
+
+const typingIn = el => {
+    const field = document.activeElement;
+    return Boolean(field?.matches('input, select, textarea') && el.contains(field));
+};
+
+// Bring what the rider had open or expanded in a part over to its new copy.
+function keepState(from, to) {
+    const pairs = selector => {
+        const next = [...to.querySelectorAll(selector)];
+        return [...from.querySelectorAll(selector)]
+            .map((el, i) => [el, next[i]]).filter(([, el]) => el);
+    };
+    if (from.matches('.tab-content')) {
+        to.classList.toggle('active', from.classList.contains('active'));
+    }
+    pairs('.tab-content').forEach(([a, b]) => {
+        b.classList.toggle('active', a.classList.contains('active'));
+    });
+    pairs('details').forEach(([a, b]) => { b.open = a.open; });
+    pairs('.ride').forEach(([a, b]) => {
+        if (!a.classList.contains('is-open') || a.textContent !== b.textContent) return;
+        b.classList.add('is-open');
+        b.querySelector('.ride-detail').hidden = false;
+        b.querySelector('.ride-toggle').setAttribute('aria-expanded', 'true');
+    });
+    pairs('.route-coverage, .route-systems').forEach(([a, b]) => {
+        b.classList.toggle('show-facts', a.classList.contains('show-facts'));
+    });
+    pairs('[data-show-new]').forEach(([a, b]) => {
+        b.setAttribute('aria-pressed', a.getAttribute('aria-pressed'));
+    });
+    pairs('.routes-table').forEach(([a, b]) => {
+        b.classList.toggle('only-new', a.classList.contains('only-new'));
+        const shown = a.querySelectorAll('tbody tr:not(.route-more)').length;
+        [...b.querySelectorAll('tbody tr')].slice(0, shown)
+            .forEach(row => row.classList.remove('route-more'));
+        if (!b.querySelector('.route-more')) to.querySelector('[data-show-more]')?.remove();
+    });
+}
+
+function swapPart(old, next) {
+    const scrolled = [...old.querySelectorAll('.table-container')].map(el => el.scrollLeft);
+    keepState(old, next);
+    next.classList.add('is-quiet');
+    old.replaceWith(next);
+    next.querySelectorAll('.table-container').forEach((el, i) => {
+        el.scrollLeft = scrolled[i] || 0;
+    });
+    htmx.process(next);
+}
+
+// Hold the section at the top of the screen still while something above it
+// changes height. Safari doesn't do this by itself; browsers that do are told
+// not to, so it isn't done twice.
+function holdScroll(change) {
+    const root = document.documentElement;
+    const section = scrollY > 0 && [...document.querySelectorAll(
+        '.panorama, .summary, .chart-panel, #rides, #dataTabs'
+    )].find(el => el.getBoundingClientRect().bottom > 0);
+    const before = section && section.getBoundingClientRect().top;
+    root.style.overflowAnchor = 'none';
+    change();
+    if (section && section.isConnected) {
+        scrollBy({ top: section.getBoundingClientRect().top - before, behavior: 'instant' });
+    } else if (section) {
+        // .summary is itself a part, so its old copy is gone.
+        const again = document.querySelector('.' + section.classList[0]);
+        if (again) {
+            scrollBy({ top: again.getBoundingClientRect().top - before, behavior: 'instant' });
+        }
+    }
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+        root.style.overflowAnchor = '';
+    }));
+}
+
+function loadScript(src) {
+    return new Promise((resolve, reject) => {
+        const script = Object.assign(document.createElement('script'), { src });
+        script.onload = resolve;
+        script.onerror = reject;
+        document.head.append(script);
+    });
+}
+
+async function getPage(url) {
+    const html = await (await getOwn(url, { cache: 'no-store' })).text();
+    return new DOMParser().parseFromString(html, 'text/html');
+}
+
+// Returns the new #freshness mark, or null to leave it for the next check.
+async function updateDashboard() {
+    const page = await getPage('/');
+    const mark = page.getElementById('freshness');
+    const script = doc => doc.querySelector('script[src*="/dashboard.js"]')?.getAttribute('src');
+    if (!mark || script(page) !== script(document)) {
+        // Signed out, or a new version of the site: start over.
+        location.reload();
+        return null;
+    }
+    // A filtered rides panel is updated from its own request.
+    const filtered = ridesUrl;
+    if (filtered && page.getElementById('rides')) {
+        const rides = (await getPage(filtered)).getElementById('rides');
+        if (rides) page.getElementById('rides').replaceWith(rides);
+    }
+
+    const content = document.getElementById('dashboard-content');
+    const next = page.getElementById('dashboard-content');
+    const differs = part => !document.querySelector(part) !== !page.querySelector(part);
+    if (LIVE_PARTS.some(part => !part.startsWith('#rides') && differs(part))) {
+        // A different page altogether: the first rides have arrived.
+        if (typingIn(content) || document.getElementById('share')?.open) return null;
+        const chartScript = page.querySelector('script[src*="/vendor/chart"]');
+        if (chartScript && !window.Chart) {
+            await loadScript(chartScript.getAttribute('src'));
+            setUpCharts();
+        }
+        Object.keys(charts).forEach(destroyChart);
+        content.replaceChildren(...next.childNodes);
+        ridesUrl = null;
+        ridesExtended = false;
+        rememberParts();
+        htmx.process(content);
+        if (window.Chart) loadCharts();
+        animateHeroNumbers();
+        return mark;
+    }
+
+    const imported = document.getElementById('freshness').dataset.import === 'running'
+        && !mark.dataset.import;
+    holdScroll(() => {
+        // Filters changed while this was loading: the panel is newer than it.
+        const parts = LIVE_PARTS.filter(part => !part.startsWith('#rides') || filtered === ridesUrl);
+        if (parts.some(part => part.startsWith('#rides') && differs(part))) {
+            const rides = document.getElementById('rides');
+            if (!typingIn(rides)) {
+                swapPart(rides, page.getElementById('rides'));
+                ridesExtended = false;
+                rememberParts('#rides');
+            }
+        } else {
+            for (const part of parts) {
+                const old = document.querySelector(part);
+                const fresh = page.querySelector(part);
+                if (!old || fresh.outerHTML === sentParts.get(part)) continue;
+                if (part === '#rides .ride-list' && ridesExtended) continue;
+                if (typingIn(old)) continue;
+                sentParts.set(part, fresh.outerHTML);
+                swapPart(old, fresh);
+            }
+        }
+        // Say it's done where the progress was, rather than closing the gap.
+        const status = document.getElementById('import-status');
+        if (imported && status && !status.children.length) {
+            const done = Object.assign(document.createElement('div'), {
+                className: 'banner banner-info',
+                textContent: 'All your Clipper rides are in!',
+            });
+            done.setAttribute('role', 'status');
+            status.replaceChildren(done);
+        }
+    });
+
+    const data = document.getElementById('chart-data');
+    const newData = page.getElementById('chart-data');
+    if (data && newData && data.textContent !== newData.textContent) {
+        data.textContent = newData.textContent;
+        refreshActivity?.(JSON.parse(newData.textContent));
+    }
+    // Friends loads when its tab opens; have it load again.
+    const friends = document.getElementById('comparison');
+    if (friends?.dataset.loaded) {
+        delete friends.dataset.loaded;
+        if (friends.classList.contains('active')) loadComparisonChart();
+    }
+    return mark;
+}
+
 // Keep an open dashboard current. It checks /api/freshness when the tab
-// comes back into view and every so often while it's on screen, and reloads
+// comes back into view and every so often while it's on screen, and updates
 // when the rider's data has changed: after the morning import, a bank-card
 // upload's rebuild, or each month a first import adds. Checks come every few
 // seconds while an import or an upload's rebuild is under way. A tab left
@@ -545,21 +765,13 @@ const SLOW_CHECK = 60000;
 const IDLE_AFTER = 30 * 60000;
 
 function watchFreshness() {
-    const mark = document.getElementById('freshness');
-    if (!mark) return;
-    const version = mark.dataset.version;
-    const importing = mark.dataset.import === 'running';
-    const backTo = mark.dataset.backTo || null;
-    let busy = importing || Boolean(mark.dataset.pending);
+    const shown = () => document.getElementById('freshness').dataset;
+    if (!document.getElementById('freshness')) return;
+    let busy = shown().import === 'running' || Boolean(shown().pending);
+    let checking = false;
     let lastActive = Date.now();
     let lastCheck = Date.now();
     let timer = null;
-
-    // Don't pull the page out from under someone using a control.
-    const editing = () => {
-        const el = document.activeElement;
-        return el && el.matches('input, select, textarea');
-    };
 
     function schedule() {
         clearTimeout(timer);
@@ -570,20 +782,23 @@ function watchFreshness() {
     }
 
     async function check() {
+        if (checking) return;
+        checking = true;
         lastCheck = Date.now();
         try {
             const now = await getJson('/api/freshness', { cache: 'no-store' });
-            const changed = now.version !== version
-                || (importing && (now.state !== 'running' || now.back_to !== backTo));
-            if (changed && !editing()) {
-                location.reload();
-                return;
-            }
-            busy = now.state === 'running' || now.pending || changed;
+            const { version, import: state, backTo } = shown();
+            const changed = now.version !== version || (state === 'running'
+                && (now.state !== 'running' || (now.back_to || '') !== backTo));
+            const mark = changed && await updateDashboard();
+            if (mark) document.getElementById('freshness').replaceWith(mark);
+            busy = now.state === 'running' || now.pending || (changed && !mark);
         } catch (error) {
             // Signed out: sign in again, which comes back to a fresh page.
             if (error instanceof SignedOut && signInAgain()) return;
             // A dropped request: try again next time.
+        } finally {
+            checking = false;
         }
         schedule();
     }
@@ -701,7 +916,11 @@ function bindScrollParallax() {
 }
 
 // Scripts are deferred: the page has been parsed by the time this runs.
-if (window.Chart) loadCharts();
+rememberParts();
+if (window.Chart) {
+    setUpCharts();
+    loadCharts();
+}
 animateHeroNumbers();
 bindScrollParallax();
 bindScrollReveals();

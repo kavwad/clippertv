@@ -48,11 +48,13 @@
     {%- endif -%}
 {% endmacro %}
 
-{% if import_state == "running" %}
+<div id="import-status">
+{%- if import_state == "running" %}
 <div class="banner banner-info" role="status">Still importing older rides from Clipper{% if back_to_label %}: we've reached back to {{ back_to_label }} so far{% endif %}. This page will continue to update.</div>
 {% elif import_state == "stalled" %}
 <div class="banner banner-warn" role="status">Importing got stuck partway.{% if back_to_label %} We have your rides back to {{ back_to_label }} so far.{% endif %} We'll try again tomorrow morning.</div>
-{% endif %}
+{% endif -%}
+</div>
 <header class="panorama">
     <p class="eyebrow">{{ stats.most_recent_month }} {{ stats.year }}{{ share_icon("rides:" ~ current_period, stats.most_recent_month ~ "’s rides") }}</p>
     <h1{% if rider|length > 6 %} class="long-name"{% endif %}>{{ rider }}’s <em>{{ "rides" if bike_only else "transit" }}</em></h1>
@@ -66,6 +68,12 @@
             <dt><b data-countup>${{ "{:,.0f}".format(stats.cost_this_month) }}</b> spent{% if stats.so_far %} so far{% endif %}</dt>
             <dd class="delta{% if stats.cost_diff and stats.cost_diff_text == 'more' %} is-up{% elif stats.cost_diff %} is-down{% else %} is-flat{% endif %}" title="{{ change_title(stats.cost_diff, stats.cost_diff_text, '$') }}">{{ change(stats.cost_diff, stats.cost_diff_text, "$") }}</dd>
         </div>
+        {% if bike_month %}
+        <div class="totals-bike">
+            <dt>Plus</dt>
+            <dd><button type="button" class="cell-link" data-rides="{{ {'category': 'Lyft Bike', 'period': current_period}|urlencode }}" title="Lyft Bike rides {{ stats.month_phrase }}">{{ bike_month[0] }} Lyft Bike {{ "ride" if bike_month[0] == 1 else "rides" }}, ${{ "{:,}".format(bike_month[1]) }}</button></dd>
+        </div>
+        {% endif %}
     </dl>
 </header>
 {% set ledger_cols = 1 + (1 if saved_month.saved >= 1 else 0) + (1 if not stats.most_recent_month_is_january else 0) %}
@@ -115,6 +123,7 @@
             {{ share_icon("rides:" ~ stats.year, "your " ~ stats.year) }}
         </div>
         <span class="ledger-sub ledger-meta"><span>${{ "{:,}".format(yearly_cost_total) }} spent</span>{% if saved_year.saved >= 1 %}<span>${{ "{:,.0f}".format(saved_year.saved) }} saved</span>{% endif %}</span>
+        {% if bike_year %}<span class="ledger-sub">Plus {{ "{:,}".format(bike_year[0]) }} Lyft Bike {{ "ride" if bike_year[0] == 1 else "rides" }}</span>{% endif %}
     </div>
     {% endif %}
 </div>

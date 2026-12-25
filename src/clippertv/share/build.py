@@ -14,6 +14,7 @@ from clippertv.analytics.routes import (
     summarize,
 )
 from clippertv.config import config
+from clippertv.derive.modes import LYFT_BIKE
 from clippertv.share import cards
 
 MIN_DAYS = 3  # shorter runs aren't a streak worth posting
@@ -73,6 +74,9 @@ class ShareData:
     [start, end), for comparing a year or month still under way.
     ``whole`` is False when a source stops before ``today`` (a bank card not
     uploaded lately), so an unfinished period can't be compared fairly.
+
+    Ride totals leave out Lyft Bike, which has a line image of its own, unless
+    it's all they ride; ``days`` and ``rides_between`` should do the same.
     """
 
     def __init__(
@@ -91,8 +95,9 @@ class ShareData:
         self.today = today
         self.rides_between = rides_between
         self.whole = whole
+        self._counted = [r for r in rows if r[0] != LYFT_BIKE] or rows
         self._totals: dict[str, int] = defaultdict(int)
-        for _op, _mode, _route, _a, _b, month, rides, _first in rows:
+        for _op, _mode, _route, _a, _b, month, rides, _first in self._counted:
             self._totals[month] += rides
             self._totals[month[:4]] += rides
             self._totals[ALL] += rides
@@ -158,7 +163,7 @@ class ShareData:
         if not total:
             return None
         by_system: dict[str, int] = defaultdict(int)
-        for op, _mode, _route, _a, _b, month, rides, _first in self.rows:
+        for op, _mode, _route, _a, _b, month, rides, _first in self._counted:
             if period == ALL or month.startswith(period):
                 by_system[op] += rides
         if period == ALL:
