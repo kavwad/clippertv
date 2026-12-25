@@ -113,6 +113,18 @@
             });
         });
 
+        // Edit buttons: <button data-edit> unlocks its form's read-only field;
+        // style.css then swaps the buttons.
+        document.addEventListener('click', (e) => {
+            const form = e.target.closest('[data-edit]')?.form;
+            if (!form) return;
+            const field = form.querySelector('[readonly]');
+            form.classList.add('is-editing');
+            field.readOnly = false;
+            field.focus();
+            field.select();
+        });
+
         // Share buttons: <button data-share="url">, shown where the device
         // has a share sheet (style.css hides them otherwise).
         document.documentElement.classList.toggle('can-share', !!navigator.share);

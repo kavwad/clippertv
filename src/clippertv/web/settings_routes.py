@@ -152,9 +152,9 @@ def save_name(
     store: UserStore = Depends(get_user_store),
     name: str = Form(""),
 ):
-    """Save the display name other people see on Comparison."""
-    store.update_user_name(user.id, name[:50])
-    return Response(status_code=204)
+    """Save the first name friends see; reload if it renamed the race link."""
+    renamed = store.set_first_name(user, name)
+    return Response(status_code=204, headers={"HX-Refresh": "true"} if renamed else {})
 
 
 @router.post("/sharing/link", response_class=HTMLResponse)
@@ -164,8 +164,10 @@ def save_race_link(
     store: UserStore = Depends(get_user_store),
     handle: str = Form(""),
 ):
-    """Choose the name in the rider's race link, or turn the link off."""
+    """Choose the name in the rider's race link."""
     try:
+        if not handle.strip():
+            raise HandleError("Enter a name for your link.")
         store.set_handle(user.id, handle)
     except HandleError as e:
         return templates.TemplateResponse(
@@ -178,6 +180,39 @@ def save_race_link(
                 "handle_tried": handle.strip()[:40],
             },
         )
+    return _render_sharing(request, store, store.get_user_by_id(user.id) or user)
+
+
+@router.get("/sharing", response_class=HTMLResponse)
+def sharing(
+    request: Request,
+    user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
+):
+    """The friends section as it stands (Cancel, while editing the link)."""
+    return _render_sharing(request, store, user)
+
+
+@router.post("/sharing/link/off", response_class=HTMLResponse)
+def turn_race_link_off(
+    request: Request,
+    user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
+):
+    """Turn the race link off. Friends already added stay."""
+    store.set_handle(user.id, "")
+    return _render_sharing(request, store, store.get_user_by_id(user.id) or user)
+
+
+@router.post("/sharing/link/on", response_class=HTMLResponse)
+def turn_race_link_on(
+    request: Request,
+    user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
+):
+    """Give a rider whose link is off a new one, named for their first name."""
+    if not user.handle:
+        store.claim_handle(user.id, user.name or "")
     return _render_sharing(request, store, store.get_user_by_id(user.id) or user)
 
 
@@ -289,9 +324,16 @@ def connect_clipper(
     store: UserStore = Depends(get_user_store),
     clipper_email: str = Form(...),
     clipper_password: str = Form(...),
+    name: str = Form(""),
     limiter: LoginLimiter = Depends(get_login_limiter),
 ):
-    """Connect (or reconnect) the user's Clipper account and find their cards."""
+    """Connect (or reconnect) the user's Clipper account and find their cards.
+
+    A new rider gives their first name in the same form; it's kept even if
+    Clipper turns the sign-in away.
+    """
+    if name.strip() and not user.name:
+        store.set_first_name(user, name)
     if not limiter.allow(user.id):
         return _error_banner(request, _TOO_MANY)
     try:

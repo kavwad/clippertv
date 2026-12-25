@@ -2223,7 +2223,7 @@ tbody tr:hover td {
 .race-link-field {
     display: flex;
     align-items: baseline;
-    flex: 1 1 16rem;
+    flex: 1 1 20rem; /* a row of its own on phones, buttons below */
     min-width: 0;
     max-width: 26rem;
     padding: 0.55rem 0.75rem;
@@ -2252,9 +2252,39 @@ tbody tr:hover td {
     font: inherit;
 }
 
+.race-link-form {
+    margin-top: 0.5rem;
+}
+
+.race-link-field:has([readonly]) {
+    background: var(--hairline);
+}
+
+/* Edit, Copy and Share; Save and Cancel while the name is being edited. */
+.race-link-form:not(.is-editing) [data-editing],
+.race-link-form.is-editing :is([data-edit], [data-copy], [data-share]) {
+    display: none;
+}
+
+.settings-section .race-link-off {
+    margin-top: 0.25rem;
+    padding-left: 0;
+    border: 0;
+    text-decoration: underline;
+}
+
+.settings-section .race-link-off:hover {
+    background: none;
+}
+
 /* Only where the device has a share sheet (base.html sets the class). */
 html:not(.can-share) .share-button {
     display: none;
+}
+
+.race-actions .input {
+    flex: 1 0 100%;
+    max-width: 20rem;
 }
 
 .race-actions {
