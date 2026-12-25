@@ -111,6 +111,47 @@ def test_headline_says_rides_for_a_lyft_bike_only_rider(env, rider):
     assert "’s <em>rides</em>" in page
 
 
+def _headline(page: str) -> list[str]:
+    totals = re.search(r'<dl class="totals">(.*?)</dl>', page, re.S).group(1)
+    text = re.sub(
+        r"<[^>]+>", " ", re.sub(r"<dd class=.*?</dd>", " ", totals, flags=re.S)
+    )
+    return text.split()
+
+
+def test_totals_leave_out_lyft_bike_beside_transit(env, rider):
+    store, conn, _db = env
+    before = _headline(_client(rider).get("/").text)
+    db = Database(lambda: conn)
+    store_download(db, rider.id, read_download_bytes(DOWNLOAD.encode()))
+    rebuild(db)
+    # A bike ride in a month without transit doesn't become "this month".
+    conn.execute(
+        "INSERT INTO monthly_totals VALUES (?, '2027-01', 'Lyft Bike', 1, 1, 4, 0, 0)",
+        [f"lyftbike:{rider.id}"],
+    )
+    conn.commit()
+
+    page = _client(rider).get("/").text
+    assert "’s <em>transit</em>" in page
+    # Still December, with the same rides and spending as without the bikes.
+    assert "December 2026" in page
+    after = _headline(page)
+    assert after[: len(before)] == before
+    assert " ".join(after[len(before) :]).startswith("Plus 3 Lyft Bike rides, $")
+
+
+def test_lyft_bike_only_rider_has_their_rides_in_the_totals(env):
+    store, conn, _db = env
+    biker = store.create_user("b@example.com")
+    db = Database(lambda: conn)
+    store_download(db, biker.id, read_download_bytes(DOWNLOAD.encode()))
+    rebuild(db)
+    page = _client(biker).get("/").text
+    assert int(_headline(page)[0]) > 0
+    assert "totals-bike" not in page
+
+
 def test_freshness_moves_when_new_rides_land(env, rider):
     _store, conn, _db = env
     client = _client(rider)

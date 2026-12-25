@@ -727,6 +727,23 @@ h2 {
     content: "↓";
 }
 
+/* Lyft Bike isn't in the totals above it, so it's a quiet line under them. */
+.totals .totals-bike {
+    flex-basis: 100%;
+    grid-column: 1 / -1; /* on phones the totals are a grid */
+    display: flex;
+    gap: .35em;
+}
+
+.totals .totals-bike dt,
+.totals .totals-bike dd {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: normal;
+    color: var(--muted);
+}
+
 /* Sits on the right end of the summary rule, cutting into it. */
 .summary .updated {
     position: absolute;
@@ -2042,6 +2059,28 @@ tbody tr:hover td {
     outline: none;
     border-color: var(--clipper);
     box-shadow: 0 0 0 3px var(--clipper-wash);
+}
+
+.password-field {
+    position: relative;
+}
+
+.password-field .input {
+    padding-right: 4rem;
+}
+
+.password-toggle {
+    position: absolute;
+    inset: 0 0 0 auto;
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: var(--clipper);
+    background: none;
+    border: none;
+    border-radius: var(--radius-sm);
+    padding: 0 0.75rem;
+    cursor: pointer;
 }
 
 .form-actions {

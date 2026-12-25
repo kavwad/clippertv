@@ -103,6 +103,8 @@ that filled them is in git history (`src/clippertv/ingest/backfill.py`, removed 
 Fares are published adult fares (GTFS v1 rules; the cheapest that applies). A refresh adds a snapshot only when prices change, dated by the feed's first service day: correct `effective_from` in `fares.csv` to the agency's announced date. Golden Gate Ferry fares aren't in its feed. Rides before a system's first snapshot get no `list_fare`. Pre-2026 snapshots came from archived feeds; see the `fares.py` docstring for their dates and the Caltrain Clipper discount.
 Muni and buses get no station: Clipper records only the tap-on stop, often just the line.
 
+Totals are transit: a plain "rides" or "spent" number (headline, year to date, share images, streaks) leaves out Lyft Bike, which appears only under its own name ("Plus 22 Lyft Bike rides", per-mode tables, rides by system, its own race on Friends). A rider with no transit rides at all has their bike rides counted everywhere. The rides feed lists everything.
+
 Counts are boardings (every tap-on, $0 transfers included); journeys are a separate count. Spend = fares + passes + adjustments; reloads fund fares and are not spend.
 
 ### Analytics (`src/clippertv/analytics/`)

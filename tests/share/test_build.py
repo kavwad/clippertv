@@ -136,3 +136,22 @@ def test_a_short_history_has_no_skyline():
     data, _ = _data([_row("BART", "2026-11", 7), _row("BART", "2026-12", 5)])
     assert data.svg("months") is None
     assert "months" not in [c.key for g in data.groups() for c in g.choices]
+
+
+def test_totals_leave_out_lyft_bike_beside_transit():
+    bike = _row("Lyft Bike", "2026-11", 30)
+    data, _ = _data([_row("BART", "2026-11", 12), bike])
+    text = _text(data.svg("rides:2026-11"))
+    assert "12" in text and "42" not in text and "Lyft Bike" not in text
+    # It keeps an image of its own.
+    assert "30" in _text(data.svg("line:2026:Lyft Bike"))
+
+    alone, _ = _data([bike])
+    assert "30" in _text(alone.svg("rides:2026-11"))
+
+
+def test_skyline_leaves_out_lyft_bike():
+    rides = [_row("BART", f"2026-{m}", 5) for m in ("10", "11", "12")]
+    data, _ = _data([*rides, _row("Lyft Bike", "2026-11", 30)])
+    text = _text(data.svg("months"))
+    assert "15" in text and "35" not in text
