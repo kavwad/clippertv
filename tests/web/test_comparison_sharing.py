@@ -143,6 +143,31 @@ def test_invite_accept_then_both_see_each_other(store, people):
     assert _labels(_client(store, carol)) == ["Card 1"]
 
 
+def test_friends_are_compared_over_the_viewers_months_only(store, people):
+    alice, bob, _ = people
+    new = _connected_user(store, "new@example.com")  # fetched December 1
+    store.discover_and_sync_cards(new.id, ["444"])
+    _add_trips(store, "444", ["2026-02", "2026-04"])
+    for friend in (alice, bob):
+        store.invite_to_compare(new, friend.email)
+        [invite] = store.get_incoming_invites(friend)
+        store.accept_invite(friend, invite.share.id)
+    store.record_fetch_success(bob.id, datetime(2026, 4, 10, 13))
+
+    data = _client(store, new).get("/api/comparison").json()
+    # Alice and Bob rode in January too, but the viewer's data starts later.
+    assert (data["labels"][0], data["labels"][-1]) == ("Feb 2026", "Nov 2026")
+    lines = {d["label"]: d["data"] for d in data["datasets"]}
+    assert lines["New"] == [1, 0, 1] + [0] * 7
+    assert lines["Alice"] == [1] + [None] * 9  # nothing known after February
+    assert lines["Bob"] == [1, 0, 0] + [None] * 7  # fetched into April
+
+    # Alice sees her own months, where the new rider's line starts late.
+    data = _client(store, alice).get("/api/comparison").json()
+    assert data["labels"] == ["Jan 2026", "Feb 2026"]
+    assert [d["data"] for d in data["datasets"]] == [[1, 1], [None, 1]]
+
+
 def test_labels_never_expose_email(store, people):
     alice, bob, _ = people
     store.update_user_name(bob.id, "Alice")  # collides with alice's label

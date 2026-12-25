@@ -288,9 +288,15 @@ function loadComparisonChart() {
 function raceChart(name, sectionId, data, wide, narrow) {
     const section = document.getElementById(sectionId);
     section.hidden = false;
+    // Months a person's data doesn't cover are null, so their line stops there.
+    // One month alone draws no line, so it gets a dot.
+    const datasets = data.datasets.map(series => ({
+        ...themedSeries(series),
+        pointRadius: series.data.filter(count => count !== null).length === 1 ? 4 : 0,
+    }));
     charts[name] = new Chart(section.querySelector('canvas'), {
         type: 'line',
-        data: { labels: data.labels, datasets: data.datasets.map(themedSeries) },
+        data: { labels: data.labels, datasets },
         options: {
             responsive: true,
             maintainAspectRatio: true,

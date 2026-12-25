@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from clippertv.analytics.categories import collapse_categories
-from clippertv.analytics.comparison import align_riders
+from clippertv.analytics.comparison import align_riders, rider_span, viewer_window
 from clippertv.analytics.routes import summarize as summarize_routes
 from clippertv.analytics.routes import top_route
 from clippertv.analytics.summary import (
@@ -318,62 +318,81 @@ def get_comparison_data(
     With no links yet, falls back to comparing the viewer's own cards, one
     line per card name. Transit is the top level; Lyft Bike is a race of its
     own under ``bike``, and a person keeps their color in both.
+
+    Only months the viewer's own data covers are compared, and a line is null,
+    not zero, outside what that person's data covers.
     """
+    transit = _race(user, store, ql, lyft=False)
+    bike = _race(user, store, ql, lyft=True)
     colors: dict[str, str] = {}
-    transit = _comparison_chart(user, store, ql, colors, lyft=False)
-    return {**transit, "bike": _comparison_chart(user, store, ql, colors, lyft=True)}
+    return {
+        **_race_chart(transit, viewer_window(transit.own, bike.own), colors),
+        "bike": _race_chart(bike, viewer_window(bike.own, transit.own), colors),
+    }
 
 
-def _comparison_chart(
-    user: User,
-    store: UserStore,
-    ql: QueryLayer,
-    colors: dict[str, str],
-    *,
-    lyft: bool,
-) -> dict:
-    """One comparison chart's labels and datasets; ``colors`` is shared."""
+@dataclasses.dataclass(frozen=True)
+class _Race:
+    """One race's monthly counts by line, the viewer's (if any) first."""
+
+    counts: dict[str, list[tuple[str, int]]]
+    through: dict[str, str | None]  # last month each line is known to cover
+    own: tuple[str, str] | None  # months the viewer's own data covers
+
+
+def _race(user: User, store: UserStore, ql: QueryLayer, *, lyft: bool) -> _Race:
     people = store.get_comparison_accounts(user.id, lyft=lyft)
-    if not people:
-        return {"labels": [], "datasets": []}
-
-    rider_counts: dict[str, list[tuple[str, int]]] = {}
+    counts: dict[str, list[tuple[str, int]]] = {}
+    through: dict[str, str | None] = {}
     # Alone, transit compares the rider's own cards (one Lyft Bike card each).
+    # A card's line ends with its last ride: it may have been replaced.
     if not lyft and [u.id for u, _ in people] == [user.id]:
         card_accounts: dict[str, list[str]] = defaultdict(list)
         for card in store.get_user_clipper_cards(user.id):
             if card.kind != "lyft":
                 card_accounts[card.card_name].append(card.account_number)
         for name, accounts in card_accounts.items():
-            rider_counts[name] = ql.monthly_trip_counts(accounts)
-    else:
-        for rider_user, accounts in people:
-            label = _rider_label(rider_user, rider_counts)
-            rider_counts[label] = ql.monthly_trip_counts(accounts)
+            counts[name] = ql.monthly_trip_counts(accounts)
+        every = [month for months in counts.values() for month in months]
+        return _Race(counts, through, rider_span(every, None))
 
-    points = align_riders(rider_counts)
-    if not points:
-        return {"labels": [], "datasets": []}
+    own = None
+    for rider_user, accounts in people:
+        label = _rider_label(rider_user, counts)
+        counts[label] = ql.monthly_trip_counts(accounts)
+        # For Lyft Bike, all we know is the newest ride we were sent.
+        through[label] = None if lyft else _covered_month(rider_user)
+        if rider_user.id == user.id:
+            own = rider_span(counts[label], through[label])
+    return _Race(counts, through, own)
 
-    periods = sorted({p.period for p in points})
-    labels = [_format_period(p) for p in periods]
+
+def _covered_month(user: User) -> str | None:
+    """The last month ('YYYY-MM') a rider's Clipper import reaches into."""
+    if user.last_fetched_at is None:
+        return None
+    return f"{covered_through(_local_date(user.last_fetched_at), None):%Y-%m}"
+
+
+def _race_chart(
+    race: _Race, window: tuple[str, str] | None, colors: dict[str, str]
+) -> dict:
+    """One race's labels and datasets for Chart.js; ``colors`` is shared."""
+    periods, series = align_riders(race.counts, through=race.through, window=window)
     datasets = []
-
-    for name in rider_counts:
+    for name, data in series.items():
         color = colors.setdefault(name, RIDER_COLORS[len(colors) % len(RIDER_COLORS)])
-        rider_points = {p.period: p.count for p in points if p.rider_name == name}
         datasets.append(
             {
                 "label": name,
-                "data": [rider_points.get(p, 0) for p in periods],
+                "data": data,
                 "borderColor": color,
                 "backgroundColor": color,
                 "fill": False,
                 "tension": 0.3,
             }
         )
-
-    return {"labels": labels, "datasets": datasets}
+    return {"labels": [_format_period(p) for p in periods], "datasets": datasets}
 
 
 @router.get("/partials/tables", response_class=HTMLResponse)
