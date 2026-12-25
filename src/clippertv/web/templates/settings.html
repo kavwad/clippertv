@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 
-{# One pane shows at a time, picked by the sidebar (tabs on a phone) or by a
-   link to anything inside it, like /settings#bank-cards. #}
+{# Rows show their status and fold the rest away. settings.js opens the one a
+   link points to, like /settings#bank-cards. #}
 {% macro row(id, title, open=false) %}
 <details class="fold" id="{{ id }}"{% if open %} open{% endif %}>
     <summary><span class="fold-main">
@@ -17,17 +17,8 @@
 {% set gmail_waiting = tap.confirm_at and (not tap.last_receipt_at or tap.confirm_at > tap.last_receipt_at) %}
 <h1 class="settings-title">Settings</h1>
 
-<div class="settings" id="settings">
-<nav class="settings-nav" aria-label="Settings">
-    <a href="#rides" data-pane="rides">Rides<span class="nav-dot"><span class="visually-hidden">, needs attention</span></span></a>
-    <a href="#friends" data-pane="friends">Friends<span class="nav-dot"><span class="visually-hidden">, new request</span></span></a>
-    <a href="#dashboard" data-pane="dashboard">Dashboard</a>
-    <a href="#account" data-pane="account">Account</a>
-</nav>
-<div>
-
 <section class="settings-section" id="rides">
-    <h2 class="visually-hidden">Rides</h2>
+    <h2>Rides</h2>
 
     {% call row("clipper-account", "Clipper card", open=not clipper_ok) %}
     <span class="fold-sub">{% if user.needs_reauth %}Password needs updating{% elif clipper_email %}Connected as {{ clipper_email }}{% else %}Not connected{% endif %}</span>
@@ -238,7 +229,7 @@
 </section>
 
 <section class="settings-section" id="friends">
-    <h2 class="visually-hidden">Friends</h2>
+    <h2>Friends</h2>
     <p class="text-muted" id="compare">See who rides more each month. Friends only see your ride totals.</p>
     {% include "partials/sharing.html" %}
     <form hx-post="/settings/name"
@@ -259,7 +250,7 @@
 </section>
 
 <section class="settings-section" id="dashboard">
-    <h2 class="visually-hidden">Dashboard</h2>
+    <h2>Dashboard</h2>
     <h3 class="fold-title">Chart colors</h3>
     <p class="text-muted">Systems you uncheck are grouped into "Other".</p>
     <form hx-post="/settings/categories"
@@ -282,7 +273,7 @@
 </section>
 
 <section class="settings-section" id="account">
-    <h2 class="visually-hidden">Account</h2>
+    <h2>Account</h2>
     <div class="fold-main settings-row">
         <span class="fold-title">Signed in</span>
         <span class="fold-sub">{{ user.email }}</span>
@@ -328,8 +319,5 @@
         </div>
     </details>
 </section>
-
-</div>
-</div>
 <script src="{{ static('settings.js') }}"></script>
 {% endblock %}

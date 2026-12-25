@@ -451,61 +451,19 @@ h2 {
     border-top: 1px solid var(--rule);
 }
 
-.settings {
-    display: grid;
-    grid-template-columns: 24% minmax(0, 1fr);
-    gap: 7%;
-    padding-top: 34px;
+.settings-section {
+    position: relative;
+    padding: 34px 0 44px 31%;
     border-top: 1px solid var(--rule);
 }
 
-.settings-nav {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-}
-
-.settings-nav a {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.5rem 0 0.5rem 0.8rem;
-    border-left: 4px solid transparent;
-    font: 800 26px/1 "Barlow Condensed", sans-serif;
+.settings-section > h2 {
+    position: absolute;
+    left: 0;
+    width: 29%;
+    font: 800 clamp(24px, 2.5vw, 30px)/1 "Barlow Condensed", sans-serif;
     text-transform: uppercase;
-    white-space: nowrap;
-    color: var(--muted);
-}
-
-.settings-nav a:hover {
     color: var(--heading);
-    text-decoration: none;
-}
-
-.settings-nav a[aria-current] {
-    color: var(--heading);
-    border-color: var(--accent);
-}
-
-/* A dot on a tab whose pane has something waiting. Read from the pane
-   itself, so answering a request or uploading clears it. */
-.nav-dot {
-    display: none;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--accent);
-}
-
-.settings:has(#rides .badge-due, #rides .banner-warn) [data-pane="rides"] .nav-dot,
-.settings:has(#sharing [hx-post$="/accept"]) [data-pane="friends"] .nav-dot {
-    display: block;
-}
-
-/* A link to a whole pane stays at the top, with the title and tabs in view. */
-.settings-section,
-#compare {
-    scroll-margin-top: 50rem;
 }
 
 .settings-section > .text-muted,
@@ -599,15 +557,6 @@ h2 {
 
 .fold-body .disclosure {
     margin-top: 0.9rem;
-}
-
-.visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
 }
 
 .panel-title {
@@ -2548,20 +2497,8 @@ html:not(.can-share) .share-button {
         border-left: 1px solid var(--hairline);
         padding-right: 0;
     }
-    .settings { display: block; padding-top: 0; border-top: 0; }
-    .settings-nav {
-        flex-direction: row;
-        justify-content: space-between;
-        max-width: 30rem;
-        margin-bottom: 22px;
-        box-shadow: 0 1px 0 var(--rule);
-    }
-    .settings-nav a {
-        padding: 0.4rem 0 0.5rem;
-        border-left: 0;
-        border-bottom: 4px solid transparent;
-        font-size: clamp(17px, 5.6vw, 22px);
-    }
+    .settings-section { padding: 24px 0 30px; }
+    .settings-section > h2 { position: static; width: auto; margin-bottom: 1rem; }
 }
 
 @media (max-width: 719px) {
