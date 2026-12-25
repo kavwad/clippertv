@@ -1,5 +1,7 @@
 """Data models for ClipperTV."""
 
+from __future__ import annotations
+
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
@@ -32,6 +34,7 @@ class User(BaseModel):
     fetch_failures: int = Field(
         default=0, description="Clipper fetches that have failed in a row"
     )
+    handle: str | None = Field(None, description="Name in their /race/ link")
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -45,6 +48,26 @@ class User(BaseModel):
             return self.name.strip()
         local = self.email.split("@", 1)[0]
         return local.capitalize() if local.isalpha() else local
+
+    @property
+    def race_label(self) -> str:
+        """Label on their public race page: display name, else the handle.
+
+        Anyone can open that page, so nothing from their email shows there.
+        """
+        if self.name and self.name.strip():
+            return self.name.strip()
+        handle = self.handle or "A friend"
+        return handle.capitalize() if handle.isalpha() else handle
+
+    def seen_by_asker(self, via_handle: str) -> User:
+        """This user as shown to someone who asked through their race link.
+
+        That person never learned the email, so a missing display name falls
+        back to the link's name (the old one if the link is now off).
+        """
+        known = self.model_copy(update={"handle": self.handle or via_handle})
+        return known.model_copy(update={"name": known.race_label})
 
 
 class ComparisonShare(BaseModel):
@@ -60,6 +83,9 @@ class ComparisonShare(BaseModel):
     created_at: datetime = Field(
         default_factory=datetime.now, description="Invite timestamp"
     )
+    via_handle: str | None = Field(
+        None, description="Invitee's race link the inviter asked through, if any"
+    )
 
 
 class ShareView(BaseModel):
@@ -67,7 +93,9 @@ class ShareView(BaseModel):
 
     share: ComparisonShare
     other_label: str = Field(..., description="Other person's display label")
-    other_email: str = Field(..., description="Other person's email")
+    other_email: str | None = Field(
+        ..., description="Other person's email; None if this user never learned it"
+    )
 
 
 class ClipperCard(BaseModel):

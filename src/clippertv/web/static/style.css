@@ -2124,6 +2124,51 @@ tbody tr:hover td {
     max-width: 26rem;
 }
 
+/* "clippertv.app/race/" and the name, read as one box. */
+.race-link-field {
+    display: flex;
+    align-items: baseline;
+    flex: 1 1 16rem;
+    min-width: 0;
+    max-width: 26rem;
+    padding: 0.55rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+}
+
+.race-link-field:focus-within {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+
+.race-link-field span {
+    color: var(--muted);
+}
+
+.race-link-field input {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: none;
+    color: var(--ink);
+    font: inherit;
+}
+
+/* Only where the device has a share sheet (base.html sets the class). */
+html:not(.can-share) .share-button {
+    display: none;
+}
+
+.race-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.6rem;
+}
+
 /* ---------- Banners ---------- */
 
 .banner {

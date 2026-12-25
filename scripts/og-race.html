@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<!--
+  Source of src/clippertv/web/static/og-race.jpg, the link preview image for
+  race links. One image for everyone: the page's title carries the name.
+  Rendered at 1200x630 like og-card.html.
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<link rel="stylesheet" href="../src/clippertv/web/static/style.css">
+<style>
+  html, body { width: 1200px; height: 630px; overflow: hidden; }
+  body { display: block; min-height: 0; position: relative; background: #0b202b; color: #fff1d2; }
+  body::after { position: absolute; }
+  svg.lines { position: absolute; inset: 0; }
+  h1 {
+    position: absolute; left: 64px; top: 66px; white-space: nowrap;
+    font: 800 260px/.84 "Barlow Condensed", sans-serif;
+    text-transform: uppercase;
+  }
+  h1 span { color: #ff784e; }
+  footer {
+    position: absolute; left: 64px; right: 64px; bottom: 34px;
+    display: flex; justify-content: space-between; align-items: center;
+    font: 600 28px var(--font);
+  }
+  .brand { margin: 0; gap: 14px; font-size: 46px; color: inherit; }
+  .brand-tv { color: #ff784e; }
+</style>
+</head>
+<body>
+<svg class="lines" width="1200" height="630" fill="none">
+  <g stroke-width="38">
+    <path stroke="#79dacf" d="M-20 372H930"/>
+    <path stroke="#ff784e" d="M-20 434H1085"/>
+    <path stroke="#ffc04d" d="M-20 496H760"/>
+  </g>
+  <g fill="#fffdf7" stroke-width="13">
+    <circle cx="930" cy="372" r="32" stroke="#79dacf"/>
+    <circle cx="1085" cy="434" r="32" stroke="#ff784e"/>
+    <circle cx="760" cy="496" r="32" stroke="#ffc04d"/>
+  </g>
+  <defs>
+    <pattern id="flag" x="1142" y="338" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path fill="#29434e" d="M0 0h48v48H0z"/>
+      <path fill="#fffdf7" d="M24 0h24v24H24zM0 24h24v24H0z"/>
+    </pattern>
+  </defs>
+  <path fill="url(#flag)" d="M1142 338h48v192h-48z"/>
+</svg>
+<h1>Race <span>me</span></h1>
+<footer>
+  <span class="brand">
+    <svg viewBox="0 0 44 36" width="58" height="48" fill="none" stroke-width="4">
+      <path stroke="#79dacf" d="M43 2H18a16 16 0 0 0 0 32h12"/>
+      <path stroke="#ff784e" d="M40.5 7.5H18a10.5 10.5 0 0 0 0 21h15"/>
+      <path stroke="#ffc04d" d="M38 13H18a5 5 0 0 0 0 10h17.5"/>
+    </svg>
+    <span class="brand-name">Clipper<span class="brand-tv">TV</span></span>
+  </span>
+  <span>clippertv.app</span>
+</footer>
+</body>
+</html>

@@ -205,6 +205,7 @@ def dashboard(
     user: User = Depends(require_auth),
     cards: list[ClipperCard] = Depends(all_cards),
     ql: QueryLayer = Depends(get_queries),
+    store: UserStore = Depends(get_user_store),
 ):
     """Render the main dashboard page."""
     shown = [c for c in cards if not c.hidden]
@@ -221,6 +222,7 @@ def dashboard(
     if ctx["stats"] is None:
         # Hidden cards count: "no rides found" is only for an account without.
         ctx["has_cards"] = bool(cards)
+    ctx["race_asks"] = [v.other_label for v in store.get_incoming_invites(user)]
     ctx["import_state"] = import_state(user)
     if ctx["import_state"]:
         back_to = ql.first_period(accounts)

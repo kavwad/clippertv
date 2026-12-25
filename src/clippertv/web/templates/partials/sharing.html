@@ -4,7 +4,7 @@
     {% endif %}
 
     {% if incoming %}
-    <h3 class="subhead">Invites for you</h3>
+    <h3 class="subhead">Wants to race you</h3>
     {% for view in incoming %}
     <div class="list-row">
         <div class="list-row-main">
@@ -23,17 +23,52 @@
     {% endfor %}
     {% endif %}
 
-    <h3 class="subhead">Linked</h3>
+    <h3 class="subhead">Your link</h3>
+    {% if race_url %}
+    <div class="tap-address">
+        <code>{{ race_url.split("://")[-1] }}</code>
+        <button type="button" class="button button-small share-button" data-share="{{ race_url }}">Share</button>
+        <button type="button" class="button button-secondary button-small" data-copy="{{ race_url }}">Copy</button>
+    </div>
+    <p class="text-muted">Send it to as many friends as you like. You'll accept each person here; your dashboard tells you when someone asks.</p>
+    {% else %}
+    <p class="text-muted">Pick a name for your own link, then send it to friends. You'll accept each person before you see each other.</p>
+    {% endif %}
+    {% if handle_error %}
+    <p class="banner banner-error" role="alert">{{ handle_error }}</p>
+    {% endif %}
+    {% if race_url %}
+    <details class="disclosure"{% if handle_error %} open{% endif %}>
+        <summary>Change or turn off your link</summary>
+    {% endif %}
+    <form class="share-invite-form race-link-form"
+          hx-post="/settings/sharing/link"
+          hx-target="#sharing" hx-swap="outerHTML"
+          {% if race_url %}hx-confirm="Your current link will stop working. Continue?"{% endif %}>
+        <label class="race-link-field">
+            <span>{{ race_prefix }}</span>
+            <input type="text" name="handle" maxlength="30" aria-label="Link name"
+                   autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false"
+                   placeholder="yourname" value="{{ handle_tried or user.handle or '' }}"{% if not race_url %} required{% endif %}>
+        </label>
+        <button type="submit" class="button{% if race_url %} button-secondary{% endif %}">{{ "Save" if race_url else "Get my link" }}</button>
+    </form>
+    {% if race_url %}
+    <p class="text-muted fine-print">Leave it blank to turn your link off.</p>
+    </details>
+    {% endif %}
+
+    <h3 class="subhead">Friends</h3>
     {% for view in links %}
     <div class="list-row">
         <div class="list-row-main">
             <strong>{{ view.other_label }}</strong>
-            <span class="list-row-sub">{{ view.other_email }}</span>
+            {% if view.other_email %}<span class="list-row-sub">{{ view.other_email }}</span>{% endif %}
         </div>
         <button class="button-text danger"
                 hx-post="/settings/sharing/{{ view.share.id }}/remove"
                 hx-target="#sharing" hx-swap="outerHTML"
-                hx-confirm="Stop comparing with {{ view.other_label }}? You'll both disappear from each other's Friends tab.">Remove</button>
+                hx-confirm="Stop racing {{ view.other_label }}? You'll both disappear from each other's Friends tab.">Remove</button>
     </div>
     {% else %}
     <p class="text-muted">Nobody yet.</p>
@@ -44,7 +79,7 @@
     {% for view in outgoing %}
     <div class="list-row">
         <div class="list-row-main">
-            <span>{{ view.other_email }}</span>
+            <span>{{ view.other_label }}</span>
         </div>
         <button class="button-text danger"
                 hx-post="/settings/sharing/{{ view.share.id }}/remove"
@@ -53,6 +88,7 @@
     {% endfor %}
     {% endif %}
 
+    <h3 class="subhead">Or invite by email</h3>
     <form class="share-invite-form"
           hx-post="/settings/sharing/invite"
           hx-target="#sharing" hx-swap="outerHTML">

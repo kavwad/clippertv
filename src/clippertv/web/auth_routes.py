@@ -12,6 +12,8 @@ which Access still protects.
 
 from __future__ import annotations
 
+from urllib.parse import quote
+
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
@@ -74,10 +76,18 @@ def signed_out_page(request: Request, status_code: int) -> HTMLResponse:
 
 
 @router.get("/login", response_class=HTMLResponse)
-def login_page(request: Request, user: User | None = Depends(current_user)):
-    """Point unauthenticated visitors at the public, Access-protected URL."""
+def login_page(
+    request: Request,
+    user: User | None = Depends(current_user),
+    race: str | None = None,
+):
+    """Point unauthenticated visitors at the public, Access-protected URL.
+
+    Someone who signed in from a friend's race link goes back to it.
+    """
     if user is not None:
-        return RedirectResponse("/", status_code=303)
+        target = f"/race/{quote(race, safe='')}" if race else "/"
+        return RedirectResponse(target, status_code=303)
     return signed_out_page(request, status_code=401)
 
 
