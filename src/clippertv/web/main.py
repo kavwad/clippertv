@@ -10,7 +10,7 @@ from clippertv.config import EnvConfig
 from clippertv.web.auth import auth_exception_handlers
 from clippertv.web.auth_routes import router as auth_router
 from clippertv.web.inbound import router as inbound_router
-from clippertv.web.invite_routes import router as invite_router
+from clippertv.web.race_routes import router as race_router
 from clippertv.web.request_log import RequestLogMiddleware
 from clippertv.web.rides import router as rides_router
 from clippertv.web.routes import router
@@ -49,7 +49,7 @@ app.mount(
 
 # Routes — auth first, then settings, then dashboard
 app.include_router(auth_router)
-app.include_router(invite_router)
+app.include_router(race_router)
 app.include_router(settings_router)
 app.include_router(router)
 app.include_router(rides_router)

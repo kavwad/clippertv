@@ -1,19 +1,12 @@
 """User and Clipper card data access layer."""
 
-import secrets
+import re
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 from typing import Literal
 
 from ..auth.crypto import CredentialEncryption
-from .models import (
-    ClipperCard,
-    ComparisonShare,
-    InviteLink,
-    OpenedInvite,
-    ShareView,
-    User,
-)
+from .models import ClipperCard, ComparisonShare, ShareView, User
 
 
 def _parse_dt(val) -> datetime:
@@ -41,7 +34,7 @@ def _row_to_user(row) -> User:
 
     Expected columns: id, email, name, credentials_encrypted,
     needs_reauth, display_categories, created_at, updated_at,
-    last_fetched_at, fetch_failures
+    last_fetched_at, fetch_failures, handle
     """
     return User(
         id=row[0],
@@ -54,12 +47,14 @@ def _row_to_user(row) -> User:
         updated_at=_parse_dt(row[7]),
         last_fetched_at=_parse_optional_dt(row[8]),
         fetch_failures=row[9] or 0,
+        handle=row[10],
     )
 
 
 _USER_COLUMNS = (
     "id, email, name, credentials_encrypted, needs_reauth,"
-    " display_categories, created_at, updated_at, last_fetched_at, fetch_failures"
+    " display_categories, created_at, updated_at, last_fetched_at, fetch_failures,"
+    " handle"
 )
 
 
@@ -90,24 +85,25 @@ def _row_to_share(row) -> ComparisonShare:
         invitee_user_id=row[3],
         status=row[4],
         created_at=_parse_dt(row[5]),
+        via_handle=row[6],
     )
 
 
 _SHARE_COLUMNS = (
-    "id, inviter_user_id, invitee_email, invitee_user_id, status, created_at"
+    "id, inviter_user_id, invitee_email, invitee_user_id, status, created_at,"
+    " via_handle"
 )
 
 InviteResult = Literal[
     "invited", "accepted", "already_invited", "already_linked", "self"
 ]
+RaceState = Literal["open", "own", "asked", "linked"]
+
+_HANDLE = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?")
 
 
-INVITE_LINK_DAYS = 14
-
-
-def _utc(moment: datetime) -> str:
-    """Naive UTC text that sorts by time, for comparing in SQL."""
-    return moment.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
+class HandleError(ValueError):
+    """Why a race link name can't be used, in words for the rider."""
 
 
 # Every table keyed by a card's account number: raw sources, then derived.
@@ -274,11 +270,6 @@ class UserStore:
             " OR invitee_user_id = ? OR invitee_email = ?",
             [user.id, user.id, _normalize_email(user.email)],
         )
-        self.client.execute(
-            "DELETE FROM invite_links WHERE inviter_user_id = ?"
-            " OR accepted_user_id = ?",
-            [user.id, user.id],
-        )
         self.client.execute("DELETE FROM users WHERE id = ?", [user.id])
         self.client.commit()
         return erase
@@ -306,6 +297,44 @@ class UserStore:
             [val, now, user_id],
         )
         self.client.commit()
+
+    def get_user_by_handle(self, handle: str) -> User | None:
+        """Find the user whose race link has this name (any case)."""
+        row = self.client.execute(
+            f"SELECT {_USER_COLUMNS} FROM users WHERE handle = ?",
+            [handle.strip().lower()],
+        ).fetchone()
+        return _row_to_user(row) if row else None
+
+    def set_handle(self, user_id: str, handle: str) -> None:
+        """Set the name in the user's race link; blank turns the link off.
+
+        Raises HandleError if the name isn't allowed or someone else has it.
+        """
+        val = handle.strip().lower() or None
+        if val is not None and not _HANDLE.fullmatch(val):
+            raise HandleError(
+                "Use up to 30 letters, numbers and hyphens, with no hyphen at"
+                " either end."
+            )
+
+        def taken() -> bool:
+            owner = self.get_user_by_handle(val) if val else None
+            return owner is not None and owner.id != user_id
+
+        if taken():
+            raise HandleError(f"{val} is taken. Try another.")
+        try:
+            self.client.execute(
+                "UPDATE users SET handle = ?, updated_at = ? WHERE id = ?",
+                [val, datetime.now().isoformat(), user_id],
+            )
+            self.client.commit()
+        except ValueError:
+            # Someone else took it since the check (UNIQUE on handle).
+            if not taken():
+                raise
+            raise HandleError(f"{val} is taken. Try another.") from None
 
     def set_needs_reauth(self, user_id: str, value: bool) -> None:
         """Toggle the needs_reauth flag on a user."""
@@ -501,12 +530,28 @@ class UserStore:
         )
         return [row[0] for row in result.fetchall() if row[0]]
 
-    def invite_to_compare(self, inviter: User, email: str) -> InviteResult:
+    def race_state(self, user: User, owner: User) -> RaceState:
+        """Where ``user`` stands with the owner of a race link they opened."""
+        if user.id == owner.id:
+            return "own"
+        if owner.id in self._linked_user_ids(user.id):
+            return "linked"
+        asked = self.client.execute(
+            "SELECT 1 FROM comparison_shares WHERE status = 'pending'"
+            " AND inviter_user_id = ? AND invitee_email = ?",
+            [user.id, _normalize_email(owner.email)],
+        ).fetchone()
+        return "asked" if asked else "open"
+
+    def invite_to_compare(
+        self, inviter: User, email: str, *, via_handle: str | None = None
+    ) -> InviteResult:
         """Invite someone, by email, to a mutual comparison link.
 
         The invite is stored against the email whether or not an account
         exists, so the result never reveals whether one does. If the invitee
         already invited the inviter, that invite is accepted instead.
+        ``via_handle`` is the invitee's race link, when that's how they asked.
         """
         target = _normalize_email(email)
         if target == _normalize_email(inviter.email):
@@ -527,7 +572,7 @@ class UserStore:
         # A share in the other direction: they invited us (or we're linked).
         result = self.client.execute(
             "SELECT s.id, s.inviter_user_id, s.invitee_email, s.invitee_user_id,"
-            " s.status, s.created_at"
+            " s.status, s.created_at, s.via_handle"
             " FROM comparison_shares s JOIN users u ON u.id = s.inviter_user_id"
             " WHERE lower(u.email) = ? AND s.invitee_email = ?",
             [target, _normalize_email(inviter.email)],
@@ -542,9 +587,15 @@ class UserStore:
 
         self.client.execute(
             "INSERT INTO comparison_shares"
-            " (id, inviter_user_id, invitee_email, status, created_at)"
-            " VALUES (?, ?, ?, 'pending', ?)",
-            [str(uuid.uuid4()), inviter.id, target, datetime.now().isoformat()],
+            " (id, inviter_user_id, invitee_email, status, created_at, via_handle)"
+            " VALUES (?, ?, ?, 'pending', ?, ?)",
+            [
+                str(uuid.uuid4()),
+                inviter.id,
+                target,
+                datetime.now().isoformat(),
+                via_handle,
+            ],
         )
         self.client.commit()
         return "invited"
@@ -612,14 +663,16 @@ class UserStore:
             " ORDER BY created_at ASC",
             [user.id],
         )
-        return [
-            ShareView(
-                share=share,
-                other_label=share.invitee_email,
-                other_email=share.invitee_email,
-            )
-            for share in map(_row_to_share, result.fetchall())
-        ]
+        views = []
+        for share in map(_row_to_share, result.fetchall()):
+            label, email = share.invitee_email, share.invitee_email
+            if share.via_handle:
+                # They asked through a link and never learned the email.
+                owner = self.get_user_by_email(share.invitee_email)
+                label = owner.race_label if owner else share.via_handle
+                email = None
+            views.append(ShareView(share=share, other_label=label, other_email=email))
+        return views
 
     def get_links(self, user: User) -> list[ShareView]:
         """Accepted links this user is part of, with the other person."""
@@ -638,134 +691,16 @@ class UserStore:
                 else share.inviter_user_id
             )
             other = self.get_user_by_id(other_id) if other_id else None
+            asked_by_link = share.via_handle and share.inviter_user_id == user.id
             if other:
                 views.append(
                     ShareView(
                         share=share,
                         other_label=other.public_label,
-                        other_email=other.email,
+                        other_email=None if asked_by_link else other.email,
                     )
                 )
         return views
-
-    # --- Invite links ---
-
-    def create_invite_link(self, inviter: User) -> InviteLink:
-        """Make a link that lets one person link with ``inviter``."""
-        now = datetime.now(UTC)
-        link_id = str(uuid.uuid4())
-        # Hex, not base64: a "-" or "_" at the end of a URL can fall off when
-        # a chat app turns the text into a link.
-        self.client.execute(
-            "INSERT INTO invite_links"
-            " (id, token, inviter_user_id, created_at, expires_at)"
-            " VALUES (?, ?, ?, ?, ?)",
-            [
-                link_id,
-                secrets.token_hex(16),
-                inviter.id,
-                _utc(now),
-                _utc(now + timedelta(days=INVITE_LINK_DAYS)),
-            ],
-        )
-        self.client.commit()
-        return next(li for li in self.get_invite_links(inviter) if li.id == link_id)
-
-    def get_invite_links(self, user: User) -> list[InviteLink]:
-        """The user's links that still work, oldest first."""
-        result = self.client.execute(
-            "SELECT id, token, expires_at FROM invite_links"
-            " WHERE inviter_user_id = ? AND accepted_user_id IS NULL"
-            " AND expires_at > ? ORDER BY created_at ASC, rowid ASC",
-            [user.id, _utc(datetime.now(UTC))],
-        )
-        return [
-            InviteLink(id=r[0], token=r[1], expires_at=_parse_dt(r[2]))
-            for r in result.fetchall()
-        ]
-
-    def cancel_invite_link(self, user: User, link_id: str) -> None:
-        """Delete one of the user's own unused links."""
-        self.client.execute(
-            "DELETE FROM invite_links WHERE id = ? AND inviter_user_id = ?"
-            " AND accepted_user_id IS NULL",
-            [link_id, user.id],
-        )
-        self.client.commit()
-
-    def open_invite_link(self, token: str, user: User | None) -> OpenedInvite:
-        """What ``user`` (None when signed out) sees at a link. Writes nothing."""
-        row = self.client.execute(
-            "SELECT inviter_user_id, accepted_user_id, expires_at"
-            " FROM invite_links WHERE token = ?",
-            [token],
-        ).fetchone()
-        inviter = self.get_user_by_id(row[0]) if row else None
-        if inviter is None:
-            return OpenedInvite(state="gone")
-        usable = row[1] is None and row[2] > _utc(datetime.now(UTC))
-        state = "open" if usable else "gone"
-        if user is not None and user.id == inviter.id:
-            state = "own" if usable else "gone"
-        elif (
-            user is not None
-            and (usable or row[1] == user.id)
-            and inviter.id in self._linked_user_ids(user.id)
-        ):
-            state = "linked"
-        if state == "gone":
-            return OpenedInvite(state="gone")
-        return OpenedInvite(state=state, inviter_label=inviter.public_label)
-
-    def accept_invite_link(self, user: User, token: str) -> bool:
-        """Use up a link and link ``user`` with its sender.
-
-        False if it can't be accepted: it's gone, it's their own, or the two
-        are already linked (which leaves the link for someone else).
-        """
-        if self.open_invite_link(token, user).state != "open":
-            return False
-        now = datetime.now(UTC)
-        # Claimed in one statement, so two people can't both use the link.
-        row = self.client.execute(
-            "UPDATE invite_links SET accepted_user_id = ?, accepted_at = ?"
-            " WHERE token = ? AND accepted_user_id IS NULL AND expires_at > ?"
-            " RETURNING inviter_user_id",
-            [user.id, _utc(now), token, _utc(now)],
-        ).fetchone()
-        if row is None:
-            self.client.commit()
-            return False
-        inviter = self.get_user_by_id(row[0])
-        assert inviter is not None
-        # The link replaces any email invite waiting between the two.
-        self.client.execute(
-            "DELETE FROM comparison_shares WHERE status = 'pending'"
-            " AND ((inviter_user_id = ? AND invitee_email = ?)"
-            " OR (inviter_user_id = ? AND invitee_email = ?))",
-            [
-                inviter.id,
-                _normalize_email(user.email),
-                user.id,
-                _normalize_email(inviter.email),
-            ],
-        )
-        accepted_at = datetime.now().isoformat()
-        self.client.execute(
-            "INSERT INTO comparison_shares (id, inviter_user_id, invitee_email,"
-            " invitee_user_id, status, created_at, accepted_at)"
-            " VALUES (?, ?, ?, ?, 'accepted', ?, ?)",
-            [
-                str(uuid.uuid4()),
-                inviter.id,
-                _normalize_email(user.email),
-                user.id,
-                accepted_at,
-                accepted_at,
-            ],
-        )
-        self.client.commit()
-        return True
 
     def get_comparison_accounts(
         self, user_id: str, *, lyft: bool = False

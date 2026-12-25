@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+
+{% block title %}{% if state != "gone" %}Race {{ name }}{% else %}Race link{% endif %} | ClipperTV{% endblock %}
+{% block og_title %}{% if state != "gone" %}{{ name }} wants to race{% else %}{{ super() }}{% endif %}{% endblock %}
+{% block og_url %}{% if state != "gone" %}{{ race_url }}{% else %}{{ super() }}{% endif %}{% endblock %}
+
+{% block content %}
+<div class="page-heading panorama">
+    <h1>Race with friends</h1>
+    <div class="panorama-art">{% include "partials/bay_svg.html" %}</div>
+</div>
+<div class="panel empty-state">
+    {% if state == "gone" %}
+    <h2>Nobody has this link</h2>
+    <p class="text-muted">Check the spelling, or ask your friend for their current link.</p>
+    <a class="button" href="/">{{ "Dashboard" if current_user else "About ClipperTV" }}</a>
+
+    {% elif state == "own" %}
+    <h2>This is your link</h2>
+    <p class="text-muted">Send it to friends who want to race. You'll accept each person before you see each other's ride counts.</p>
+    <div class="race-actions">
+        <button type="button" class="button share-button" data-share="{{ race_url }}">Share</button>
+        <button type="button" class="button button-secondary" data-copy="{{ race_url }}">Copy link</button>
+    </div>
+
+    {% elif state in ("asked", "linked") %}
+    {% if state == "asked" %}
+    <h2>Waiting for {{ name }} to accept</h2>
+    <p class="text-muted">Once they do, you'll see each other in the Friends tab.</p>
+    {% else %}
+    <h2>You're racing {{ name }}</h2>
+    <p class="text-muted">Find each other in the Friends tab on your dashboard.</p>
+    {% endif %}
+    {% if current_user.credentials_encrypted %}
+    <a class="button" href="/">Dashboard</a>
+    {% else %}
+    <p class="text-muted">Next, connect your Clipper account so your rides count.</p>
+    <a class="button" href="/settings">Connect Clipper</a>
+    {% endif %}
+
+    {% else %}
+    <h2>{{ name }} wants to race</h2>
+    <p class="text-muted">See who rides more Bay Area transit each month. You'll share only monthly ride counts, never fares, places or card details, and either of you can stop at any time.</p>
+    {% if current_user %}
+    <form method="post" action="/race/{{ handle }}" class="race-actions">
+        <button type="submit" class="button">Race {{ name }}</button>
+        <a class="button button-secondary" href="/">Not now</a>
+    </form>
+    <p class="text-muted fine-print">{{ name }} will see your name ({{ current_user.public_label }}) and email before accepting.</p>
+    {% else %}
+    <a class="button" href="{{ sign_in_url }}">Sign up for ClipperTV</a>
+    <p class="text-muted">Already have an account? <a href="{{ sign_in_url }}">Sign in</a></p>
+    {% endif %}
+    {% endif %}
+</div>
+{% endblock %}

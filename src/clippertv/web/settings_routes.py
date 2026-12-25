@@ -15,7 +15,7 @@ from clippertv.config import EnvConfig, config
 from clippertv.data.db import Database
 from clippertv.data.models import User
 from clippertv.data.queries import QueryLayer
-from clippertv.data.user_store import UserStore
+from clippertv.data.user_store import HandleError, UserStore
 from clippertv.derive.background import request_rebuild
 from clippertv.ingest.bankcard import (
     MAX_BYTES,
@@ -40,8 +40,8 @@ from clippertv.web.auth import require_auth
 from clippertv.web.auth_routes import ACCESS_LOGOUT_PATH
 from clippertv.web.clipper_limit import LoginLimiter, get_login_limiter
 from clippertv.web.deps import get_db, get_queries, get_user_store
-from clippertv.web.invite_routes import invite_url
-from clippertv.web.templating import local_date, make_templates, short_day
+from clippertv.web.race_routes import race_url
+from clippertv.web.templating import make_templates
 
 _TOO_MANY = "Please wait an hour and try again."
 
@@ -118,17 +118,11 @@ def settings_page(
 
 def _sharing_context(store: UserStore, user: User, message: str | None = None) -> dict:
     return {
+        "race_url": race_url(user.handle) if user.handle else None,
+        "race_prefix": race_url("").split("://")[-1],
         "incoming": store.get_incoming_invites(user),
         "outgoing": store.get_outgoing_invites(user),
         "links": store.get_links(user),
-        "invite_links": [
-            {
-                "id": link.id,
-                "url": invite_url(link.token),
-                "expires": short_day(local_date(link.expires_at)),
-            }
-            for link in store.get_invite_links(user)
-        ],
         "share_message": message,
     }
 
@@ -145,9 +139,9 @@ def _render_sharing(
 
 _INVITE_MESSAGES = {
     "invited": "Invite sent. They'll see it in Settings once they sign in.",
-    "accepted": "They'd already invited you, so you're now linked.",
+    "accepted": "They'd already asked you, so you're now racing.",
     "already_invited": "You've already invited that address.",
-    "already_linked": "You're already linked with them.",
+    "already_linked": "You're already racing them.",
     "self": "That's your own address.",
 }
 
@@ -161,6 +155,30 @@ def save_name(
     """Save the display name other people see on Comparison."""
     store.update_user_name(user.id, name[:50])
     return Response(status_code=204)
+
+
+@router.post("/sharing/link", response_class=HTMLResponse)
+def save_race_link(
+    request: Request,
+    user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
+    handle: str = Form(""),
+):
+    """Choose the name in the rider's race link, or turn the link off."""
+    try:
+        store.set_handle(user.id, handle)
+    except HandleError as e:
+        return templates.TemplateResponse(
+            request,
+            "partials/sharing.html",
+            {
+                "user": user,
+                **_sharing_context(store, user),
+                "handle_error": str(e),
+                "handle_tried": handle.strip()[:40],
+            },
+        )
+    return _render_sharing(request, store, store.get_user_by_id(user.id) or user)
 
 
 @router.post("/sharing/invite", response_class=HTMLResponse)
@@ -177,29 +195,6 @@ def invite(
         return _render_sharing(request, store, user, "That doesn't look like an email.")
     result = store.invite_to_compare(user, valid)
     return _render_sharing(request, store, user, _INVITE_MESSAGES[result])
-
-
-@router.post("/sharing/links", response_class=HTMLResponse)
-def make_invite_link(
-    request: Request,
-    user: User = Depends(require_auth),
-    store: UserStore = Depends(get_user_store),
-):
-    """Make a one-person invite link to send to a friend."""
-    store.create_invite_link(user)
-    return _render_sharing(request, store, user)
-
-
-@router.post("/sharing/links/{link_id}/cancel", response_class=HTMLResponse)
-def cancel_invite_link(
-    request: Request,
-    link_id: str,
-    user: User = Depends(require_auth),
-    store: UserStore = Depends(get_user_store),
-):
-    """Turn off an invite link nobody has used."""
-    store.cancel_invite_link(user, link_id)
-    return _render_sharing(request, store, user)
 
 
 @router.post("/sharing/{share_id}/accept", response_class=HTMLResponse)

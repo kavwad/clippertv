@@ -79,14 +79,14 @@ def signed_out_page(request: Request, status_code: int) -> HTMLResponse:
 def login_page(
     request: Request,
     user: User | None = Depends(current_user),
-    invite: str | None = None,
+    race: str | None = None,
 ):
     """Point unauthenticated visitors at the public, Access-protected URL.
 
-    Someone who signed in to answer a friend's invite goes back to it.
+    Someone who signed in from a friend's race link goes back to it.
     """
     if user is not None:
-        target = f"/invite/{quote(invite, safe='')}" if invite else "/"
+        target = f"/race/{quote(race, safe='')}" if race else "/"
         return RedirectResponse(target, status_code=303)
     return signed_out_page(request, status_code=401)
 

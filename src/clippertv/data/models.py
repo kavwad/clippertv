@@ -1,7 +1,6 @@
 """Data models for ClipperTV."""
 
 from datetime import datetime
-from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
@@ -33,6 +32,7 @@ class User(BaseModel):
     fetch_failures: int = Field(
         default=0, description="Clipper fetches that have failed in a row"
     )
+    handle: str | None = Field(None, description="Name in their /race/ link")
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -46,6 +46,17 @@ class User(BaseModel):
             return self.name.strip()
         local = self.email.split("@", 1)[0]
         return local.capitalize() if local.isalpha() else local
+
+    @property
+    def race_label(self) -> str:
+        """Label on their public race page: display name, else the handle.
+
+        Anyone can open that page, so nothing from their email shows there.
+        """
+        if self.name and self.name.strip():
+            return self.name.strip()
+        handle = self.handle or "A friend"
+        return handle.capitalize() if handle.isalpha() else handle
 
 
 class ComparisonShare(BaseModel):
@@ -61,25 +72,9 @@ class ComparisonShare(BaseModel):
     created_at: datetime = Field(
         default_factory=datetime.now, description="Invite timestamp"
     )
-
-
-class InviteLink(BaseModel):
-    """An unused friend invite link, as its sender sees it."""
-
-    id: str = Field(..., description="Unique link identifier")
-    token: str = Field(..., description="Secret part of the link's address")
-    expires_at: datetime = Field(..., description="When it stops working (naive UTC)")
-
-
-class OpenedInvite(BaseModel):
-    """What someone opening an invite link should see.
-
-    ``open``: they can accept. ``own``: they sent it. ``linked``: the two are
-    already linked. ``gone``: expired, used by someone else, or never existed.
-    """
-
-    state: Literal["open", "own", "linked", "gone"]
-    inviter_label: str | None = Field(None, description="Sender's display label")
+    via_handle: str | None = Field(
+        None, description="Invitee's race link the inviter asked through, if any"
+    )
 
 
 class ShareView(BaseModel):
@@ -87,7 +82,9 @@ class ShareView(BaseModel):
 
     share: ComparisonShare
     other_label: str = Field(..., description="Other person's display label")
-    other_email: str = Field(..., description="Other person's email")
+    other_email: str | None = Field(
+        ..., description="Other person's email; None if this user never learned it"
+    )
 
 
 class ClipperCard(BaseModel):
