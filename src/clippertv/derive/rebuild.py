@@ -1,5 +1,9 @@
 """Rebuild the derived tables from the raw ones, in one transaction.
 
+Everything is worked out afresh each time, but only rows that differ from the
+stored ones are written: most imports add a handful of rides, and Turso counts
+every row written against a monthly limit.
+
 Runs after every ingest, never from a web request, so the
 dashboard reads either the old totals or the new ones, never a half-written
 mix. The station tables are copied from the reference files shipped with the
@@ -15,7 +19,7 @@ from collections import Counter, defaultdict
 from datetime import UTC, date, datetime
 
 from clippertv import logs
-from clippertv.data.db import Database, insert_rows
+from clippertv.data.db import Database, lock_for_writing, sync_rows
 from clippertv.derive.bike_prices import BikeRate
 from clippertv.derive.build import (
     BIKE_GUEST_RIDE,
@@ -254,19 +258,19 @@ def load(db: Database, stations: list[Station] | None = None) -> Built:
     )
 
 
-def _write_stations(
+def _sync_stations(
     db: Database,
     stations: list[Station],
     pairs: list[Distance],
     fares: list[ListFare],
-) -> None:
-    insert_rows(
+) -> int:
+    written = sync_rows(
         db,
         "stations",
         ("station_id", "system", "name", "lat", "lon", "source_id"),
         [(s.station_id, s.system, s.name, s.lat, s.lon, s.source_id) for s in stations],
     )
-    insert_rows(
+    written += sync_rows(
         db,
         "station_distances",
         ("from_id", "to_id", "straight_km", "route_km"),
@@ -279,53 +283,48 @@ def _write_stations(
             )[: 1 if d.from_id == d.to_id else 2]
         ],
     )
-    insert_rows(
+    written += sync_rows(
         db,
         "fares",
         ("system", "effective_from", "from_id", "to_id", "price"),
         [(f.system, f.effective_from, f.from_id, f.to_id, f.price) for f in fares],
     )
+    return written
 
 
 def rebuild(db: Database) -> Built:
-    """Replace boardings, purchases and monthly_totals from the raw tables.
+    """Bring boardings, purchases and monthly_totals up to date with the raw tables.
 
-    Emits one ``rebuild`` event, with the row counts and database time.
+    Emits one ``rebuild`` event, with the row counts, how many rows had to be
+    written, and database time.
     """
     with logs.event("rebuild") as ev:
-        built = _rebuild(db)
+        built, written = _rebuild(db)
         ev.update(
             boardings=len(built.boardings),
             purchases=len(built.purchases),
             monthly_rows=len(built.totals),
+            rows_written=written,
         )
         return built
 
 
-def _rebuild(db: Database) -> Built:
+def _rebuild(db: Database) -> tuple[Built, int]:
     stations, pairs, fares = read_stations(), read_distances(), read_list_fares()
     resolver = Resolver(stations)
     table = FareTable(fares)
+    # Read and priced before the write lock is taken, to hold it only briefly.
+    built = load(db, stations)
+    ends = [
+        (b.station_id, b.end_station_id)
+        if b.station_id or b.end_station_id
+        else resolver.pair(b.operator, b.location, b.end_location, b.route)
+        for b in built.boardings
+    ]
     with db.transaction():
-        # Read inside the transaction, so what is written matches what was read.
-        built = load(db, stations)
-        for name in (
-            "boardings",
-            "purchases",
-            "monthly_totals",
-            "stations",
-            "station_distances",
-            "fares",
-        ):
-            db.execute(f"DELETE FROM {name}")
-        _write_stations(db, stations, pairs, fares)
-        ends = [
-            (b.station_id, b.end_station_id)
-            if b.station_id or b.end_station_id
-            else resolver.pair(b.operator, b.location, b.end_location, b.route)
-            for b in built.boardings
-        ]
-        insert_rows(
+        lock_for_writing(db, "boardings")
+        written = _sync_stations(db, stations, pairs, fares)
+        written += sync_rows(
             db,
             "boardings",
             (
@@ -365,7 +364,7 @@ def _rebuild(db: Database) -> Built:
                 for b, stops in zip(built.boardings, ends, strict=True)
             ],
         )
-        insert_rows(
+        written += sync_rows(
             db,
             "purchases",
             (
@@ -392,7 +391,7 @@ def _rebuild(db: Database) -> Built:
                 for p in built.purchases
             ],
         )
-        insert_rows(
+        written += sync_rows(
             db,
             "monthly_totals",
             (
@@ -428,7 +427,7 @@ def _rebuild(db: Database) -> Built:
                 len(built.purchases),
             ],
         )
-    return built
+    return built, written
 
 
 def main(argv: list[str] | None = None) -> int:

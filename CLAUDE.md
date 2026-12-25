@@ -83,7 +83,7 @@ that filled them is in git history (`src/clippertv/ingest/backfill.py`, removed 
 - `migrate.py` - Migration runner (`clippertv-migrate`); applied versions live in `schema_migrations`
 - `migrations/` - Numbered `NNNN_name.sql` / `.py` (`up(conn)`) files; never edit one that has shipped, add a new one
 - `queries.py` - Dashboard queries: charts and tables read `monthly_totals`; the rides feed (`rides()`, `RideFilter`) and month-to-date totals read `boardings` and `purchases`; `data_as_of()` is the last successful fetch (`users.last_fetched_at`, falling back to `raw_csv.last_seen`), or the last upload for a rider with only bank cards
-- `db.py` - `Database` (web, ingest, rebuild): one connection per thread, stale-stream retry, rollback on failure, `transaction()`; `get_database()`; `insert_rows()` for multi-row inserts
+- `db.py` - `Database` (web, ingest, rebuild): one connection per thread, stale-stream retry, rollback on failure, `transaction()`; `get_database()`; `insert_rows()` for multi-row inserts, `sync_rows()` to make a table match a list writing only the differences (Turso limits rows written per month)
 - `turso_client.py` - Opens the Turso connection
 - `models.py` - Pydantic models (User, ClipperCard)
 - `user_store.py` - User/ClipperCard CRUD operations
@@ -91,7 +91,7 @@ that filled them is in git history (`src/clippertv/ingest/backfill.py`, removed 
 ### Derived layer (`src/clippertv/derive/`)
 - `modes.py` - Operator names, Muni mode (bus / Metro / streetcar / cable car), `line_name(op, code)` and matching the CSV's Muni line names to codes (names come from `stations/data/lines.csv`)
 - `build.py` - Pure functions: raw rows → `boardings` (one per tap-on, exits folded in, journeys within 120 min), `purchases` (passes, reloads, adjustments) and `monthly_totals` per card, month and category. Source precedence and dedup rules are in its docstring. `passes.py` prices monthly passes the CSV shows being ridden but never bought (published adult prices by date)
-- `rebuild.py` - `rebuild(db)`: replaces the derived tables in one transaction (`clippertv-rebuild`). Runs after every ingest, never from a web request
+- `rebuild.py` - `rebuild(db)`: recomputes the derived tables and writes only the rows that changed, in one transaction (`clippertv-rebuild`; `rows_written` in its event). Runs after every ingest, never from a web request
 - `background.py` - `request_rebuild()`: a bank-card upload spawns Modal's `rebuild` function (one at a time); off Modal it does nothing and the next ingest rebuilds
 
 ### Stations (`src/clippertv/stations/`)

@@ -5,7 +5,7 @@ import threading
 import libsql
 import pytest
 
-from clippertv.data.db import Database
+from clippertv.data.db import Database, lock_for_writing, sync_rows
 
 
 class _FlakyConn:
@@ -165,3 +165,34 @@ def test_lost_stream_while_dirty_reconnects_for_next_statement():
         db.execute("INSERT INTO t VALUES (1)")
     assert db.execute("SELECT 1").fetchone()[0] == 1
     assert len(conns) == 2
+
+
+def test_sync_rows_writes_only_the_difference():
+    conn = libsql.connect(":memory:")
+    db = Database(lambda: conn)
+    db.execute("CREATE TABLE t (name TEXT, price REAL)")
+    sync_rows(db, "t", ("name", "price"), [("a", 1), ("b", 2.5), ("b", 2.5)])
+    ids = dict(db.execute("SELECT name, MIN(rowid) FROM t GROUP BY name").fetchall())
+
+    # Nothing changed (1 is stored as 1.0): nothing written.
+    same = [("b", 2.5), ("a", 1), ("b", 2.5)]
+    assert sync_rows(db, "t", ("name", "price"), same) == 0
+
+    # One "b" too many goes, "c" (with a NULL) is new, "a" keeps its row.
+    want = [("a", 1), ("b", 2.5), ("c", None)]
+    assert sync_rows(db, "t", ("name", "price"), want) == 2
+    rows = db.execute("SELECT name, price FROM t ORDER BY name").fetchall()
+    assert rows == want
+    assert db.execute("SELECT rowid FROM t WHERE name = 'a'").fetchone()[0] == ids["a"]
+
+
+def test_lock_for_writing_keeps_other_writers_out(tmp_path):
+    path = str(tmp_path / "t.db")
+    db = Database(lambda: libsql.connect(path))
+    db.execute("CREATE TABLE t (x)")
+    db.commit()
+    other = libsql.connect(path, timeout=0.1)
+    with db.transaction():
+        lock_for_writing(db, "t")
+        with pytest.raises(ValueError, match="locked"):
+            other.execute("INSERT INTO t VALUES (1)")

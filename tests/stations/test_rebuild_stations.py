@@ -91,3 +91,43 @@ def test_stations_tables_match_the_files_and_hold_both_directions():
         )
     )
     assert there == back
+
+
+def test_a_rebuild_writes_only_what_changed():
+    db = _db()
+    _ride(db, "1", "2026-03-02T08:00:00", "BART", "Civic Center", "MacArthur")
+    _ride(db, "2", "2026-03-04T08:00:00", "BART", "Civic Center", "MacArthur")
+    db.conn.commit()
+    rebuild(db)
+
+    def ids():
+        return dict(db.execute("SELECT source_ref, id FROM boardings").fetchall())
+
+    before = ids()
+    changes = "SELECT total_changes()"
+    start = db.execute(changes).fetchone()[0]
+    rebuild(db)
+    # Only the line in rebuild_log.
+    assert db.execute(changes).fetchone()[0] - start == 1
+    assert ids() == before
+
+    # An older ride: its boarding, and its month's total replaced.
+    _ride(db, "3", "2026-03-01T08:00:00", "BART", "Civic Center", "MacArthur")
+    db.conn.commit()
+    start = db.execute(changes).fetchone()[0]
+    rebuild(db)
+    assert db.execute(changes).fetchone()[0] - start == 1 + 2 + 1
+    assert before.items() <= ids().items()
+
+    # A stray row and a wrong price in the station tables are put right.
+    db.execute("INSERT INTO stations VALUES ('x', 'X', 'x', 0, 0, 'x')")
+    db.execute("UPDATE fares SET price = 99 WHERE from_id = 'bart:CIVC'")
+    db.conn.commit()
+    rebuild(db)
+    assert (
+        db.execute(
+            "SELECT (SELECT COUNT(*) FROM stations WHERE station_id = 'x')"
+            " + (SELECT COUNT(*) FROM fares WHERE price = 99)"
+        ).fetchone()[0]
+        == 0
+    )
