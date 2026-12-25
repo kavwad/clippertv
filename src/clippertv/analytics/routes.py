@@ -96,8 +96,8 @@ class Collection:
 class RouteSummary:
     routes: list[RouteStat]  # most ridden first
     years: list[str]  # the latest few years with a known route, oldest first
-    known: int  # rides with a known route
-    rides_total: int
+    known: int  # transit rides with a known route
+    rides_total: int  # transit rides
     collections: list[Collection]  # most seen first
     newest: RouteStat  # first taken most recently (bike-share only if nothing else)
     new_routes: list[RouteStat]  # first taken in the latest year with rides
@@ -164,7 +164,8 @@ def summarize(rows: Iterable[tuple]) -> RouteSummary | None:
     systems: set[str] = set()
     system_rides: dict[str, int] = {}
     for op, mode, route, start, end, month, rides, first in rows:
-        rides_total += rides
+        if op != LYFT_BIKE:
+            rides_total += rides
         systems.add(op)
         system_rides[op] = system_rides.get(op, 0) + rides
         for sid in (start, end):
@@ -196,7 +197,7 @@ def summarize(rows: Iterable[tuple]) -> RouteSummary | None:
     return RouteSummary(
         routes=routes,
         years=sorted({y for s in routes for y in s.by_year})[-YEARS_SHOWN:],
-        known=sum(totals.values()),
+        known=sum(n for key, n in totals.items() if key[0] != LYFT_BIKE),
         rides_total=rides_total,
         collections=_collections(
             totals,

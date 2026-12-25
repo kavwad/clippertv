@@ -10,7 +10,7 @@ from datetime import UTC, date, datetime, timedelta
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from clippertv.analytics.categories import collapse_categories
+from clippertv.analytics.categories import collapse_categories, kept_categories
 from clippertv.analytics.comparison import align_riders
 from clippertv.analytics.routes import summarize as summarize_routes
 from clippertv.analytics.routes import top_route
@@ -65,37 +65,49 @@ def _dashboard_context(
     base["version"] = fresh.version
     base["pending"] = fresh.pending
     raw_monthly = ql.monthly_by_category(accounts)
+    keep = kept_categories(raw_monthly, keep=keep)
     monthly = collapse_categories(raw_monthly, keep=keep)
     if not monthly:
         return base
 
+    # The page's totals are transit. Lyft Bike rides are named beside them,
+    # and counted in them only for someone with nothing else.
+    bike_only = all(b.category == LYFT_BIKE for b in raw_monthly if b.count)
+    counted = raw_monthly
+    counted_accounts = accounts
+    bikes: list[AggregateBucket] = []
+    if not bike_only:
+        counted = [b for b in raw_monthly if b.category != LYFT_BIKE]
+        bikes = [b for b in raw_monthly if b.category == LYFT_BIKE]
+        counted_accounts = [c.account_number for c in cards if c.kind != "lyft"]
+    counted_monthly = collapse_categories(counted, keep=keep)
+
     # Current and previous month for summary: months with rides, so a pass
     # bought on the 1st doesn't make an empty month "this month".
-    all_periods = sorted({b.period for b in monthly if b.count}) or sorted(
-        {b.period for b in monthly}
+    all_periods = sorted({b.period for b in counted if b.count}) or sorted(
+        {b.period for b in counted}
     )
     current_period = all_periods[-1]
     prev_period = all_periods[-2] if len(all_periods) > 1 else None
 
-    current_buckets = [b for b in monthly if b.period == current_period]
+    current_buckets = [b for b in counted_monthly if b.period == current_period]
     prev_buckets = (
-        [b for b in monthly if b.period == prev_period] if prev_period else []
+        [b for b in counted_monthly if b.period == prev_period] if prev_period else []
     )
-    recent_date = fresh.most_recent_date
+    recent_date = fresh.most_recent_date if bike_only else fresh.newest_transit_ride
     as_of = _local_date(fresh.as_of) if fresh.as_of else None
     through = mtd = None
     if as_of:
         through = covered_through(as_of, _iso_date(fresh.newest_ride))
-        # Lyft Bike receipts arrive all day, so a ride can be newer than the
-        # last fetch: the headline counts every ride the page shows.
+        # A bank card's ride can be newer than the last Clipper fetch: the
+        # headline counts every transit ride the page shows.
         newest = _iso_date(recent_date) or through
         mtd = month_to_date(current_period, max(as_of, newest), max(through, newest))
 
     most_used_count = 0
     most_used_mode = "N/A"
     if current_buckets:
-        transit_buckets = [b for b in current_buckets if b.category != LYFT_BIKE]
-        top = max(transit_buckets or current_buckets, key=lambda b: b.count)
+        top = max(current_buckets, key=lambda b: b.count)
         most_used_count = top.count
         most_used_mode = top.category
 
@@ -114,10 +126,10 @@ def _dashboard_context(
         # a bank card's last upload came before it ended. Each source is
         # compared with the same days of last month, as far as it goes.
         prev_start = mtd.prev_start if mtd else date.fromisoformat(f"{prev_period}-01")
-        others = [a for a in accounts if a not in bank_days]
+        others = [a for a in counted_accounts if a not in bank_days]
         others_day = mtd.through if mtd else next_month
         now_totals, *before = ql.totals_by_group(
-            [(accounts, month_start, next_month)]
+            [(counted_accounts, month_start, next_month)]
             + [
                 (group, prev_start, last_month_end(month_start, prev_start, day))
                 for group, day in [
@@ -144,7 +156,7 @@ def _dashboard_context(
     recent_dt = datetime.strptime(current_period, "%Y-%m")
     year_str = str(recent_dt.year)
 
-    this_year = [b for b in to_yearly(raw_monthly) if b.period == year_str]
+    this_year = [b for b in to_yearly(counted) if b.period == year_str]
     yearly_trip_total = sum(b.count for b in this_year)
     yearly_cost_total = round(sum(b.total_fare for b in this_year))
 
@@ -153,6 +165,7 @@ def _dashboard_context(
     )
 
     route_rows = ql.route_counts(accounts)
+    counted_rows = [r for r in route_rows if bike_only or r[0] != LYFT_BIKE]
     stats_dict = dataclasses.asdict(stats)
     stats_dict["year"] = year_str
     stats_dict["previous"] = _format_period(prev_period) if prev_period else None
@@ -186,14 +199,16 @@ def _dashboard_context(
         },
         "stats": stats_dict,
         # Someone with only Lyft Bike rides gets "Name's rides", not "transit".
-        "bike_only": all(b.category == LYFT_BIKE for b in raw_monthly if b.count),
+        "bike_only": bike_only,
+        "bike_month": _bike_totals(bikes, current_period),
+        "bike_year": _bike_totals(bikes, year_str),
         "most_used_count": most_used_count,
         "saved_month": month_saved,
         "saved_year": year_saved,
         "yearly_trip_total": yearly_trip_total,
         "yearly_cost_total": yearly_cost_total,
         "routes": summarize_routes(route_rows),
-        "top_route": top_route(route_rows, current_period),
+        "top_route": top_route(counted_rows, current_period),
         "current_period": current_period,
         "color_map": config.transit_categories.color_map,
     }
@@ -406,6 +421,13 @@ def _table_context(user: User, raw_monthly: list[AggregateBucket]) -> dict:
 
 
 # --- Helpers ---
+
+
+def _bike_totals(bikes: list[AggregateBucket], period: str) -> tuple[int, int] | None:
+    """Lyft Bike (rides, dollars) in a 'YYYY' or 'YYYY-MM', None without rides."""
+    mine = [b for b in bikes if b.period.startswith(period)]
+    rides = sum(b.count for b in mine)
+    return (rides, round(sum(b.total_fare for b in mine))) if rides else None
 
 
 def _transfer_savings(

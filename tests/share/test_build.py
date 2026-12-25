@@ -128,3 +128,15 @@ def test_all_time_counts_everything_and_says_since_when():
     text = _text(data.svg("rides:all"))
     assert "100" in text and "since January 2025" in text
     assert asked == []
+
+
+def test_totals_leave_out_lyft_bike_beside_transit():
+    bike = _row("Lyft Bike", "2026-11", 30)
+    data, _ = _data([_row("BART", "2026-11", 12), bike])
+    text = _text(data.svg("rides:2026-11"))
+    assert "12" in text and "42" not in text and "Lyft Bike" not in text
+    # It keeps an image of its own.
+    assert "30" in _text(data.svg("line:2026:Lyft Bike"))
+
+    alone, _ = _data([bike])
+    assert "30" in _text(alone.svg("rides:2026-11"))

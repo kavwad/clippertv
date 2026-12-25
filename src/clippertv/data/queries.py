@@ -50,10 +50,10 @@ class Freshness:
 
     ``as_of`` is the last successful fetch from Clipper (or, for a rider with
     only bank cards, their oldest upload), and ``newest_ride`` the ISO date of
-    the latest ride from that same source (``newest_bike_ride``: the latest
-    Lyft Bike ride). ``version`` changes whenever the
-    rider's totals or fetch stamps do, so an open dashboard can tell it has
-    new data.
+    the latest ride from that same source (``newest_transit_ride``: from
+    Clipper or a bank card; ``newest_bike_ride``: from Lyft Bike).
+    ``version`` changes whenever the rider's totals or fetch stamps do, so an
+    open dashboard can tell it has new data.
     ``pending`` is a bank-card upload newer than the last rebuild: its rides
     aren't in the totals yet. ``rebuilt`` numbers the last rebuild of the
     derived tables (any rider's), which is all that changes what they hold.
@@ -65,6 +65,7 @@ class Freshness:
     pending: bool
     rebuilt: int = 0
     newest_ride: str | None = None
+    newest_transit_ride: str | None = None
     newest_bike_ride: str | None = None
 
 
@@ -285,6 +286,7 @@ class QueryLayer:
             pending=bool(pending),
             rebuilt=int(rebuilt or 0),
             newest_ride=(clipper_ride if clipper_raw else bank_ride) or None,
+            newest_transit_ride=max(clipper_ride or "", bank_ride or "") or None,
             newest_bike_ride=bike_ride or None,
         )
 
