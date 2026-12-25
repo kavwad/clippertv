@@ -236,10 +236,14 @@ def _is_login_page(html_text: str) -> bool:
     return title is not None and title.get_text(strip=True).lower() == "log in"
 
 
-def validate_and_discover(email: str, password: str) -> list[str] | None:
+def validate_and_discover(
+    email: str, password: str, discover: bool = True
+) -> list[str] | None:
     """Validate Clipper credentials and discover associated card account numbers.
 
-    Tries a 7-day window first, then 30 days if no cards found.
+    Tries a 7-day window first, then 30 days if no cards found. Without
+    ``discover`` it only checks the login, which takes about half as long, and
+    returns an empty list.
     Returns account_number list on success, or None if Clipper turned the
     login away (ClipperAuthError). Raises ClipperUnavailable when Clipper
     itself refuses or fails, so callers can say "try later" instead of "wrong
@@ -254,6 +258,9 @@ def validate_and_discover(email: str, password: str) -> list[str] | None:
     except requests.RequestException as e:
         # No usable answer from Clipper, so this says nothing about the password.
         raise ClipperUnavailable(f"Could not reach Clipper: {e}") from e
+
+    if not discover:
+        return []
 
     today = date.today()
 

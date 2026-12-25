@@ -1,7 +1,7 @@
 {% if error %}
 <div class="banner banner-error">{{ error }}</div>
 {% else %}
-<div class="banner banner-info">{{ message }}</div>
+<div class="banner banner-info">{{ message }} <a href="/">Dashboard</a></div>
 {% endif %}
 <summary id="bank-status" hx-swap-oob="true">{% include "partials/bank_status.html" %}</summary>
 {% if not error %}{% with oob = true %}{% include "partials/bank_card_picker.html" %}{% endwith %}{% endif %}

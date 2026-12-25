@@ -3807,3 +3807,212 @@ html:not(.can-share) .share-button {
     font: 800 18px/1 "Barlow Condensed", sans-serif;
     letter-spacing: .02em;
 }
+
+/* ---------- Signing up and the first import ---------- */
+
+.splash-note {
+    font-size: 0.85rem;
+    color: var(--muted);
+}
+
+.panorama.is-welcome > :not(.panorama-art) {
+    max-width: 38%;
+}
+
+.welcome-body {
+    width: 100%;
+}
+
+.welcome-body :is(.stack-form, .banner) {
+    margin-block: 1rem 0;
+}
+
+@media (min-width: 821px) {
+    .welcome-body .stack-form {
+        max-width: 21rem;
+    }
+}
+
+.panorama .form-actions .button {
+    margin-top: 0;
+}
+
+.other-ways {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    border-top: 1px solid var(--rule);
+    font-size: 0.875rem;
+}
+
+.other-ways a {
+    padding: 14px 20px 14px 0;
+}
+
+.other-ways strong {
+    display: block;
+}
+
+/* A line from today (right) back to 2023 (left), --at percent of the way. */
+.import-line {
+    position: relative;
+    width: 100%;
+    height: 54px;
+}
+
+.empty-state .import-line {
+    max-width: 34rem;
+    margin: 12px 0 8px;
+}
+
+.import-line::before,
+.import-line::after {
+    content: "";
+    position: absolute;
+    top: 28px;
+    right: 0;
+    left: 0;
+    height: 3px;
+    background: var(--rule);
+}
+
+.import-line::after {
+    left: auto;
+    width: var(--at);
+    background: var(--clipper);
+}
+
+.import-stop {
+    position: absolute;
+    top: 38px;
+    right: var(--stop);
+    transform: translateX(50%);
+    font: 700 11px/1 var(--mono);
+    color: var(--muted);
+}
+
+.import-stop:last-of-type {
+    transform: none;
+    right: auto;
+    left: 0;
+}
+
+.import-stop::before {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    top: -13px;
+    left: calc(50% - 5px);
+    width: 10px;
+    height: 10px;
+    border: 2px solid var(--rule);
+    border-radius: 50%;
+    background: var(--bg);
+}
+
+.import-stop:last-of-type::before {
+    left: 0;
+}
+
+.import-stop.is-passed::before {
+    border-color: var(--clipper);
+}
+
+.import-train {
+    position: absolute;
+    z-index: 2;
+    top: 6px;
+    right: clamp(0px, calc(var(--at) - 29px), calc(100% - 58px));
+    line-height: 0;
+}
+
+.import-train svg {
+    display: block;
+}
+
+.import-done {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    overflow: hidden;
+    font-size: 1rem;
+}
+
+.import-done-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.import-done-pass {
+    display: none;
+}
+
+.inline-form {
+    display: inline;
+}
+
+.inline-form button {
+    font: inherit;
+    color: inherit;
+    text-decoration: underline;
+    background: none;
+    border: 0;
+    cursor: pointer;
+}
+
+@media (max-width: 820px) {
+    .panorama.is-welcome > :not(.panorama-art) {
+        max-width: 100%;
+    }
+    .welcome-body {
+        order: 2;
+    }
+    .panorama.is-welcome .panorama-art {
+        aspect-ratio: 800 / 330;
+    }
+    .other-ways {
+        grid-template-columns: 1fr;
+    }
+    .other-ways a {
+        padding: 12px 0;
+        border-bottom: 1px solid var(--hairline);
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .import-line::after {
+        transition: width 1.6s cubic-bezier(0.45, 0, 0.2, 1);
+    }
+    .import-train {
+        transition: right 1.6s cubic-bezier(0.45, 0, 0.2, 1);
+    }
+    .import-line .import-train svg {
+        animation: train-rumble 700ms ease-in-out infinite alternate !important;
+    }
+    .import-done-pass {
+        display: block;
+        position: absolute;
+        inset: auto 0 0;
+        height: 24px;
+        pointer-events: none;
+        animation: train-pass 2.6s cubic-bezier(0.5, 0, 0.7, 1) both;
+    }
+    .import-done-pass .import-train {
+        top: 0;
+        right: 0;
+    }
+    .import-done > :not(.import-done-pass) {
+        animation: rise-in 420ms ease-out 1.5s both;
+    }
+}
+
+@keyframes train-rumble {
+    to { transform: translateY(-1.5px); }
+}
+
+@keyframes train-pass {
+    from { transform: translateX(60px); }
+    to { transform: translateX(calc(-100% - 60px)); }
+}

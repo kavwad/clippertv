@@ -9,7 +9,7 @@ from typing import Annotated
 
 from email_validator import EmailNotValidError, validate_email
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from clippertv.config import EnvConfig, config
 from clippertv.data.db import Database
@@ -41,6 +41,7 @@ from clippertv.web.auth_routes import ACCESS_LOGOUT_PATH
 from clippertv.web.clipper_limit import LoginLimiter, get_login_limiter
 from clippertv.web.deps import get_db, get_queries, get_user_store
 from clippertv.web.race_routes import race_url
+from clippertv.web.routes import import_state
 from clippertv.web.templating import make_templates
 
 _TOO_MANY = "Please wait an hour and try again."
@@ -348,7 +349,11 @@ def connect_clipper(
     if not limiter.allow(user.id):
         return _error_banner(request, _TOO_MANY)
     try:
-        account_numbers = validate_and_discover(clipper_email, clipper_password)
+        # The first import finds the cards itself, so a new rider only waits
+        # for Clipper to check the password.
+        account_numbers = validate_and_discover(
+            clipper_email, clipper_password, user.last_fetched_at is not None
+        )
     except ClipperUnavailable:
         return _error_banner(
             request,
@@ -377,6 +382,21 @@ def connect_clipper(
         user.id,
         headers={"HX-Retarget": "#clipper-account", "HX-Reswap": "outerHTML"},
     )
+
+
+@router.post("/clipper/retry")
+def retry_first_import(
+    user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
+    limiter: LoginLimiter = Depends(get_login_limiter),
+):
+    """Start a first import that Clipper failed again, without waiting a day."""
+    if import_state(user) == "stalled" and limiter.allow(user.id):
+        # Marked first: the page then follows it, and a second press does nothing.
+        store.clear_fetch_failures(user.id)
+        if not request_first_import(user.id):
+            store.record_fetch_failure(user.id, flag_reauth_at=None)
+    return RedirectResponse("/", status_code=303)
 
 
 def _clipper_account(

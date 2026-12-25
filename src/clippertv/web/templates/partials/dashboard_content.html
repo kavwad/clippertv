@@ -1,39 +1,11 @@
 {% from "partials/_share.html" import share_icon %}
 <div id="freshness" hidden data-version="{{ version }}" data-pending="{{ 1 if pending else '' }}" data-import="{{ import_state or '' }}" data-back-to="{{ back_to or '' }}" data-banners="{{ banners }}"></div>
-{% set bank_card_note %}Rides paid by tapping a bank card or phone wallet don't show up in your Clipper account. You can <a href="/settings#bank-cards">upload them in Settings</a>.{% endset %}
 {% if stats is none %}
-<div class="page-heading panorama">
-    <h1>Welcome!</h1>
-    <div class="panorama-art">{% include "partials/bay_svg.html" %}</div>
-</div>
-<div class="panel empty-state">
-    <span class="empty-card" aria-hidden="true"></span>
-    {% if import_state == "running" %}
-    <h2>Importing your rides</h2>
-    <p class="text-muted">We're downloading your ride history from Clipper. This page will update shortly.</p>
-    {% elif import_state == "stalled" %}
-    <h2>No rides yet</h2>
-    <p class="text-muted">We weren't able to import your rides, but we'll try again tomorrow morning.</p>
-    <a class="button" href="/settings">Settings</a>
-    {% elif user and not user.credentials_encrypted %}
-    <h2>No rides yet</h2>
-    <p class="text-muted">Rides you upload or forward show up here a minute or two later. To add your Clipper card's rides, connect Clipper in Settings.</p>
-    <a class="button" href="/settings#bank-cards">Settings</a>
-    {% elif has_cards %}
-    <h2>No rides yet</h2>
-    <p class="text-muted">New rides will show up the morning after you take them.</p>
-    <a class="button" href="/settings">Settings</a>
-    {% else %}
-    <h2>No rides found</h2>
-    <p class="text-muted">Your Clipper account is connected, but it has no rides since January 2023. New rides will show up the morning after you take them.</p>
-    <p class="text-muted">{{ bank_card_note }}</p>
-    <a class="button" href="/settings">Settings</a>
-    {% endif %}
-</div>
+{% include "partials/welcome.html" %}
 {% else %}
 
 {% macro change(diff, direction, prefix="") %}
-    {% if stats.so_far %}
+    {% if stats.so_far and stats.previous %}
         {% if diff %}{{ prefix }}{{ "{:,.0f}".format(diff) }} {{ direction }} vs. {{ stats.previous_short }}{% else %}Same as {{ stats.previous_short }} pace{% endif %}
     {% elif stats.previous %}
         {% if diff %}{{ prefix }}{{ "{:,.0f}".format(diff) }} {{ direction }} vs. {{ stats.previous_short }}{% else %}Same as {{ stats.previous_short }}{% endif %}
@@ -41,7 +13,7 @@
 {% endmacro %}
 
 {% macro change_title(diff, direction, prefix="") %}
-    {%- if stats.so_far -%}
+    {%- if stats.so_far and stats.previous -%}
         {%- if diff -%}{{ prefix }}{{ "{:,.0f}".format(diff) }} {{ direction }} than this point in {{ stats.previous }}{%- else -%}Same as this point in {{ stats.previous }}{%- endif -%}
     {%- elif stats.previous -%}
         {%- if diff -%}{{ prefix }}{{ "{:,.0f}".format(diff) }} {{ direction }} than {{ stats.previous }}{%- else -%}Same as {{ stats.previous }}{%- endif -%}
@@ -50,11 +22,28 @@
 
 <div id="import-status" class="banners">
 {%- if import_state == "running" %}
-<div class="banner banner-info" role="status">Still importing older rides from Clipper{% if back_to_label %}: we've reached back to {{ back_to_label }} so far{% endif %}. This page will continue to update.</div>
+<div class="banner banner-info" role="status">
+    Older rides are rolling in{% if back_to_label %}: back to {{ back_to_label }}{% endif %}
+    {% include "partials/import_line.html" %}
+</div>
 {% elif import_state == "stalled" %}
-<div class="banner banner-warn" role="status">Importing got stuck partway.{% if back_to_label %} We have your rides back to {{ back_to_label }} so far.{% endif %} We'll try again tomorrow morning.</div>
+<div class="banner banner-warn" role="status">
+    Clipper stopped answering{% if back_to_label %} at {{ back_to_label }}{% endif %}. We'll pick it up again tomorrow morning, or you can
+    <form method="post" action="/settings/clipper/retry" class="inline-form"><button type="submit">try now</button></form>.
+</div>
 {% endif -%}
 </div>
+{#- dashboard.js shows this in the import's place when it finishes. #}
+<template id="import-done">
+    <div class="banner banner-info import-done" role="status">
+        <span class="import-done-pass">{% include "partials/train_svg.html" %}</span>
+        <p><strong>All aboard!</strong> {{ "{:,}".format(all_rides) }} {{ "ride" if all_rides == 1 else "rides" }} since {{ first_month }}.</p>
+        <div class="import-done-actions">
+            <button type="button" class="button button-small" data-share-image="rides:all">Share</button>
+            <a class="button button-small button-secondary" href="/settings#friends">Race a friend</a>
+        </div>
+    </div>
+</template>
 <header class="panorama">
     <p class="eyebrow">{{ stats.most_recent_month }} {{ stats.year }}</p>
     <h1{% if rider|length > 6 %} class="long-name"{% endif %}>{{ rider }}’s <em>{{ "rides" if bike_only else "transit" }}</em></h1>
