@@ -66,11 +66,14 @@ def test_new_rider_signs_up_asks_and_is_accepted(store, alice):
     back = bob_client.get("/login?race=alice")
     assert back.headers["location"] == "/race/alice"
     page = bob_client.get("/race/alice")
+    assert 'placeholder="Your first name"' in page.text
     assert "Race Alice</button>" in page.text
     bob = store.get_user_by_email("bob@example.com")
     assert store.get_outgoing_invites(bob) == []  # opening it asks nothing
 
-    assert bob_client.post("/race/alice").headers["location"] == "/race/alice"
+    asked = bob_client.post("/race/alice", data={"name": "Bobby"})
+    assert asked.headers["location"] == "/race/alice"
+    assert store.get_user_by_email("bob@example.com").handle == "bobby"
     page = bob_client.get("/race/alice")
     assert "Waiting for Alice to accept" in page.text
     assert "Connect Clipper</a>" in page.text
@@ -81,7 +84,7 @@ def test_new_rider_signs_up_asks_and_is_accepted(store, alice):
     [ask] = store.get_incoming_invites(alice)
     assert ask.other_email == bob.email
     _client(alice.email).post(f"/settings/sharing/{ask.share.id}/accept")
-    assert _friends(store, alice) == ["Bob"]
+    assert _friends(store, alice) == ["Bobby"]
     assert "racing Alice" in bob_client.get("/race/alice").text
 
 
@@ -103,8 +106,9 @@ def test_asking_by_link_never_shows_the_owners_email_name(store, alice):
         [line] = client.get("/api/comparison").json()["datasets"]
         assert line["label"] == "Alice"
         store.set_handle(alice.id, "")
-    store.update_user_name(alice.id, "Alice S")
-    assert _friends(store, bob) == ["Alice S"]
+    # Nor the last name: the link shows only the first.
+    store.update_user_name(alice.id, "Ali Smith")
+    assert _friends(store, bob) == ["Ali"]
 
 
 def test_dashboard_says_someone_wants_to_race(store, alice):
@@ -139,7 +143,7 @@ def test_losing_a_race_for_a_name_says_it_is_taken(store, alice, monkeypatch):
     monkeypatch.setattr(store, "get_user_by_handle", late)
     with pytest.raises(HandleError, match="taken"):
         store.set_handle(bob.id, "alice")
-    assert store.get_user_by_id(bob.id).handle is None
+    assert store.get_user_by_id(bob.id).handle == "rider"
 
 
 @pytest.mark.parametrize("bad", ["a b", "-a", "a-", "a/b", "é", "x" * 31, "<b>"])
@@ -152,7 +156,12 @@ def test_names_that_do_not_fit_a_link(store, alice, bad):
 
 
 def test_a_link_can_be_turned_off(store, alice):
-    _client(alice.email).post("/settings/sharing/link", data={"handle": ""})
+    client = _client(alice.email)
+    # Clearing the name by mistake doesn't do it.
+    html = client.post("/settings/sharing/link", data={"handle": " "}).text
+    assert "Enter a name" in html
+    assert store.get_user_by_id(alice.id).handle == "alice"
+    assert "Your link is off" in client.post("/settings/sharing/link/off").text
     page = _client().get("/race/alice")
     assert page.status_code == 404
     assert "/static/og-card.jpg?v=" in page.text
@@ -160,6 +169,10 @@ def test_a_link_can_be_turned_off(store, alice):
     assert store.get_incoming_invites(alice) == []
     # Two riders without a link don't collide.
     store.set_handle(store.create_user("bob2@example.com").id, "")
+
+    store.update_user_name(alice.id, "Alice")
+    for _ in range(2):  # pressed twice, it stays the same link
+        assert '/race/alice"' in client.post("/settings/sharing/link/on").text
 
 
 def test_your_own_link(store, alice):
@@ -182,10 +195,9 @@ def test_asking_signed_out_goes_to_sign_in(store, alice):
     assert store.get_incoming_invites(alice) == []
 
 
-def test_login_only_returns_to_this_site(store):
-    resp = _client("bob@example.com").get(
-        "/login", params={"race": "//evil.example/../x"}
-    )
+def test_sign_in_only_returns_to_this_site(store, alice):
+    evil = "//evil.example/../x"
+    resp = _client(alice.email).get("/login", params={"race": evil})
     assert resp.headers["location"] == "/race/%2F%2Fevil.example%2F..%2Fx"
 
 

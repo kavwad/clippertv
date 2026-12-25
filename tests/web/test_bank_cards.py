@@ -208,4 +208,4 @@ def test_the_connect_form_points_bank_card_riders_below(env):
     store, _db = env
     user = store.create_user("a@example.com")
     r = _client(user).get("/settings")
-    assert 'href="#bank-cards">upload them below</a>' in r.text
+    assert 'href="#bank-cards">Upload those rides</a>' in r.text

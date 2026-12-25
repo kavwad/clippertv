@@ -51,12 +51,13 @@ class User(BaseModel):
 
     @property
     def race_label(self) -> str:
-        """Label on their public race page: display name, else the handle.
+        """Label on their public race page: first name, else the handle.
 
-        Anyone can open that page, so nothing from their email shows there.
+        Anyone can open that page, so nothing from their email shows there,
+        nor a last name they gave for friends.
         """
         if self.name and self.name.strip():
-            return self.name.strip()
+            return self.name.split()[0]
         handle = self.handle or "A friend"
         return handle.capitalize() if handle.isalpha() else handle
 

@@ -23,41 +23,42 @@
     {% endfor %}
     {% endif %}
 
-    <h3 class="subhead">Your link</h3>
-    {% if race_url %}
-    <div class="tap-address">
-        <code>{{ race_url.split("://")[-1] }}</code>
-        <button type="button" class="button button-small share-button" data-share="{{ race_url }}">Share</button>
-        <button type="button" class="button button-secondary button-small" data-copy="{{ race_url }}">Copy</button>
-    </div>
-    <p class="text-muted">Send it to as many friends as you like. You'll accept each person here; your dashboard tells you when someone asks.</p>
-    {% else %}
-    <p class="text-muted">Pick a name for your own link, then send it to friends. You'll accept each person before you see each other.</p>
-    {% endif %}
+    <h3 class="subhead">Race link</h3>
     {% if handle_error %}
     <p class="banner banner-error" role="alert">{{ handle_error }}</p>
     {% endif %}
     {% if race_url %}
-    <details class="disclosure"{% if handle_error %} open{% endif %}>
-        <summary>Change or turn off your link</summary>
-    {% endif %}
-    <form class="share-invite-form race-link-form"
+    {# Locked until Edit; then Save and Cancel replace the others (base.html). #}
+    <form class="share-invite-form race-link-form{% if handle_error %} is-editing{% endif %}"
           hx-post="/settings/sharing/link"
           hx-target="#sharing" hx-swap="outerHTML"
-          {% if race_url %}hx-confirm="Your current link will stop working. Continue?"{% endif %}>
+          hx-confirm="Your current link will stop working. Continue?">
         <label class="race-link-field">
             <span>{{ race_prefix }}</span>
-            <input type="text" name="handle" maxlength="30" aria-label="Link name"
+            <input type="text" name="handle" maxlength="30" aria-label="Link name" required
                    autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false"
-                   placeholder="yourname" value="{{ handle_tried or user.handle or '' }}"{% if not race_url %} required{% endif %}>
+                   value="{{ handle_tried or user.handle }}"{% if not handle_error %} readonly{% endif %}>
         </label>
-        <button type="submit" class="button{% if race_url %} button-secondary{% endif %}">{{ "Save" if race_url else "Get my link" }}</button>
+        <button type="button" class="button" data-copy="{{ race_url }}">Copy</button>
+        <button type="button" class="button button-secondary" data-edit>Edit</button>
+        <button type="button" class="button button-secondary share-button" data-share="{{ race_url }}">Share</button>
+        <button type="submit" class="button" data-editing>Save</button>
+        <button type="button" class="button button-secondary" data-editing
+                hx-get="/settings/sharing" hx-target="#sharing" hx-swap="outerHTML"
+                hx-confirm="unset">Cancel</button>
     </form>
-    {% if race_url %}
-    <p class="text-muted fine-print">Leave it blank to turn your link off.</p>
-    </details>
+    <button type="button" class="button-text race-link-off"
+            hx-post="/settings/sharing/link/off"
+            hx-target="#sharing" hx-swap="outerHTML"
+            hx-confirm="Turn off your link? Friends you've added will stay.">Turn off link</button>
+    {% else %}
+    <p class="text-muted">Your link is off.</p>
+    <button type="button" class="button button-secondary"
+            hx-post="/settings/sharing/link/on"
+            hx-target="#sharing" hx-swap="outerHTML">Turn on link</button>
     {% endif %}
 
+    {% if links %}
     <h3 class="subhead">Friends</h3>
     {% for view in links %}
     <div class="list-row">
@@ -70,9 +71,8 @@
                 hx-target="#sharing" hx-swap="outerHTML"
                 hx-confirm="Stop racing {{ view.other_label }}? You'll both disappear from each other's Friends tab.">Remove</button>
     </div>
-    {% else %}
-    <p class="text-muted">Nobody yet.</p>
     {% endfor %}
+    {% endif %}
 
     {% if outgoing %}
     <h3 class="subhead">Waiting for a reply</h3>
@@ -88,7 +88,7 @@
     {% endfor %}
     {% endif %}
 
-    <h3 class="subhead">Or invite by email</h3>
+    <h3 class="subhead">Invite by email</h3>
     <form class="share-invite-form"
           hx-post="/settings/sharing/invite"
           hx-target="#sharing" hx-swap="outerHTML">

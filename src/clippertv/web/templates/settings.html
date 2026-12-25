@@ -17,10 +17,10 @@
     <p class="status-line"><span class="status-dot" aria-hidden="true"></span>Connected as {{ clipper_email }}</p>
     {% else %}
     <p class="text-muted">
-        Sign in with your clippercard.com email and password to import your Clipper card rides since January 2023. New rides are added to the dashboard every morning.
+        Sign in with your clippercard.com account to import your rides since January 2023. New rides arrive every morning.
     </p>
     <p class="text-muted">
-        Your Clipper password is encrypted and used only to download your ride history. Rides paid by tapping a bank card or phone wallet don't show up in your Clipper account; you can <a href="#bank-cards">upload them below</a>.
+        Your password is encrypted and used only to download your rides. Tap a bank card or phone instead? <a href="#bank-cards">Upload those rides</a>.
     </p>
     {% endif %}
 
@@ -35,6 +35,13 @@
           hx-indicator="#connect-spinner"
           hx-disabled-elt="button[type='submit']"
           class="stack-form">
+        {% if not user.name %}
+        <label class="field">
+            <span class="field-label">First name</span>
+            <input type="text" name="name" required maxlength="50"
+                   autocomplete="given-name" autocapitalize="words" class="input">
+        </label>
+        {% endif %}
         <label class="field">
             <span class="field-label">Clipper email</span>
             <input type="email" name="clipper_email"
@@ -219,7 +226,7 @@
 
 <section class="panel settings-section" id="compare">
     <h2 class="panel-title">Race with friends</h2>
-    <p class="text-muted">Add friends to see each other's monthly ride counts on the dashboard. It's mutual: once someone accepts, you both see each other. Only ride counts are shared, never fares, places or card details. Either of you can stop at any time.</p>
+    <p class="text-muted">See who rides more each month. Friends only see your ride totals.</p>
     {% include "partials/sharing.html" %}
 </section>
 
@@ -231,10 +238,10 @@
           hx-on::after-request="if(event.detail.successful) this.querySelector('.save-status').textContent = 'Saved'"
           class="stack-form">
         <label class="field">
-            <span class="field-label">Display name</span>
+            <span class="field-label">First name</span>
             <input type="text" id="display-name" name="name" class="input"
                    maxlength="50" value="{{ user.name or '' }}" placeholder="{{ user.public_label }}">
-            <span class="field-help">What linked friends see on their Friends tab. If blank, they see the part of your email before the @.</span>
+            <span class="field-help">What friends see. If blank, they see your email up to the @.</span>
         </label>
         <div class="form-actions">
             <button type="submit" class="button button-secondary">Save</button>
