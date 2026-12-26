@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
+from clippertv.data.db import Read
 from clippertv.data.domain import AggregateBucket, Purchase, Ride
 from clippertv.derive.modes import FERRIES, FERRY
 
@@ -193,6 +194,20 @@ class QueryLayer:
             for r in rows
         ]
 
+    def ridden_read(self, user_id: str) -> Read[set[str]]:
+        """Categories the rider has rides in, on the cards they show."""
+        return Read(
+            """
+            SELECT DISTINCT category FROM monthly_totals
+            WHERE boardings > 0 AND account_number IN (
+              SELECT account_number FROM clipper_cards
+              WHERE user_id = ? AND hidden = 0)
+            """,
+            [user_id],
+            1,
+            lambda rows: {r[0] for r in rows},
+        )
+
     def monthly_rides_by_card(
         self, account_numbers: list[str]
     ) -> dict[str, dict[str, int]]:
@@ -235,12 +250,15 @@ class QueryLayer:
         back the date for every other card. The dashboard asks for a new
         upload once a month ends (``due_for_upload``).
         """
-        if not account_numbers:
-            return Freshness(None, None, "", pending=False, rebuilt=self.rebuilt())
-        mine = ", ".join(["(?)"] * len(account_numbers))
-        row = self.conn.execute(
+        return self.freshness_read(account_numbers).run(self.conn)
+
+    def freshness_read(self, account_numbers: list[str]) -> Read[Freshness]:
+        """``freshness``, for reading together with something else."""
+        marks = ", ".join(["(?)"] * len(account_numbers))
+        mine = f"VALUES {marks}" if marks else "SELECT NULL WHERE 0"
+        return Read(
             f"""
-            WITH mine(account_number) AS (VALUES {mine}),
+            WITH mine(account_number) AS ({mine}),
             cards AS (
               SELECT c.kind, c.uploaded_at, u.last_fetched_at
               FROM clipper_cards c LEFT JOIN users u ON u.id = c.user_id
@@ -274,7 +292,12 @@ class QueryLayer:
             FROM newest
             """,
             account_numbers,
-        ).fetchone()
+            8,
+            lambda rows: self._freshness(rows[0], bool(account_numbers)),
+        )
+
+    @staticmethod
+    def _freshness(row: Sequence[Any], has_cards: bool) -> Freshness:
         clipper_ride, bank_ride, bike_ride = row[:3]
         clipper_raw, uploaded, pending, totals, rebuilt = row[3:]
         as_of_raw = clipper_raw or uploaded
@@ -282,7 +305,7 @@ class QueryLayer:
         return Freshness(
             max(transit_ride, bike_ride or "") or None,
             datetime.fromisoformat(as_of_raw) if as_of_raw else None,
-            f"{totals}|{clipper_raw or ''}|{uploaded or ''}",
+            f"{totals}|{clipper_raw or ''}|{uploaded or ''}" if has_cards else "",
             pending=bool(pending),
             rebuilt=int(rebuilt or 0),
             newest_ride=(clipper_ride if clipper_raw else bank_ride) or None,
@@ -501,7 +524,7 @@ class QueryLayer:
 class _Memo:
     """A small thread-safe store of query results, oldest dropped first."""
 
-    def __init__(self, size: int = 512) -> None:
+    def __init__(self, size: int = 1024) -> None:
         self._size = size
         self._items: OrderedDict[tuple, Any] = OrderedDict()
         self._lock = threading.Lock()

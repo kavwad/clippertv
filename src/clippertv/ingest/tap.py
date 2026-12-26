@@ -27,7 +27,7 @@ from email.message import EmailMessage
 from email.utils import parseaddr
 
 from clippertv import logs
-from clippertv.data.db import Database
+from clippertv.data.db import Database, Read
 from clippertv.ingest.lyft_bike import from_message, store_emails
 
 # Lowercase letters and digits that can't be misread for one another.
@@ -90,16 +90,28 @@ def tap_address(db: Database, user_id: str) -> TapAddress:
     Reads before it writes, so showing Settings to a rider who has an address
     writes nothing (the read-only preview depends on that).
     """
-    query = f"SELECT {_COLUMNS} FROM tap_addresses WHERE user_id = ?"
-    row = db.execute(query, [user_id]).fetchone()
-    if row is None:
+    read = tap_address_read(user_id)
+    address = read.run(db)
+    if address is None:
         with db.transaction():
             db.execute(
                 "INSERT OR IGNORE INTO tap_addresses (user_id, token) VALUES (?, ?)",
                 [user_id, new_token()],
             )
-        row = db.execute(query, [user_id]).fetchone()
-    return TapAddress(*row)
+        address = read.run(db)
+    if address is None:
+        raise RuntimeError("The rider's forwarding address wasn't saved")
+    return address
+
+
+def tap_address_read(user_id: str) -> Read[TapAddress | None]:
+    """The rider's forwarding address, or None before its first use."""
+    return Read(
+        f"SELECT {_COLUMNS} FROM tap_addresses WHERE user_id = ?",
+        [user_id],
+        len(_COLUMNS.split(",")),
+        lambda rows: TapAddress(*rows[0]) if rows else None,
+    )
 
 
 def renew_token(db: Database, user_id: str) -> TapAddress:

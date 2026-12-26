@@ -32,10 +32,11 @@ from clippertv.analytics.summary import (
 )
 from clippertv.analytics.transfers import TransferSavings, transfer_savings
 from clippertv.config import LOCAL_TZ, config
+from clippertv.data.db import read_all
 from clippertv.data.domain import AggregateBucket
 from clippertv.data.models import ClipperCard, User
 from clippertv.data.queries import Freshness, QueryLayer, RideFilter, to_yearly
-from clippertv.data.user_store import UserStore
+from clippertv.data.user_store import Sharing, UserStore
 from clippertv.derive.modes import LYFT_BIKE
 from clippertv.ingest.bankcard import due_for_upload
 from clippertv.scheduler.service import HISTORY_START
@@ -56,7 +57,7 @@ def user_accounts(cards: list[ClipperCard] = Depends(visible_cards)) -> list[str
     return [c.account_number for c in cards]
 
 
-def _dashboard_context(
+def dashboard_context(
     user: User, cards: list[ClipperCard], ql: QueryLayer, fresh: Freshness
 ) -> dict:
     """Build template context for the authenticated user.
@@ -250,14 +251,14 @@ def dashboard(
     """Render the main dashboard page."""
     shown = [c for c in cards if not c.hidden]
     accounts = [c.account_number for c in shown]
-    fresh = ql.freshness(accounts)
+    fresh, sharing = _now(user, accounts, ql, store)
     ql = ql.snapshot(fresh.rebuilt)
-    ctx = _dashboard_context(user, shown, ql, fresh)
+    ctx = dashboard_context(user, shown, ql, fresh)
     ctx["user"] = user
     if ctx["stats"] is None:
         # Hidden cards count: "no rides found" is only for an account without.
         ctx["has_cards"] = bool(cards)
-    notices = _notices(user, shown, store)
+    notices = _notices(shown, sharing)
     ctx |= notices
     ctx["banners"] = _notices_key(user, notices)
     ctx["import_state"] = import_state(user)
@@ -286,11 +287,19 @@ def _import_line(back_to: str | None, today: date) -> dict:
     }
 
 
-def _notices(user: User, cards: list[ClipperCard], store: UserStore) -> dict:
+def _now(
+    user: User, accounts: list[str], ql: QueryLayer, store: UserStore
+) -> tuple[Freshness, Sharing]:
+    """What a page can't remember from last time, in one round trip."""
+    fresh, shares, people = read_all(
+        ql.conn, ql.freshness_read(accounts), *store.sharing_reads(user)
+    )
+    return fresh, store.sharing_from(user, shares, people)
+
+
+def _notices(cards: list[ClipperCard], sharing: Sharing) -> dict:
     """What the dashboard's banners ask of the rider (partials/banners.html)."""
-    notices: dict = {
-        "race_asks": [v.other_label for v in store.get_incoming_invites(user)]
-    }
+    notices: dict = {"race_asks": [v.other_label for v in sharing.incoming]}
     now = datetime.now(UTC).replace(tzinfo=None)
     if names := [c.card_name for c in due_for_upload(cards, now)]:
         notices["bank_nudge"] = {
@@ -338,13 +347,13 @@ def get_freshness(
     """
     accounts = [c.account_number for c in cards]
     state = import_state(user)
-    fresh = ql.freshness(accounts)
+    fresh, sharing = _now(user, accounts, ql, store)
     return {
         "version": fresh.version,
         "pending": fresh.pending,
         "state": state,
         "back_to": ql.first_period(accounts) if state else None,
-        "banners": _notices_key(user, _notices(user, cards, store)),
+        "banners": _notices_key(user, _notices(cards, sharing)),
     }
 
 

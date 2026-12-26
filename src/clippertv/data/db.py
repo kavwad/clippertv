@@ -1,35 +1,55 @@
 """One way to talk to the database.
 
 ``Database`` wraps libsql connections for the web app's stores and queries
-(the ingest job included).
-Each thread gets its own connection, so FastAPI's thread pool can run requests
-side by side without sharing one connection between them.
+(the ingest job included). Every statement is a round trip to Turso, and one on
+a new connection is two: opening it costs as much again. So open connections
+are kept in a pool that every thread draws on, the last one used first. A
+thread keeps a connection to itself only while it has uncommitted writes on it.
+Reads come back with their rows already fetched, so a connection is free for
+the next thread as soon as ``execute`` returns.
 
-Turso drops a connection's stream after it sits idle, and the next statement
-fails with "stream not found". ``execute`` reconnects and retries once, but
-only when no uncommitted writes are pending on that connection: those went
-down with the stream, and retrying the last statement alone would quietly
-commit half of them.
+Turso drops a connection that sits idle: somewhere past 15 seconds the next
+statement has to reconnect, or fails. Connections idle longer than
+``MAX_IDLE`` are therefore not reused, and the web app's heartbeat
+(``web/warm.py``) uses one often enough to keep it open. When one is lost
+anyway, ``execute`` reconnects and retries once, but only when no uncommitted
+writes are pending: those went down with the connection, and retrying the last
+statement alone would quietly commit half of them.
 
-A failed statement or commit never leaves its thread's connection holding
-uncommitted writes, so a later request on that thread can't commit them by
-accident: the pending writes are rolled back (or the connection is dropped,
-when the stream is gone) before the error is raised.
+``read_all`` runs several SELECTs in one round trip.
+
+A failed statement or commit never leaves uncommitted writes behind for a later
+request to commit by accident: they are rolled back (or the connection is
+dropped, when it is gone) before the error is raised.
 """
 
 from __future__ import annotations
 
 import contextlib
+import json
+import re
 import threading
 import time
 from collections import defaultdict
-from collections.abc import Callable, Generator, Sequence
+from collections.abc import Callable, Generator, Iterator, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from clippertv import logs
 
-# Statements that can't write. A CTE (WITH ...) may write, so it counts as one.
-_READ_PREFIXES = ("SELECT", "PRAGMA")
+# Seconds a connection may sit unused and still be trusted (see module doc).
+MAX_IDLE = 20.0
+
+_READ = re.compile(r"\s*(SELECT|PRAGMA)\b", re.I)
+_CTE = re.compile(r"\s*WITH\b", re.I)
+_WRITE_WORD = re.compile(r"\b(INSERT|UPDATE|DELETE|REPLACE)\b", re.I)
+
+
+def _is_read(sql: str) -> bool:
+    """Whether a statement can't write. A CTE (WITH ...) may, so it's searched."""
+    return bool(_READ.match(sql)) or bool(
+        _CTE.match(sql) and not _WRITE_WORD.search(sql)
+    )
 
 
 @contextlib.contextmanager
@@ -44,24 +64,76 @@ def _counted() -> Generator[None]:
 
 
 def _is_stream_lost(exc: Exception) -> bool:
+    """Turso had dropped the connection, so the statement never ran."""
     return isinstance(exc, ValueError) and "stream not found" in str(exc).lower()
 
 
+def _is_connection_lost(exc: Exception) -> bool:
+    """The connection is gone. Unless the stream was lost before it started
+    (``_is_stream_lost``), the statement may or may not have run."""
+    return _is_stream_lost(exc) or (
+        isinstance(exc, ValueError) and "connection closed" in str(exc).lower()
+    )
+
+
+class Rows:
+    """A read's rows, already fetched, with the cursor methods the app uses."""
+
+    def __init__(self, rows: list[tuple]) -> None:
+        self._rows = iter(rows)
+
+    def fetchone(self) -> tuple | None:
+        return next(self._rows, None)
+
+    def fetchall(self) -> list[tuple]:
+        return list(self._rows)
+
+    def __iter__(self) -> Iterator[tuple]:
+        return self._rows
+
+
 class Database:
-    """A per-thread libsql connection with stale-stream recovery."""
+    """Pooled libsql connections with recovery from dropped ones."""
 
     def __init__(self, connect: Callable[[], Any]) -> None:
         self._connect = connect
         self._local = threading.local()
+        self._idle: list[tuple[float, Any]] = []  # (when last used, connection)
+        self._lock = threading.Lock()
+
+    @property
+    def _dirty(self) -> bool:
+        """Whether this thread has uncommitted writes."""
+        return getattr(self._local, "dirty", False)
 
     @property
     def conn(self) -> Any:
-        """This thread's connection, opened on first use."""
+        """This thread's connection: the one it holds, a pooled one or a new one."""
         conn = getattr(self._local, "conn", None)
         if conn is None:
-            conn = self._local.conn = self._connect()
+            conn = self._local.conn = self._from_pool() or self._connect()
             self._local.dirty = False
         return conn
+
+    def _from_pool(self) -> Any | None:
+        """The connection used last, unless even that one has sat too long."""
+        with self._lock:
+            if self._idle and time.monotonic() - self._idle[-1][0] <= MAX_IDLE:
+                return self._idle.pop()[1]
+            stale, self._idle = self._idle, []
+        for _, conn in stale:
+            with contextlib.suppress(Exception):
+                conn.close()
+        return None
+
+    def _release(self) -> None:
+        """Give this thread's connection back to the pool."""
+        conn = getattr(self._local, "conn", None)
+        self._local.conn = None
+        self._local.dirty = False
+        if conn is not None:
+            with self._lock:
+                self._idle.append((time.monotonic(), conn))
 
     def _drop_connection(self) -> None:
         """Forget this thread's connection; the next use opens a new one."""
@@ -74,38 +146,45 @@ class Database:
 
     def _discard_pending(self, exc: Exception) -> None:
         """After a failure, leave no uncommitted writes on this connection."""
-        if _is_stream_lost(exc):
+        if _is_connection_lost(exc):
             self._drop_connection()
             return
         try:
             self.conn.rollback()
         except Exception:
             self._drop_connection()
-        self._local.dirty = False
+        self._release()
+
+    def _run(self, sql: str, params: Sequence[Any], *, read: bool) -> Any:
+        with _counted():
+            cursor = self.conn.execute(sql, params)
+            return Rows(cursor.fetchall()) if read else cursor
 
     def execute(self, sql: str, params: Sequence[Any] = ()) -> Any:
-        """Run one statement and return its cursor."""
-        writes = not sql.lstrip().upper().startswith(_READ_PREFIXES)
+        """Run one statement and return its rows (a read) or cursor (a write)."""
+        read = _is_read(sql)
         try:
             try:
-                with _counted():
-                    cursor = self.conn.execute(sql, params)
+                result = self._run(sql, params, read=read)
             except Exception as exc:
-                if not _is_stream_lost(exc) or self._local.dirty:
+                # A write that may have run isn't repeated.
+                lost = _is_connection_lost(exc) if read else _is_stream_lost(exc)
+                if not lost or self._dirty:
                     raise
                 logs.incr("db.reconnects")
                 self._drop_connection()
-                with _counted():
-                    cursor = self.conn.execute(sql, params)
+                result = self._run(sql, params, read=read)
         except Exception as exc:
-            if writes or self._local.dirty:
+            if not read or self._dirty or _is_connection_lost(exc):
                 self._discard_pending(exc)
-            elif _is_stream_lost(exc):
-                self._drop_connection()
+            else:
+                self._release()
             raise
-        if writes:
+        if not read:
             self._local.dirty = True
-        return cursor
+        elif not self._dirty:
+            self._release()
+        return result
 
     def executemany(self, sql: str, rows: Sequence[Sequence[Any]]) -> Any:
         try:
@@ -119,21 +198,25 @@ class Database:
 
     def commit(self) -> None:
         """Commit this thread's pending writes. Never retried: see module doc."""
+        if not self._dirty:
+            return
         try:
             with _counted():
                 self.conn.commit()
         except Exception as exc:
             self._discard_pending(exc)
             raise
-        self._local.dirty = False
+        self._release()
 
     def rollback(self) -> None:
+        if not self._dirty:
+            return
         try:
             self.conn.rollback()
         except Exception:
             self._drop_connection()
             raise
-        self._local.dirty = False
+        self._release()
 
     @contextlib.contextmanager
     def transaction(self) -> Generator[Database]:
@@ -160,6 +243,44 @@ def get_database() -> Database:
 
                 _database = Database(connect)
     return _database
+
+
+@dataclass(frozen=True)
+class Read[T]:
+    """A SELECT whose rows can arrive together with others' (``read_all``).
+
+    ``width`` is how many columns it returns; ``parse`` turns its rows into the
+    answer. Rows come in no set order, whatever the SQL says: ``parse`` sorts.
+    """
+
+    sql: str
+    params: Sequence[Any]
+    width: int
+    parse: Callable[[list[Any]], T]
+
+    def run(self, db: Any) -> T:
+        """This read alone."""
+        return read_all(db, self)[0]
+
+
+def read_all(db: Any, *reads: Read[Any]) -> list[Any]:
+    """Answers to several reads, in one round trip to the database.
+
+    Each SELECT becomes one column of a single row, its rows packed as JSON, so
+    this is for small results of text, numbers and NULLs.
+    """
+    columns = []
+    for i, read in enumerate(reads):
+        names = ", ".join(f"c{n}" for n in range(read.width))
+        columns.append(
+            f"(SELECT json_group_array(json_array({names})) FROM"
+            f" (WITH q{i}({names}) AS ({read.sql}) SELECT * FROM q{i}))"
+        )
+    params = [value for read in reads for value in read.params]
+    row = db.execute(f"SELECT {', '.join(columns)}", params).fetchone()
+    return [
+        read.parse(json.loads(packed)) for read, packed in zip(reads, row, strict=True)
+    ]
 
 
 def insert_rows(

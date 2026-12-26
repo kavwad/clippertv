@@ -4,10 +4,12 @@ import re
 import unicodedata
 import uuid
 from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
 from ..auth.crypto import CredentialEncryption
+from .db import Read, read_all
 from .models import ClipperCard, ComparisonShare, ShareView, User
 
 
@@ -76,6 +78,18 @@ def _row_to_card(row) -> ClipperCard:
 _CARD_COLUMNS = (
     "id, user_id, account_number, card_name, created_at, hidden, kind, uploaded_at"
 )
+
+
+def _cards_read(where: str, params: list) -> Read[list[ClipperCard]]:
+    """Cards matching ``where``, oldest first."""
+    return Read(
+        f"SELECT {_CARD_COLUMNS} FROM clipper_cards WHERE {where}",
+        params,
+        _width(_CARD_COLUMNS),
+        lambda rows: [_row_to_card(r) for r in sorted(rows, key=lambda r: r[4] or "")],
+    )
+
+
 BANK_ACCOUNT_PREFIX = "bank-"
 
 
@@ -123,6 +137,19 @@ _RIDE_TABLES = (
     "purchases",
     "monthly_totals",
 )
+
+
+@dataclass(frozen=True)
+class Sharing:
+    """Who a user races, has asked and has been asked by, each oldest first."""
+
+    incoming: list[ShareView]
+    outgoing: list[ShareView]
+    links: list[ShareView]
+
+
+def _width(columns: str) -> int:
+    return columns.count(",") + 1
 
 
 def _normalize_email(email: str) -> str:
@@ -205,6 +232,42 @@ class UserStore:
         )
         row = result.fetchone()
         return _row_to_user(row) if row else None
+
+    def get_rider(self, email: str) -> tuple[User, list[ClipperCard]]:
+        """The user for a signed-in email and all their cards, in one round trip.
+
+        A first visit creates the user, who has no cards yet.
+        """
+        mine = "(SELECT id FROM users WHERE lower(email) = ?)"
+        email = _normalize_email(email)
+        users, cards = read_all(
+            self.client,
+            Read(
+                f"SELECT {_USER_COLUMNS} FROM users WHERE lower(email) = ?",
+                [email],
+                _width(_USER_COLUMNS),
+                lambda rows: [_row_to_user(r) for r in rows],
+            ),
+            _cards_read(f"user_id = {mine}", [email]),
+        )
+        if users:
+            return users[0], cards
+        return self.get_or_create_user_by_email(email), []
+
+    def get_riders(self) -> list[tuple[User, list[ClipperCard]]]:
+        """Every user who has cards, with all their cards."""
+        users, cards = read_all(
+            self.client,
+            Read(
+                f"SELECT {_USER_COLUMNS} FROM users",
+                [],
+                _width(_USER_COLUMNS),
+                lambda rows: [_row_to_user(r) for r in rows],
+            ),
+            _cards_read("1", []),
+        )
+        owned = [(u, [c for c in cards if c.user_id == u.id]) for u in users]
+        return [(user, mine) for user, mine in owned if mine]
 
     def get_user_by_id(self, user_id: str) -> User | None:
         """Find user by ID."""
@@ -520,7 +583,12 @@ class UserStore:
 
     def bank_card_rides(self, user_id: str) -> dict[str, tuple[str, str, int]]:
         """account -> (first ride, last ride, rides) for the user's bank cards."""
-        result = self.client.execute(
+        return self.bank_card_rides_read(user_id).run(self.client)
+
+    def bank_card_rides_read(
+        self, user_id: str
+    ) -> Read[dict[str, tuple[str, str, int]]]:
+        return Read(
             """
             SELECT b.account_number, MIN(b.start_datetime),
                    MAX(b.start_datetime), COUNT(*)
@@ -530,17 +598,22 @@ class UserStore:
             GROUP BY b.account_number
             """,
             [user_id],
+            4,
+            lambda rows: {r[0]: (r[1], r[2], r[3]) for r in rows},
         )
-        return {r[0]: (r[1], r[2], r[3]) for r in result.fetchall()}
 
     def lyft_rides(self, user_id: str) -> tuple[str, str, int] | None:
         """(first unlock, last unlock, rides) from the user's Lyft download."""
-        row = self.client.execute(
+        return self.lyft_rides_read(user_id).run(self.client)
+
+    def lyft_rides_read(self, user_id: str) -> Read[tuple[str, str, int] | None]:
+        return Read(
             "SELECT MIN(unlocked_at), MAX(unlocked_at), COUNT(*) FROM raw_lyft_ride"
             " WHERE user_id = ? AND unlocked_at != ''",
             [user_id],
-        ).fetchone()
-        return (row[0], row[1], row[2]) if row and row[2] else None
+            3,
+            lambda rows: (rows[0][0], rows[0][1], rows[0][2]) if rows[0][2] else None,
+        )
 
     def get_clipper_card(self, card_id: str) -> ClipperCard | None:
         """Get Clipper card by ID."""
@@ -709,89 +782,101 @@ class UserStore:
         self.client.commit()
         return True
 
-    def get_incoming_invites(self, user: User) -> list[ShareView]:
-        """Pending invites addressed to this user, with who sent them."""
-        result = self.client.execute(
-            f"SELECT {_SHARE_COLUMNS} FROM comparison_shares"
-            " WHERE status = 'pending' AND invitee_email = ?"
-            " ORDER BY created_at ASC",
-            [_normalize_email(user.email)],
+    def get_sharing(self, user: User) -> Sharing:
+        """The user's links and pending invites, both ways, in one round trip."""
+        shares, people = read_all(self.client, *self.sharing_reads(user))
+        return self.sharing_from(user, shares, people)
+
+    def sharing_reads(
+        self, user: User
+    ) -> tuple[Read[list[ComparisonShare]], Read[list[User]]]:
+        """The user's shares, and everyone else in them (for ``sharing_from``)."""
+        involved = (
+            "((status = 'pending' AND (invitee_email = ? OR inviter_user_id = ?))"
+            " OR (status = 'accepted'"
+            " AND (inviter_user_id = ? OR invitee_user_id = ?)))"
         )
-        shares = [_row_to_share(row) for row in result.fetchall()]
-        inviters = self._users_by("id", [s.inviter_user_id for s in shares])
-        views = []
+        mine = [_normalize_email(user.email), user.id, user.id, user.id]
+        shares = Read(
+            f"SELECT {_SHARE_COLUMNS} FROM comparison_shares WHERE {involved}",
+            mine,
+            _width(_SHARE_COLUMNS),
+            lambda rows: [
+                _row_to_share(r) for r in sorted(rows, key=lambda r: r[5] or "")
+            ],
+        )
+        people = Read(
+            f"SELECT {_USER_COLUMNS} FROM users WHERE"
+            f" id IN (SELECT inviter_user_id FROM comparison_shares WHERE {involved})"
+            f" OR id IN (SELECT invitee_user_id FROM comparison_shares"
+            f" WHERE {involved})"
+            # They asked through a link and never learned the email.
+            " OR lower(email) IN (SELECT invitee_email FROM comparison_shares"
+            " WHERE status = 'pending' AND inviter_user_id = ?"
+            " AND via_handle IS NOT NULL)",
+            [*mine, *mine, user.id],
+            _width(_USER_COLUMNS),
+            lambda rows: [_row_to_user(r) for r in rows],
+        )
+        return shares, people
+
+    def sharing_from(
+        self, user: User, shares: list[ComparisonShare], people: list[User]
+    ) -> Sharing:
+        """Sort shares into links and invites, naming the other person in each."""
+        by_id = {u.id: u for u in people}
+        by_email = {u.email.lower(): u for u in people}
+        sharing = Sharing([], [], [])
         for share in shares:
-            inviter = inviters.get(share.inviter_user_id)
-            if inviter:
-                views.append(
+            if share.status == "accepted":
+                mine = share.inviter_user_id == user.id
+                other_id = share.invitee_user_id if mine else share.inviter_user_id
+                other = by_id.get(other_id or "")
+                if other is None:
+                    continue
+                email: str | None = other.email
+                if share.via_handle and mine:
+                    other, email = other.seen_by_asker(share.via_handle), None
+                sharing.links.append(
                     ShareView(
-                        share=share,
-                        other_label=inviter.public_label,
-                        other_email=inviter.email,
+                        share=share, other_label=other.public_label, other_email=email
                     )
                 )
-        return views
+                continue
+            if share.invitee_email == _normalize_email(user.email):
+                inviter = by_id.get(share.inviter_user_id)
+                if inviter:
+                    sharing.incoming.append(
+                        ShareView(
+                            share=share,
+                            other_label=inviter.public_label,
+                            other_email=inviter.email,
+                        )
+                    )
+            if share.inviter_user_id == user.id:
+                label, email = share.invitee_email, share.invitee_email
+                if share.via_handle:
+                    owner = by_email.get(share.invitee_email)
+                    label = share.via_handle
+                    if owner:
+                        label = owner.seen_by_asker(share.via_handle).public_label
+                    email = None
+                sharing.outgoing.append(
+                    ShareView(share=share, other_label=label, other_email=email)
+                )
+        return sharing
+
+    def get_incoming_invites(self, user: User) -> list[ShareView]:
+        """Pending invites addressed to this user, with who sent them."""
+        return self.get_sharing(user).incoming
 
     def get_outgoing_invites(self, user: User) -> list[ShareView]:
         """Pending invites this user sent."""
-        result = self.client.execute(
-            f"SELECT {_SHARE_COLUMNS} FROM comparison_shares"
-            " WHERE status = 'pending' AND inviter_user_id = ?"
-            " ORDER BY created_at ASC",
-            [user.id],
-        )
-        shares = [_row_to_share(row) for row in result.fetchall()]
-        # They asked through a link and never learned the email.
-        asked = self._users_by(
-            "email", [s.invitee_email for s in shares if s.via_handle]
-        )
-        views = []
-        for share in shares:
-            label, email = share.invitee_email, share.invitee_email
-            if share.via_handle:
-                owner = asked.get(share.invitee_email)
-                label = share.via_handle
-                if owner:
-                    label = owner.seen_by_asker(share.via_handle).public_label
-                email = None
-            views.append(ShareView(share=share, other_label=label, other_email=email))
-        return views
+        return self.get_sharing(user).outgoing
 
     def get_links(self, user: User) -> list[ShareView]:
         """Accepted links this user is part of, with the other person."""
-        result = self.client.execute(
-            f"SELECT {_SHARE_COLUMNS} FROM comparison_shares"
-            " WHERE status = 'accepted'"
-            " AND (inviter_user_id = ? OR invitee_user_id = ?)"
-            " ORDER BY created_at ASC",
-            [user.id, user.id],
-        )
-        shares = [_row_to_share(row) for row in result.fetchall()]
-        others = self._users_by(
-            "id", [i for s in shares for i in (s.inviter_user_id, s.invitee_user_id)]
-        )
-        views = []
-        for share in shares:
-            other = others.get(
-                (
-                    share.invitee_user_id
-                    if share.inviter_user_id == user.id
-                    else share.inviter_user_id
-                )
-                or ""
-            )
-            if other:
-                email = other.email
-                if share.via_handle and share.inviter_user_id == user.id:
-                    other, email = other.seen_by_asker(share.via_handle), None
-                views.append(
-                    ShareView(
-                        share=share,
-                        other_label=other.public_label,
-                        other_email=email,
-                    )
-                )
-        return views
+        return self.get_sharing(user).links
 
     def get_comparison_cards(
         self, user_id: str
