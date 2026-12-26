@@ -46,6 +46,7 @@
         </div>
     </div>
 </template>
+{% include "partials/news.html" %}
 <header class="panorama">
     <p class="eyebrow">{{ stats.most_recent_month }} {{ stats.year }}</p>
     <h1{% if rider|length > 6 %} class="long-name"{% endif %}>{{ rider }}’s <em>{{ "rides" if bike_only else "transit" }}</em></h1>

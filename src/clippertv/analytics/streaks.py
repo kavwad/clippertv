@@ -25,19 +25,19 @@ class Streak:
         return f"streak:{self.unit}"
 
 
-def _runs(days: Iterable[date], unit: str) -> list[Streak]:
+def runs(days: Iterable[date], unit: str) -> list[Streak]:
     """Every run of days or weeks in a row with a ride, oldest first."""
     step = 7 if unit == "weeks" else 1
-    runs: list[Streak] = []
+    found: list[Streak] = []
     for day in sorted(set(days)):
-        run = runs[-1] if runs else None
-        gap = (_start(day, unit) - _start(run.last, unit)).days if run else None
+        run = found[-1] if found else None
+        gap = (unit_start(day, unit) - unit_start(run.last, unit)).days if run else None
         if run and gap is not None and gap <= step:
             length = run.length + gap // step
-            runs[-1] = Streak(unit, run.first, day, length)
+            found[-1] = Streak(unit, run.first, day, length)
         else:
-            runs.append(Streak(unit, day, day, 1))
-    return runs
+            found.append(Streak(unit, day, day, 1))
+    return found
 
 
 def current_streak(days: Iterable[date], unit: str, through: date) -> Streak | None:
@@ -47,18 +47,18 @@ def current_streak(days: Iterable[date], unit: str, through: date) -> Streak | N
     rider's data covers. The day or week under way, and any whose rides may
     not have reached Clipper yet, can't end a streak.
     """
-    runs = _runs(days, unit)
-    if not runs or runs[-1].length < MIN_LENGTH:
+    found = runs(days, unit)
+    if not found or found[-1].length < MIN_LENGTH:
         return None
     # The day or week after the last one ridden, once it's over and settled.
     step = 7 if unit == "weeks" else 1
-    missed = _start(runs[-1].last, unit) + timedelta(days=2 * step - 1)
-    return runs[-1] if missed > through - timedelta(days=LATE_DAYS) else None
+    missed = unit_start(found[-1].last, unit) + timedelta(days=2 * step - 1)
+    return found[-1] if missed > through - timedelta(days=LATE_DAYS) else None
 
 
 def best_streak(days: Iterable[date], unit: str) -> Streak | None:
     """The longest run of ``unit`` ever, the latest if tied."""
-    best = max(_runs(days, unit), key=lambda r: (r.length, r.last), default=None)
+    best = max(runs(days, unit), key=lambda r: (r.length, r.last), default=None)
     return best if best and best.length >= MIN_LENGTH else None
 
 
@@ -77,7 +77,7 @@ def headline_streaks(
     return now, best_streak(days, now.unit if now else "days")
 
 
-def _start(day: date, unit: str) -> date:
+def unit_start(day: date, unit: str) -> date:
     """The day itself, or the Sunday its week starts on."""
     if unit == "weeks":
         return day - timedelta(days=(day.weekday() + 1) % 7)

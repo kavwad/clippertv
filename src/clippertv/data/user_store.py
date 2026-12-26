@@ -1,5 +1,6 @@
 """User and Clipper card data access layer."""
 
+import json
 import re
 import unicodedata
 import uuid
@@ -11,6 +12,8 @@ from ..auth.crypto import CredentialEncryption
 from .db import Read, read_all
 from .models import ClipperCard, ComparisonShare, ShareView, User
 
+NEWS_REMEMBERED = 100  # dismissed news keys kept per rider
+
 
 def _parse_dt(val) -> datetime:
     return datetime.fromisoformat(val) if val else datetime.now()
@@ -20,11 +23,9 @@ def _parse_optional_dt(val) -> datetime | None:
     return datetime.fromisoformat(val) if val else None
 
 
-def _parse_display_categories(val) -> list[str] | None:
+def _parse_list(val) -> list[str] | None:
     if not val:
         return None
-    import json
-
     try:
         cats = json.loads(val)
         return cats if isinstance(cats, list) else None
@@ -37,7 +38,7 @@ def _row_to_user(row) -> User:
 
     Expected columns: id, email, name, credentials_encrypted,
     needs_reauth, display_categories, created_at, updated_at,
-    last_fetched_at, fetch_failures, handle
+    last_fetched_at, fetch_failures, handle, news_from, news_seen
     """
     return User(
         id=row[0],
@@ -45,19 +46,21 @@ def _row_to_user(row) -> User:
         name=row[2],
         credentials_encrypted=row[3],
         needs_reauth=bool(row[4]),
-        display_categories=_parse_display_categories(row[5]),
+        display_categories=_parse_list(row[5]),
         created_at=_parse_dt(row[6]),
         updated_at=_parse_dt(row[7]),
         last_fetched_at=_parse_optional_dt(row[8]),
         fetch_failures=row[9] or 0,
         handle=row[10],
+        news_from=_parse_optional_dt(row[11]),
+        news_seen=_parse_list(row[12]) or [],
     )
 
 
 _USER_COLUMNS = (
     "id, email, name, credentials_encrypted, needs_reauth,"
     " display_categories, created_at, updated_at, last_fetched_at, fetch_failures,"
-    " handle"
+    " handle, news_from, news_seen"
 )
 
 
@@ -343,12 +346,18 @@ class UserStore:
         self.client.commit()
         return erase
 
+    def dismiss_news(self, user: User, keys: list[str]) -> None:
+        """Remember news the rider has closed, so it isn't shown again."""
+        seen = list(dict.fromkeys([*user.news_seen, *keys]))[-NEWS_REMEMBERED:]
+        self.client.execute(
+            "UPDATE users SET news_seen = ? WHERE id = ?", [json.dumps(seen), user.id]
+        )
+        self.client.commit()
+
     def update_display_categories(
         self, user_id: str, categories: list[str] | None
     ) -> None:
         """Update the user's display category preferences."""
-        import json
-
         val = json.dumps(categories) if categories else None
         now = datetime.now().isoformat()
         self.client.execute(
@@ -457,11 +466,15 @@ class UserStore:
         self.client.commit()
 
     def record_fetch_success(self, user_id: str, at: datetime) -> None:
-        """Note a successful Clipper fetch (``at`` in UTC); clear failure state."""
+        """Note a successful Clipper fetch (``at`` in UTC); clear failure state.
+
+        The first one also marks where the rider's news starts.
+        """
+        stamp = at.strftime("%Y-%m-%d %H:%M:%S")
         self.client.execute(
             "UPDATE users SET last_fetched_at = ?, fetch_failures = 0,"
-            " needs_reauth = 0 WHERE id = ?",
-            [at.strftime("%Y-%m-%d %H:%M:%S"), user_id],
+            " needs_reauth = 0, news_from = COALESCE(news_from, ?) WHERE id = ?",
+            [stamp, stamp, user_id],
         )
         self.client.commit()
 

@@ -4225,3 +4225,103 @@ td.col-race {
     clip-path: inset(50%);
     white-space: nowrap;
 }
+
+/* ---------- News: firsts and records ---------- */
+
+/* A paper ticket: a colored stub, torn off along the dashes. */
+.news {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    margin-bottom: 1rem;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+}
+
+.news-stub {
+    display: grid;
+    place-items: center;
+    width: 82px;
+    padding: 0 10px;
+    border-right: 2px dashed var(--surface);
+    background: var(--news);
+    color: #fff;
+    font: 800 19px/1 "Barlow Condensed", sans-serif;
+    text-align: center;
+    text-transform: uppercase;
+}
+
+.news.is-light .news-stub {
+    color: #102f37;
+}
+
+.news-body {
+    min-width: 0;
+    padding: 11px 16px 12px;
+}
+
+.news-title {
+    color: var(--heading);
+    font: 800 25px/1.05 "Barlow Condensed", sans-serif;
+    text-transform: uppercase;
+}
+
+.news-detail {
+    margin-top: 3px;
+    color: var(--muted);
+    font-size: .875rem;
+    line-height: 1.4;
+}
+
+.news-actions {
+    display: flex;
+    align-items: center;
+    padding-right: 6px;
+}
+
+.news-actions .share-icon {
+    align-self: center;
+    margin: 0;
+}
+
+.news-close {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--faint);
+    cursor: pointer;
+}
+
+.news-close .icon {
+    width: 18px;
+    height: 18px;
+}
+
+.news-close:hover {
+    color: var(--clipper);
+}
+
+.news-close:focus-visible {
+    outline: 2px solid var(--clipper);
+    outline-offset: -4px;
+}
+
+.ride-first {
+    display: inline-block;
+    padding: 2px 6px;
+    border-radius: 2px;
+    background: var(--clipper);
+    color: var(--on-button);
+    font-size: .62rem;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}

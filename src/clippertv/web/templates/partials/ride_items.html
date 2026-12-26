@@ -13,7 +13,7 @@
         {%- if r.start %}<button type="button" class="ride-stop" data-rides="{{ {'location': r.start}|urlencode }}" title="Rides at {{ r.start }}">{{ r.start }}</button>{% endif %}
         {%- if r.end %}<span aria-label="to"> → </span><button type="button" class="ride-stop" data-rides="{{ {'location': r.end}|urlencode }}" title="Rides at {{ r.end }}">{{ r.end }}</button>{% endif -%}
     </span>
-    <span class="ride-meta">{% if r.short_note %}<span class="ride-note{% if r.is_xfer %} is-transfer-tag{% endif %}"{% if r.note %} title="{{ r.note }}"{% endif %}>{{ r.short_note }}</span>{% endif %}</span>
+    <span class="ride-meta">{% if r.first %}<span class="ride-first">{{ r.first }}</span>{% endif %}{% if r.short_note %}<span class="ride-note{% if r.is_xfer %} is-transfer-tag{% endif %}"{% if r.note %} title="{{ r.note }}"{% endif %}>{{ r.short_note }}</span>{% endif %}</span>
     <span class="ride-fare">{{ r.fare }}</span>
     <button type="button" class="ride-toggle" aria-expanded="false" aria-label="Toggle ride details">
         <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M4.25 2.5 7.75 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
