@@ -1,4 +1,7 @@
-{# Rows past the first few start hidden (row-more); this button shows more. #}
+{# A long table comes with its first few rows only (data-partial). dashboard.js
+   fetches the ``whole`` table from /partials/table/<id> when this button is
+   about to come into view; its later rows start hidden (row-more), and the
+   button shows more. #}
 {% macro load_more(table_id, count) %}
 {% if count > table_rows %}
 <div class="more-bar">
@@ -8,9 +11,8 @@
 {% endmacro %}
 
 {# With ``places`` (standings by period), a Race column says where the rider came. #}
-{% macro render_table(table_id, table_data, places=None) %}
-<div class="table-container">
-<table id="{{ table_id }}">
+{% macro table(table_id, table_data, places=None, whole=False) %}
+<table id="{{ table_id }}"{% if not whole and table_data.data|length > table_rows %} data-partial{% endif %}>
     <thead>
         <tr>
             {% for col in table_data.columns %}
@@ -20,7 +22,7 @@
         </tr>
     </thead>
     <tbody>
-        {% for row in table_data.data %}
+        {% for row in (table_data.data if whole else table_data.data[:table_rows]) %}
         <tr{% if loop.index > table_rows %} class="row-more"{% endif %}>
             <td>{{ row.label }}</td>
             {% if places %}
@@ -35,6 +37,11 @@
         {% endfor %}
     </tbody>
 </table>
+{% endmacro %}
+
+{% macro render_table(table_id, table_data, places=None) %}
+<div class="table-container">
+{{ table(table_id, table_data, places) }}
 </div>
 {{ load_more(table_id, table_data.data|length) }}
 {% endmacro %}
