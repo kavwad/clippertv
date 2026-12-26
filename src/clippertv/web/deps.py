@@ -8,7 +8,9 @@ from __future__ import annotations
 
 from functools import cache
 
+from clippertv.config import EnvConfig
 from clippertv.data.db import Database
+from clippertv.data.http_reader import HttpReader
 from clippertv.data.queries import QueryLayer
 from clippertv.data.user_store import UserStore
 
@@ -22,6 +24,16 @@ def get_db() -> Database:
     from clippertv.data.db import get_database
 
     return get_database()
+
+
+def read_over_http() -> None:
+    """Send the web app's reads over HTTP when the database is on Turso.
+
+    Not for a local file, nor for the ingest: see ``http_reader.py``.
+    """
+    url, token = EnvConfig.TURSO_DATABASE_URL, EnvConfig.TURSO_AUTH_TOKEN
+    if url and token and url.startswith(("libsql://", "https://")):
+        get_db().reader = HttpReader(url, token)
 
 
 @cache

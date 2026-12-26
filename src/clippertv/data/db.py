@@ -97,6 +97,9 @@ class Database:
 
     def __init__(self, connect: Callable[[], Any]) -> None:
         self._connect = connect
+        # Set by the web app: runs reads instead of a libsql connection
+        # (``http_reader.py``), except a thread's own while it has writes pending.
+        self.reader: Callable[[str, Sequence[Any]], list[tuple]] | None = None
         self._local = threading.local()
         self._idle: list[tuple[float, Any]] = []  # (when last used, connection)
         self._lock = threading.Lock()
@@ -163,6 +166,9 @@ class Database:
     def execute(self, sql: str, params: Sequence[Any] = ()) -> Any:
         """Run one statement and return its rows (a read) or cursor (a write)."""
         read = _is_read(sql)
+        if read and self.reader is not None and not self._dirty:
+            with _counted():
+                return Rows(self.reader(sql, params))
         try:
             try:
                 result = self._run(sql, params, read=read)

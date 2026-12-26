@@ -84,6 +84,7 @@ that filled them is in git history (`src/clippertv/ingest/backfill.py`, removed 
 - `migrations/` - Numbered `NNNN_name.sql` / `.py` (`up(conn)`) files; never edit one that has shipped, add a new one
 - `queries.py` - Dashboard queries: charts and tables read `monthly_totals`; the rides feed (`rides()`, `RideFilter`) and month-to-date totals read `boardings` and `purchases`; `data_as_of()` is the last successful fetch (`users.last_fetched_at`, falling back to `raw_csv.last_seen`), or the last upload for a rider with only bank cards
 - `db.py` - `Database` (web, ingest, rebuild): a pool of open connections shared by all threads (a new one costs a second round trip, and Turso drops idle ones), retry when one was dropped, rollback on failure, `transaction()`; `read_all()` runs several SELECTs (`Read`) in one round trip; `get_database()`; `insert_rows()` for multi-row inserts, `sync_rows()` to make a table match a list writing only the differences (Turso limits rows written per month)
+- `http_reader.py` - The web app's reads, over Turso's HTTP API: libsql holds Python's global lock for a whole round trip, freezing every other request, and takes two trips per statement. Writes, the ingest and the rebuild stay on libsql
 - `turso_client.py` - `connect()`: opens a Turso connection
 - `models.py` - Pydantic models (User, ClipperCard)
 - `user_store.py` - User/ClipperCard CRUD operations
