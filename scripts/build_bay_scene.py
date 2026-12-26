@@ -105,7 +105,7 @@ def sky() -> str:
     a = Art()
     stars = Art()
     rng = random.Random(4)
-    spots = [(143, 70), (40, 40), (675, 48), (300, 44), (740, 120)]
+    spots = [(143, 70), (40, 40), (675, 48), (262, 22), (740, 120)]
     for x, y in spots:
         stars.raw(f'<use href="#bay-star" x="{x}" y="{y}"/>')
     small = []
@@ -253,55 +253,123 @@ def far_city() -> str:
     return str(a)
 
 
+SALESFORCE = 382.0
+CROWN = 93.0  # where Salesforce Tower's lit top begins
+
+
+def salesforce_half(y: float) -> float:
+    """Half the width of Salesforce Tower: straight sides, then a gentle taper."""
+    if y > 172:
+        return 15.5
+    half = 15.5 - 5.2 * ((172 - y) / 104) ** 1.9
+    # The corners round off just under the flat top.
+    return half - (3.4 * ((68 - y) / 6) ** 2 if y < 68 else 0)
+
+
+def salesforce_side(side: int, top: float, low: float, inset: float = 0) -> str:
+    """One face, from the middle out to its edge, between two heights."""
+    x = SALESFORCE
+    ys = [y for y in (62, 63.5, 65, 68, 78, CROWN, 108, 124, 140, 156, 172) if y > top]
+    ys = [top, *(y for y in ys if y < low), low]
+    edge = [(x + side * (salesforce_half(y) - inset), y) for y in ys]
+    return poly((x, top), *edge, (x, low))
+
+
 def crown_tower(a: Art) -> None:
-    """Salesforce Tower: a tapering, rounded shaft with an open lattice crown."""
-    x, top = 382.0, 62.0
-    left = f"M{num(x - 17)} 272V150Q{num(x - 17)} 84 {num(x - 9)} 68"
-    a.fill("city2", left + f"Q{num(x - 6)} {num(top)} {num(x)} {num(top)}V272z")
-    a.fill(
-        "city4",
-        (
-            f"M{num(x)} 272V{num(top)}Q{num(x + 6)} {num(top)} {num(x + 9)} 68"
-            f"Q{num(x + 17)} 84 {num(x + 17)} 150V272z"
+    """Salesforce Tower: a tapering shaft with rounded corners and a lattice top."""
+    x = SALESFORCE
+    a.fill("city2", salesforce_side(-1, 62, SHORE))
+    a.fill("city4", salesforce_side(1, 62, SHORE))
+    # Sunshades wrap the shaft floor by floor.
+    a.line(
+        "city3",
+        0.7,
+        *(
+            f"M{num(x - salesforce_half(y) + 0.5)} {num(y)}H{num(x + salesforce_half(y) - 0.5)}"
+            for y in (CROWN + 5 + i * 5.2 for i in range(32))
         ),
     )
-    # Sunshades wrap the shaft floor by floor, closer together near the crown.
-    bands = []
-    for i in range(30):
-        y = 92 + i * 5.4
-        half = 17 if y > 140 else 17 - 7.5 * ((140 - y) / 72) ** 2
-        bands.append(f"M{num(x - half + 0.6)} {num(y)}H{num(x + half - 0.6)}")
-    a.line("city3", 0.7, *bands)
-    a.line("city1", 0.6, *(f"M{num(x + dx)} 88V262" for dx in (-11, -5.5)))
-    a.line("city5", 0.6, *(f"M{num(x + dx)} 88V262" for dx in (5.5, 11)))
+    # Mullions lean in with the walls.
+    for color, side in (("city1", -1), ("city5", 1)):
+        a.line(
+            color,
+            0.6,
+            *(
+                "M"
+                + "L".join(
+                    f"{num(x + side * share * salesforce_half(y))} {num(y)}"
+                    for y in (CROWN, 124, 148, 172, 262)
+                )
+                for share in (0.34, 0.68)
+            ),
+        )
+    # The crown: open screens, paler than the glass below, with a slot up the middle.
+    a.fill("city1", salesforce_side(-1, 64, CROWN - 1.4, 1.1))
+    a.fill("city1b", salesforce_side(1, 64, CROWN - 1.4, 1.1))
+
+
+def crown_lattice(a: Art) -> None:
+    x = SALESFORCE
     a.line(
-        "glass",
-        0.9,
-        "M371.6 74V88M375 69V88M378.4 66V88M382 65V88M385.6 66V88"
-        "M389 69V88M392.4 74V88M370.6 88H393.4M371.2 80H392.8M373.6 73H390.4",
+        "city4",
+        0.6,
+        *(
+            f"M{num(x - salesforce_half(y) + 1)} {num(y)}H{num(x + salesforce_half(y) - 1)}"
+            for y in (70, 76, 82, 88)
+        ),
+        *(
+            f"M{num(x + share * salesforce_half(66))} 64.6"
+            f"L{num(x + share * salesforce_half(CROWN))} {num(CROWN - 1.4)}"
+            for share in (-0.62, -0.31, 0.31, 0.62)
+        ),
     )
+    a.line("city4", 1.2, f"M{num(x)} 63V{num(CROWN)}")
 
 
 def pyramid(a: Art) -> None:
-    """The Transamerica Pyramid, wings and all."""
-    x, top = 510.0, 72.0
-    a.fill("city2", poly((x, top), (x - 21, 262), (x, 262)))
-    a.fill("city4", poly((x, top), (x + 21, 262), (x, 262)))
-    rows = []
-    for i in range(27):
-        y = 122 + i * 5
-        half = (y - top) / 190 * 21 - 0.8
-        rows.append(f"M{num(x - half)} {num(y)}H{num(x + half)}")
-    a.line("city1", 0.9, *rows, extra='stroke-dasharray="1.6 1"')
-    # The spire is solid; the wings hold the elevators and stairs.
-    a.fill("glass", poly((x, top), (x - 4.4, 112), (x, 112)))
-    a.fill("city1", poly((x, top), (x + 4.4, 112), (x, 112)))
-    a.fill(
-        "city3", poly((x - 8.6, 150), (x - 12.6, 154), (x - 17.6, 226), (x - 17, 226))
+    """The Transamerica Pyramid. Its two wings rise straight up from the middle
+    floors while the walls lean in, which gives it shoulders."""
+    x, top, foot = 510.0, 72.0, 262.0
+
+    def half(y: float) -> float:
+        return (y - top) / (foot - top) * 22
+
+    wing_foot, wing_top = 186.0, 127.0
+    out = half(wing_foot)
+    for side, color, cap in ((-1, "city3", "city1"), (1, "city5", "city3")):
+        a.fill(
+            color,
+            poly(
+                (x + side * out, wing_foot),
+                (x + side * out, wing_top + 3),
+                (x + side * (out - 2), wing_top),
+                (x + side * half(wing_top), wing_top),
+                (x + side * half(wing_foot - 8), wing_foot),
+            ),
+        )
+        a.fill(
+            cap,
+            poly(
+                (x + side * out, wing_top + 3),
+                (x + side * (out - 2), wing_top),
+                (x + side * half(wing_top), wing_top),
+                (x + side * half(wing_top + 3), wing_top + 3),
+            ),
+        )
+    a.fill("city2", poly((x, top), (x - half(foot), foot), (x, foot)))
+    a.fill("city4", poly((x, top), (x + half(foot), foot), (x, foot)))
+    a.line(
+        "city1",
+        0.9,
+        *(
+            f"M{num(x - half(y) + 0.8)} {num(y)}H{num(x + half(y) - 0.8)}"
+            for y in (120 + i * 5 for i in range(28))
+        ),
+        extra='stroke-dasharray="1.6 1"',
     )
-    a.fill(
-        "city5", poly((x + 8.6, 150), (x + 12.6, 154), (x + 17.6, 226), (x + 17, 226))
-    )
+    # The spire is solid, clad in aluminum.
+    a.fill("glass", poly((x, top), (x - half(114), 114), (x, 114)))
+    a.fill("city1", poly((x, top), (x + half(114), 114), (x, 114)))
 
 
 def city() -> str:
@@ -403,7 +471,7 @@ def city() -> str:
         (484, 12, 162),
         (533, 13, 188),
         (549, 11, 208),
-        (367, 28, 100),
+        (370, 23, 100),
         (297, 11, 170),
         (313, 9, 190),
         (502, 17, 232),
@@ -421,8 +489,15 @@ def city() -> str:
             f"url(#bay-lit{i})",
             *(rect(x + 0.6, top, w - 1.2, 262 - top) for x, w, top in lots[i::2]),
         )
-    crown.fill("sun2", "M371 88Q372 66 382 65T393 88z")
-    a.raw(f'<g class="night">{lit}<g opacity=".8">{crown}</g></g>')
+    # Its own colors, warmest on top, so it stands out from the pale moon behind.
+    for color, top, low in (
+        ("sun4", 64, 74),
+        ("sun3", 74, 83),
+        ("sun1", 83, CROWN - 1.4),
+    ):
+        crown.fill(color, *(salesforce_side(side, top, low, 1.1) for side in (-1, 1)))
+    a.raw(f'<g class="night">{lit}{crown}</g>')
+    crown_lattice(a)
     telegraph_hill(a)
     waterfront(a)
     return str(a)
@@ -453,17 +528,25 @@ def telegraph_hill(a: Art) -> None:
         ),
     )
     a.fill("city3", ("M640 206Q650 205 658 211L676 228 694 247 716 262 728 272H650z"))
-    # Coit Tower: fluted shaft, arcade on top.
-    a.fill("cream", rect(634, 166, 12, 46))
-    a.fill("tan", rect(641, 166, 5, 46))
-    a.line("tan", 0.7, "M636.4 175V210M638.8 175V210")
-    a.line("city3", 0.6, "M643.4 175V210")
-    a.fill("cream", rect(632.6, 160, 14.8, 4), rect(633.4, 172.6, 13.2, 1.8))
-    a.fill("tan", rect(641, 160, 6.4, 4))
+    # Coit Tower: a fluted shaft, tall arches around the lookout, and a smaller
+    # ring of them set back on top.
+    c = 640.0
+    a.fill("cream", rect(c - 5.4, 170, 10.8, 42), rect(c - 6.2, 160.4, 12.4, 10.4))
+    a.fill("tan", rect(c + 1.6, 170, 3.8, 42), rect(c + 2, 160.4, 4.2, 10.4))
+    a.line("tan", 0.6, *(f"M{num(c + dx)} 173V212" for dx in (-3.4, -1.4, 0.4)))
+    a.line("rust", 0.5, f"M{num(c + 3.4)} 173V212")
+    a.fill("tan", rect(c - 6.2, 170.2, 12.4, 1.2))
     a.fill(
         "city5",
-        *(f"M{num(x)} 171.6V167.4a1 1 0 0 1 2 0V171.6z" for x in (635, 638, 641, 644)),
+        *(
+            f"M{num(c + dx - 0.75)} 169V163.4a.75 .75 0 0 1 1.5 0V169z"
+            for dx in (-4.6, -2.3, 0, 2.3, 4.6)
+        ),
     )
+    a.fill("cream", rect(c - 4.2, 155.6, 8.4, 4), rect(c - 6.8, 159.4, 13.6, 1.4))
+    a.fill("tan", rect(c + 1.4, 155.6, 2.8, 4), rect(c + 2, 159.4, 4.8, 1.4))
+    a.fill("city5", *(rect(c + dx - 0.5, 157, 1, 2.2) for dx in (-2.7, -0.9, 0.9, 2.7)))
+    a.fill("cream", rect(c - 4.6, 154.8, 9.2, 1))
     # Eucalyptus and pine around its feet.
     a.fill(
         "city5",
@@ -668,16 +751,20 @@ def island_front(a: Art) -> None:
     a.fill("palm", "M13 220Q14 211 22 211 23 202 31 203 36 196 42 200L32 209 22 216z")
 
 
+def hangers() -> list[str]:
+    """The upright cables, from the road to the main cable."""
+    return [
+        f"M{num(bridge_x(s))} {num(bridge_y(s, ROAD))}V{num(bridge_y(s, cable_height(s)))}"
+        for s in range(0, SPAN_END + 1, 145)
+    ]
+
+
 def bridge() -> str:
     a = Art()
     yerba_buena(a)
     steps = [i * 145 for i in range(int(SPAN_END / 145) + 1)]
     # Hangers.
-    hangers = [
-        f"M{num(bridge_x(s))} {num(bridge_y(s, ROAD))}V{num(bridge_y(s, cable_height(s)))}"
-        for s in steps
-    ]
-    a.line("cable", 0.6, *hangers)
+    a.line("cable", 0.6, *hangers())
     points = sorted({*steps, *TOWERS, ANCHOR, SPAN_END})
     line = "M" + "L".join(
         f"{num(bridge_x(s))} {num(bridge_y(s, cable_height(s)))}" for s in points
@@ -786,19 +873,8 @@ def bridge() -> str:
             for s in (*TOWERS, ANCHOR)
         ),
     )
-    # After dark: the Bay Lights on the hangers, lamps on the deck, red beacons.
-    glow = Art()
-    for i, dashes in enumerate(("2 9", "2 4 2 11", "2 6"), 1):
-        glow.raw(f'<g class="bay-lights-{i}">')
-        glow.line(
-            "star",
-            1.2,
-            *hangers[i % 3 :: 3],
-            *hangers[(i + 1) % 3 :: 6],
-            extra=f'stroke-dasharray="{dashes}"',
-        )
-        glow.raw("</g>")
-    glow.line(
+    lamps = Art()
+    lamps.line(
         "sun2",
         2,
         *(
@@ -807,9 +883,26 @@ def bridge() -> str:
         ),
         extra='stroke-linecap="round"',
     )
-    glow.fill("gate", *(dot(bridge_x(s), bridge_y(s, 1.03), 1.8) for s in TOWERS))
-    a.raw(night(glow))
+    lamps.fill("gate", *(dot(bridge_x(s), bridge_y(s, 1.03), 1.8) for s in TOWERS))
+    a.raw(night(lamps))
     return str(a)
+
+
+def bay_lights() -> str:
+    """The Bay Lights, after dark: every eighth cable brightens together, each set
+    a beat after the one before, so a ripple runs along the bridge to the city."""
+    beats, period = 8, 5.6
+    # Cables behind the island's trees stay dark.
+    lit = [cable for cable in hangers() if float(cable[1:].split()[0]) > 64]
+    out = []
+    for beat in range(beats):
+        cables = Art()
+        cables.line("star", 1.3, *lit[beat::beats], extra='stroke-dasharray="2 3"')
+        delay = num((beat - beats) * period / beats)
+        out.append(
+            f'<g class="bay-lights" style="animation-delay:{delay}s">{cables}</g>'
+        )
+    return f'<g class="night">{"".join(out)}</g>'
 
 
 # ---------- Water ----------
@@ -875,10 +968,10 @@ def water() -> str:
     # Each band breaks up into the next, and the last into the page.
     chop("water2", 312, 330, 26, (90, 240), (3, 6), (30, 770))
     chop("water1", 326, 344, 16, (90, 220), (2.4, 4.6), (40, 760))
-    bands("water3", 404, 418, 7, 10, (60, 140), (660, 740))
+    bands("water3", 402, 410, 7, 9, (70, 150), (600, 690))
     chop("water3", 380, 402, 26, (90, 240), (3, 6), (60, 740))
     chop("water2", 398, 412, 12, (90, 200), (2.4, 4.4), (90, 710))
-    chop("water3", 420, 436, 20, (120, 240), (2.4, 5), (150, 650))
+    chop("water3", 412, 426, 16, (110, 230), (2.4, 5), (110, 600))
     # The city and the bridge, dark on the near-shore water.
     chop("water2", 278, 312, 26, (30, 110), (1.4, 3))
     chop("city3", 273.5, 284, 16, (24, 80), (1.4, 2.6), (280, 730))
@@ -891,9 +984,8 @@ def water() -> str:
         shard(742, 312, 58, 3),
         shard(0, 345, 76, 4),
         shard(728, 341, 72, 3),
-        shard(150, 421, 150, 2.4),
-        shard(520, 424, 120, 2.6),
-        shard(330, 429, 130, 2.4),
+        shard(430, 414, 130, 2.4),
+        shard(200, 421, 120, 2.4),
     )
     return str(a)
 
@@ -929,7 +1021,7 @@ def person(x: float, y: float, coat: str) -> str:
 
 
 def ferry() -> str:
-    """A passenger catamaran, bow to the left, floating at y = 0."""
+    """A passenger catamaran, bow to the left (scene() turns it), floating at y = 0."""
     a = Art()
     # The far hull, seen past the near one, and the shadow between them.
     a.fill("navy", "M-9-23L22-23 30 3H16Q1-5-9-23z")
@@ -1047,7 +1139,7 @@ def scene() -> str:
         '<path id="bay-star" d="M0-8 1.5-1.5 7 0 1.5 1.5 0 8-1.5 1.5-7 0-1.5-1.5z"/>'
         "</defs>"
     )
-    boat = 'transform="translate(258 412)"'
+    boat = 'transform="translate(374 394) scale(-.86 .86)"'
     gulls = [
         layer("bay-gull-1", gull(238, 62, 0.92, -8)),
         layer("bay-gull-2", gull(302, 40, 0.62, 10) + gull(312, 74, 0.42, 2)),
@@ -1063,6 +1155,7 @@ def scene() -> str:
         layer("bay-water", water()),
         layer("bay-glint", glint()),
         layer("bay-layer-bridge", bridge()),
+        layer("bay-layer-bridge", bay_lights()),
         layer("bay-wake", f"<g {boat}>{wake()}</g>"),
         layer("bay-ferry", f"<g {boat}>{ferry()}</g>"),
     ]

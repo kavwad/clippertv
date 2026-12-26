@@ -2944,8 +2944,8 @@ html:not(.can-share) .share-button {
     to { opacity: 1; transform: scale(1.1); }
 }
 
-@keyframes bay-beacon {
-    0%, 100% { opacity: 0.25; }
+@keyframes bay-ripple {
+    0%, 100% { opacity: 0.12; }
     50% { opacity: 1; }
 }
 
@@ -3005,11 +3005,11 @@ html:not(.can-share) .share-button {
         animation: bay-drift 6.5s ease-in-out infinite alternate;
     }
     .bay-ferry {
-        transform-origin: 48% 91%;
+        transform-origin: 34% 87%;
         animation: bay-ferry-bob 5s ease-in-out infinite alternate;
     }
     .bay-wake {
-        transform-origin: 48% 91%;
+        transform-origin: 34% 87%;
         animation: bay-wake-shimmer 4.5s ease-in-out infinite alternate;
     }
     .bay-gull-1 {
@@ -3029,9 +3029,7 @@ html:not(.can-share) .share-button {
     [data-theme="dark"] .bay-stars use:nth-of-type(2) { animation-delay: -1.2s; animation-duration: 4.5s; }
     [data-theme="dark"] .bay-stars use:nth-of-type(3) { animation-delay: -2.4s; animation-duration: 3.4s; }
     [data-theme="dark"] .bay-stars use:nth-of-type(4) { animation-delay: -0.6s; animation-duration: 5.1s; }
-    [data-theme="dark"] .bay-lights-1 { animation: bay-beacon 5s ease-in-out infinite; }
-    [data-theme="dark"] .bay-lights-2 { animation: bay-beacon 6.5s ease-in-out -2s infinite; }
-    [data-theme="dark"] .bay-lights-3 { animation: bay-beacon 8s ease-in-out -5s infinite; }
+    [data-theme="dark"] .bay-lights { animation: bay-ripple 5.6s ease-in-out infinite; }
 
     .status-dot {
         animation: status-pulse 2.4s ease-in-out infinite;
