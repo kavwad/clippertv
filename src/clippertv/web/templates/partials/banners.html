@@ -13,7 +13,7 @@
     <span class="banner-actions">
         <a class="button button-small" href="/settings#bank-cards">Upload rides</a>
         {% for card in bank_nudge.due %}
-        <button type="button" class="button-text" hx-post="/bank-cards/{{ card.id }}/no-rides" hx-target="#banners" hx-swap="outerHTML">I didn’t {% if bank_nudge.only_card %}ride transit{% else %}use {{ card.name }}{% endif %} in {{ bank_nudge.month }}</button>
+        <button type="button" class="button-text" hx-post="/bank-cards/{{ card.id }}/no-rides" hx-target="#banners" hx-swap="outerHTML">I didn’t {% if bank_nudge.only_card %}ride transit{% else %}ride with {{ card.name }}{% endif %} in {{ bank_nudge.month }}</button>
         {% endfor %}
     </span>
 </div>

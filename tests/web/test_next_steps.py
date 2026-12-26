@@ -172,7 +172,7 @@ def test_no_rides_last_month_closes_the_upload_nudge(env, rider):  # noqa: F811
     client = _client(rider)
     _client(other).post(f"/bank-cards/{visa.id}/no-rides")
     buttons = _page(client).select("#banners [hx-post^='/bank-cards/']")
-    assert len(buttons) == 2 and _words(buttons[0]).startswith("I didn’t use Visa in")
+    assert len(buttons) == 2 and _words(buttons[0]).startswith("I didn’t ride with Visa in")
     left = client.post(buttons[0]["hx-post"]).text
     assert "rides for Phone!" in left
     client.post(buttons[1]["hx-post"])
