@@ -3,12 +3,12 @@
 <div id="news" class="banners">
 {%- if news %}
 {% set top, rest = news[0], news[1:] %}
-{% set color = agency_color(top.system) if top.system else "#d94626" %}
-<aside class="news{% if top.system and is_light_color(color) %} is-light{% endif %}" style="--news: {{ color }}" aria-label="What’s new">
+{% set color = top.color or (agency_color(top.system) if top.system else "#d94626") %}
+<aside class="news{% if (top.system or top.color) and is_light_color(color) %} is-light{% endif %}" style="--news: {{ color }}" aria-label="What’s new">
     <span class="news-stub">{{ top.label }}</span>
     <div class="news-body">
         <p class="news-title">{{ top.title }}</p>
-        <p class="news-detail">{{ top.detail }}</p>
+        <p class="news-detail">{% if top.color %}<button type="button" class="race-link" data-open-race="month"><u>{{ top.detail }}</u></button>{% else %}{{ top.detail }}{% endif %}</p>
         {% if rest %}<p class="news-detail">Also {{ rest[:2]|map(attribute="brief")|join(" and ") }}</p>{% endif %}
     </div>
     <div class="news-actions">

@@ -227,6 +227,26 @@ class QueryLayer:
             by_card[account][period] = rides
         return dict(by_card)
 
+    def daily_rides_by_card(
+        self, account_numbers: list[str], start: date
+    ) -> dict[str, dict[date, int]]:
+        """Boardings per card and day from ``start`` on (Friends race)."""
+        if not account_numbers:
+            return {}
+        rows = self.conn.execute(
+            f"""
+            SELECT account_number, SUBSTR(ts, 1, 10), COUNT(*) FROM boardings
+            WHERE account_number IN ({_placeholders(len(account_numbers))})
+            AND ts >= ? AND source != 'manual'
+            GROUP BY 1, 2
+            """,
+            [*account_numbers, start.isoformat()],
+        ).fetchall()
+        by_card: dict[str, dict[date, int]] = defaultdict(dict)
+        for account, day, rides in rows:
+            by_card[account][date.fromisoformat(day)] = rides
+        return dict(by_card)
+
     def most_recent_date(self, account_numbers: list[str]) -> str | None:
         """ISO date of the latest boarding."""
         return self.freshness(account_numbers).most_recent_date
@@ -551,6 +571,7 @@ _REMEMBERED = (
     "first_period",
     "monthly_by_category",
     "monthly_rides_by_card",
+    "daily_rides_by_card",
     "totals_by_group",
     "rides",
     "ride_totals",
