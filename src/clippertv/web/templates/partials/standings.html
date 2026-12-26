@@ -1,5 +1,5 @@
 {# Friends tab: everyone's place this month and this year. #}
-{% from "partials/_race.html" import place_tag %}
+{% from "partials/_race.html" import invite_link, place_tag %}
 <div id="standings">
     {% if race.boards %}
     <div class="standings-head">
@@ -28,5 +28,15 @@
         {% endif %}
     </div>
     {% endfor %}
+    {% endif %}
+    {% if has_friends %}
+    <div class="race-invite">
+        {% call invite_link(race_url, "button button-small button-secondary") %}Race another friend{% endcall %}
+    </div>
+    {% else %}
+    <div class="race-invite is-first">
+        <p>See who rides more each month.</p>
+        {% call invite_link(race_url, "button") %}Race a friend{% endcall %}
+    </div>
     {% endif %}
 </div>

@@ -4192,7 +4192,26 @@ table:not(.show-all):not(.only-new) .row-more,
     background: var(--rider);
 }
 
-#standings:has(.board) + #race-transit {
+.race-invite {
+    margin-top: 16px;
+}
+
+/* No friends yet: the invitation leads the tab. */
+.race-invite.is-first {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+    margin-top: 0;
+}
+
+.race-invite.is-first p {
+    margin: 0;
+    font-size: 1.1rem;
+}
+
+#standings + #race-transit,
+#standings + #race-transit[hidden] + #race-bike {
     margin-top: 1.75rem;
 }
 

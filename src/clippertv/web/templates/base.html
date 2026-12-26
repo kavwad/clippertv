@@ -120,14 +120,25 @@
         }
 
         // Copy buttons: <button data-copy="text">
+        function copyFrom(btn, text, done) {
+            if (!navigator.clipboard) return;
+            navigator.clipboard.writeText(text).then(() => {
+                if (btn.dataset.copied) return; // still saying so
+                const words = btn.querySelector('u') ?? btn;
+                const label = words.textContent;
+                btn.dataset.copied = '1';
+                btn.style.minWidth = `${btn.offsetWidth}px`;
+                words.textContent = done;
+                setTimeout(() => {
+                    words.textContent = label;
+                    btn.style.minWidth = '';
+                    delete btn.dataset.copied;
+                }, 1500);
+            }).catch(() => { /* Not allowed to copy. */ });
+        }
         document.addEventListener('click', (e) => {
             const btn = e.target.closest('[data-copy]');
-            if (!btn || !navigator.clipboard) return;
-            navigator.clipboard.writeText(btn.dataset.copy).then(() => {
-                const label = btn.textContent;
-                btn.textContent = 'Copied';
-                setTimeout(() => { btn.textContent = label; }, 1500);
-            });
+            if (btn) copyFrom(btn, btn.dataset.copy, 'Copied');
         });
 
         // Edit buttons: <button data-edit> unlocks its form's read-only field;
@@ -149,6 +160,16 @@
             const btn = e.target.closest('[data-share]');
             if (!btn || !navigator.share) return;
             navigator.share({ url: btn.dataset.share }).catch(() => { /* Closed. */ });
+        });
+
+        // Invite buttons: <button data-invite="url"> shares the link, or
+        // copies it where there's no share sheet.
+        document.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-invite]');
+            if (!btn) return;
+            const url = btn.dataset.invite;
+            if (navigator.share) navigator.share({ url }).catch(() => { /* Closed. */ });
+            else copyFrom(btn, url, 'Link copied');
         });
     </script>
 
