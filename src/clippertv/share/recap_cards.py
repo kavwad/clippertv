@@ -276,15 +276,20 @@ def _rides(r: Recap) -> Card:
     return _card(PAPER, "".join(body), LIGHT_FOOT)
 
 
+def _days_words(r: Recap) -> str:
+    """'days on transit', or for someone who only rides bikes, 'days riding'."""
+    days = "day" if len(r.days) == 1 else "days"
+    return f"{days} {'on transit' if r.systems else 'riding'}"
+
+
 def _days(r: Recap) -> Card:
     count = f"{len(r.days):,}"
     x = M + _wide(count, 370) + 30
-    first, second = "DAYS OUT", f"OF {366 if calendar.isleap(r.year) else 365}"
-    if len(r.days) == 1:
-        first = "DAY OUT"
+    first = "DAY" if len(r.days) == 1 else "DAYS"
+    second = f"OF {366 if calendar.isleap(r.year) else 365}"
     size = min(132, _fit(first, 132, R - x))
     body = [
-        _eyebrow("Days on transit", TEAL, (RED, WHITE, TEAL)),
+        _eyebrow(_days_words(r), TEAL, (RED, WHITE, TEAL)),
         _an(0, _big(M - 8, 520, count, 370, TEAL)),
         _an(1, _big(x, 392, first, size, RED) + _big(x, 520, second, size, RED)),
     ]
@@ -369,6 +374,10 @@ def _favorite_weekday(r: Recap) -> str | None:
     )
 
 
+_NUMBERS = ("ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE")
+_NUMBERS += ("TEN", "ELEVEN", "TWELVE")
+
+
 def _months(r: Recap) -> Card:
     ground, roof = 1650, 830
     most = max(r.months)
@@ -380,8 +389,8 @@ def _months(r: Recap) -> Card:
         lines = [f"{best[0].upper()} AND", best[1].upper()]
         note = f"Your busiest months, {rides} each"
     else:
-        lines = ["IT’S", "A TIE"]
-        note = f"{_and(best)}, {rides} each"
+        lines = [f"{_NUMBERS[len(best) - 1]}-WAY", "TIE"]
+        note = f"{_and(best)}, {rides} each" if len(best) <= 4 else f"{rides} each"
     size = min(_fit(line, 200 if len(lines) == 2 else 330, IN) for line in lines)
     baselines = [410, 590] if len(lines) == 2 else [560]
     body = [
@@ -702,7 +711,7 @@ def _type(r: Recap) -> Card:
     base, top = 1500, 1100
     body = [
         _stars(),
-        _eyebrow("Your transit type", MINT, DARK_STRIPES),
+        _eyebrow("Your rider type", MINT, DARK_STRIPES),
         _an(0, _sign(M, 290, IN, 430, kind.sign), "pop"),
         _an(2, _big(M - 2, 890, headline, _fit(headline, 190, IN), CREAM)),
         _an(3, _words(M, 968, kind.detail, 38, MINT)),
@@ -957,7 +966,7 @@ def _tile_name(top: Top, room: float) -> tuple[list[str], float]:
 def _end(r: Recap) -> Card:
     numbers = [
         (r.rides, "ride" if r.rides == 1 else "rides"),
-        (len(r.days), "day out" if len(r.days) == 1 else "days out"),
+        (len(r.days), _days_words(r)),
     ]
     if r.systems:
         n = len(r.systems)
@@ -1010,7 +1019,7 @@ def _end(r: Recap) -> Card:
         _an(
             5,
             _sign(second, y + 3, R - second, high - 6, r.kind.sign)
-            + label(second, y + high + 46, "transit type", 38, INK, font="text"),
+            + label(second, y + high + 46, "rider type", 38, INK, font="text"),
         )
     )
     return _card(PAPER, "".join(body), LIGHT_FOOT)
