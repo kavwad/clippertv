@@ -19,6 +19,11 @@ uv run pytest -k test_name           # Specific test
 # DB migrations
 uv run clippertv-migrate             # apply pending migrations (--dry-run to list)
 
+# Backups (nightly to R2; see Deployment > Backups)
+uv run modal run modal_app.py::backup       # make one now
+uv run modal run modal_restore.py --date 2026-12-19   # fetch one to ./backups
+uv run clippertv-restore backups/<file> --into libsql://<new-db>
+
 # Stations (reference data from public GTFS/GBFS feeds)
 uv run clippertv-stations refresh    # re-download feeds, rewrite stations/data/*.csv
 uv run clippertv-stations check      # share of BART/Caltrain/ferry boardings with a distance
@@ -32,6 +37,7 @@ All runtime deps live in `[project.dependencies]` and install with `uv sync`:
 - Database: `libsql` (Turso client)
 - Auth: `pyjwt` (Cloudflare Access tokens), `cryptography`, `pydantic[email]`
 - HTTP: `requests`, `beautifulsoup4`
+- Backups: `boto3` (R2's S3 API)
 - Web: `fastapi`, `jinja2`, `uvicorn`, `python-multipart`
 - Share images: `resvg-py` (SVG to PNG)
 
@@ -85,6 +91,7 @@ that filled them is in git history (`src/clippertv/ingest/backfill.py`, removed 
 - `queries.py` - Dashboard queries: charts and tables read `monthly_totals`; the rides feed (`rides()`, `RideFilter`) and month-to-date totals read `boardings` and `purchases`; `data_as_of()` is the last successful fetch (`users.last_fetched_at`, falling back to `raw_csv.last_seen`), or the last upload for a rider with only bank cards
 - `db.py` - `Database` (web, ingest, rebuild): a pool of open connections shared by all threads (a new one costs a second round trip, and Turso drops idle ones), retry when one was dropped, rollback on failure, `transaction()`; `read_all()` runs several SELECTs (`Read`) in one round trip; `get_database()`; `insert_rows()` for multi-row inserts, `sync_rows()` to make a table match a list writing only the differences (Turso limits rows written per month)
 - `http_reader.py` - The web app's reads, over Turso's HTTP API: libsql holds Python's global lock for a whole round trip, freezing every other request, and takes two trips per statement. Writes, the ingest and the rebuild stay on libsql
+- `backup.py` - The nightly backup (`run_backup()`: one read transaction → SQLite file, gzip, encrypt, upload, read back and compare) and `clippertv-restore`, which loads one into an empty database only
 - `turso_client.py` - `connect()`: opens a Turso connection
 - `models.py` - Pydantic models (User, ClipperCard)
 - `user_store.py` - User/ClipperCard CRUD operations
@@ -154,7 +161,7 @@ opens one (timed; an exception marks it `outcome=error` with the traceback); cod
 to the open event with `logs.annotate()` / `logs.incr()` / `logs.fail()`. Events: `request` (one
 per web request, from `web/request_log.py`; `request_id` is Cloudflare's `cf-ray`; the route's
 pattern, status, `user_id`, query parameter names only), `ingest.run`, `ingest.user` (one per
-fetch attempt), `ingest.cron` (what the health check was told), `growth.check`, `rebuild`, `keep_warm`, `warm`,
+fetch attempt), `ingest.cron` (what the health check was told), `backup`, `growth.check`, `rebuild`, `keep_warm`, `warm`,
 `lyft.import`, `stations.refresh`. `Database` counts `db.statements` / `db.ms` onto whatever
 event is open. Every line carries `service`, `environment` (production/preview/local),
 `commit` (`GIT_COMMIT`, baked into the Modal image at deploy), `region` and `instance`.
@@ -213,6 +220,31 @@ Hosted on **Modal** (serverless; warm by day, scale-to-zero overnight). Entry po
   their history back to 2023 (one at a time, `max_containers=1`).
 - `rebuild` — not scheduled; rebuilds the derived tables by hand.
 
+- `backup` — daily cron at 06:00 `America/Los_Angeles`, after the ingest (see Backups).
+
+**Backups** (`src/clippertv/data/backup.py`): the whole database, every night, to the private R2
+bucket `clippertv-backups` as `clippertv/<UTC time>.db.gz.enc`: an SQLite file, gzipped and
+encrypted with `ENCRYPTION_KEY` before it's uploaded. **Keep a copy of `ENCRYPTION_KEY` outside
+Modal**: without it no backup can be read; if it's ever rotated, keep the old one 30 days. Bucket
+rules (not the code) delete a backup after 30 days and stop anyone changing or deleting one in its
+first 29. Settings tells riders about the 30 days, so change both together. A failure pages and
+pings `HEALTHCHECK_URL` `/fail`. The bucket's credentials are in their own Modal secret,
+`clippertv-backup`, which only `backup` and `modal_restore.py` get.
+
+To restore:
+1. `uv run modal run modal_restore.py --date 2026-12-19` (`--list` to see them; no date is the
+   newest) writes a plain SQLite file to `backups/`. If Modal is down, download the object from the
+   Cloudflare dashboard instead; `clippertv-restore` decrypts it with `ENCRYPTION_KEY` in `.env`.
+2. A few lost rows: open the file with `sqlite3` and copy them back. Everything: make a new Turso
+   database, then `RESTORE_AUTH_TOKEN=... uv run clippertv-restore backups/<file> --into
+   libsql://<new-db>` (it refuses a database that isn't empty), point `TURSO_DATABASE_URL` and
+   `TURSO_AUTH_TOKEN` in the `clippertv` secret (and `clippertv-preview`'s) at it, and redeploy.
+3. Delete again anyone who deleted their account since that backup: step 1 lists the users who
+   aren't in the newest one.
+4. Delete the file in `backups/`: it's everyone's rides in the clear.
+
+Try a restore now and then, into a scratch database (a local `sqld` works too).
+
 **Preview** (`modal_preview.py`, Modal app `clippertv-preview`): any branch's dashboard on the
 real data, read-only, at `https://preview.clippertv.app` (Kaveh only, its own Access app). Deploy
 with Actions > Preview > Run workflow (pick the branch); one preview at a time. Dashboard only: no
@@ -239,7 +271,8 @@ uv run modal run modal_app.py::ingest --only kavwad   # one user only
 - **Secrets**: a Modal secret named `clippertv` supplies `TURSO_DATABASE_URL`,
   `TURSO_AUTH_TOKEN`, `ENCRYPTION_KEY`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `APP_URL`, `INBOUND_SECRET`
   (shared with the tap-email Worker) (+ optional `HEALTHCHECK_URL`, and `ONCALL_URL` /
-  `ONCALL_TOKEN` for paging).
+  `ONCALL_TOKEN` for paging). `clippertv-backup` holds `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`,
+  `R2_SECRET_ACCESS_KEY` (a token for that one bucket) and `R2_BUCKET`.
 - **Public URL**: `https://clippertv.app` via a Cloudflare Worker reverse
   proxy (Modal gates custom domains behind a paid plan; the Worker fetches the
   `*.modal.run` origin so SNI/Host are correct and rewrites redirect headers).
