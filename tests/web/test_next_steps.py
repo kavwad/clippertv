@@ -271,8 +271,16 @@ def test_reach_lists_whats_left_and_whats_been_ridden(env, rider):  # noqa: F811
     for button in buttons:
         seen, _, total = _words(button).partition(" of ")
         page = _page(client, f"/partials/reach?system={button['data-reach']}")
-        left, ridden = page.select(".reach-list")
-        assert len(ridden.select("li")) == int(seen)
-        assert len(left.select("li")) == int(total) - int(seen)
-        assert _opens(client, ridden.select_one("[data-rides]"))
+        ridden = page.select(".reach-tile.is-ridden")
+        assert len(ridden) == int(seen)
+        left = page.select(".reach-tile:not(.is-ridden)")
+        assert len(left) == int(total) - int(seen)
+        assert _words(page.select_one(".reach-num")) == str(len(left))
+        assert _opens(client, ridden[0])
+    # Every system: the ridden ones open their own.
+    page = _page(client, "/partials/reach")
+    ridden = [b.get("data-reach") for b in page.select(".reach-tile.is-ridden")]
+    assert {"BART", "SamTrans"} <= set(ridden)
+    left = page.select(".reach-tile:not(.is-ridden)")
+    assert _words(page.select_one(".reach-num")) == str(len(left))
     assert client.get("/partials/reach?system=Nope").status_code == 404

@@ -23,7 +23,15 @@ from clippertv.analytics.comparison import (
     viewer_window,
 )
 from clippertv.analytics.news import latest_news
-from clippertv.analytics.routes import places, top_route
+from clippertv.analytics.routes import (
+    Collection,
+    Place,
+    RouteSummary,
+    clipper_systems,
+    places,
+    reach_system,
+    top_route,
+)
 from clippertv.analytics.routes import summarize as summarize_routes
 from clippertv.analytics.standings import (
     CURRENT_DAYS,
@@ -57,8 +65,8 @@ from clippertv.web.deps import get_queries, get_user_store
 from clippertv.web.race_routes import race_url
 from clippertv.web.rider_colors import rider_color
 from clippertv.web.rides import ALL_TRANSIT, panel_context
+from clippertv.web.templating import agency_color, make_templates
 from clippertv.web.templating import local_date as _local_date
-from clippertv.web.templating import make_templates
 from clippertv.web.templating import short_day as _short_date
 
 router = APIRouter()
@@ -861,26 +869,77 @@ def get_whole_table(
 @router.get("/partials/reach", response_class=HTMLResponse)
 def get_reach(
     request: Request,
-    system: str = Query(max_length=60),
+    system: str = Query("", max_length=60),
     cards: list[ClipperCard] = Depends(visible_cards),
     ql: QueryLayer = Depends(get_queries),
 ):
-    """One system in "Your reach": the lines or stations still to go, and seen."""
+    """What's left in "Your reach": a system's lines or stations, or with no
+    system named, the systems themselves."""
     rows = ql.snapshot(ql.rebuilt()).route_counts([c.account_number for c in cards])
     routes = summarize_routes(rows)
-    found = [c for c in (routes.collections if routes else []) if c.system == system]
-    if not found:
-        raise HTTPException(404, "Not ridden yet")
-    [reach] = found
+    if not routes:
+        raise HTTPException(404, "No rides yet")
+    if system:
+        found = next((c for c in routes.collections if c.system == system), None)
+        if not found:
+            raise HTTPException(404, "Not ridden yet")
+        ctx = _system_reach(found)
+    else:
+        ctx = _all_systems(rows, routes)
     return templates.TemplateResponse(
-        request,
-        "partials/reach.html",
-        {
-            "reach": reach,
-            "left": places(reach, reach.left),
-            "ridden": places(reach, reach.ridden),
-        },
+        request, "partials/reach.html", {"system": system, **ctx}
     )
+
+
+def _system_reach(c: Collection) -> dict:
+    ridden, left = places(c, c.ridden), places(c, c.left)
+    ctx = {
+        "name": c.label.removesuffix(f" {c.unit}"),
+        "short": c.unit == "lines",  # tiles hold a line's number
+        "ridden": ridden,
+    }
+    # Hundreds of docks aren't a list to finish: show the ones used.
+    if not c.total or c.unit == "docks" or not left:
+        done = "That’s all of them!" if c.total and not left else "so far"
+        return ctx | {
+            "count": len(ridden),
+            "unit": c.unit if len(ridden) != 1 else c.unit.removesuffix("s"),
+            "note": done,
+        }
+    return ctx | {
+        "left": left,
+        "counts_left": True,
+        "count": len(left),
+        "unit": c.unit if len(left) != 1 else c.unit.removesuffix("s"),
+        "note": f"{len(ridden)} down",
+    }
+
+
+def _all_systems(rows: list[tuple], routes: RouteSummary) -> dict:
+    seen = {reach_system(row[0]): row[0] for row in rows}
+    known = {c.system for c in routes.collections}
+    every = [
+        Place(
+            None,
+            name,
+            {"operator": seen.get(name, name)},
+            agency_color(name),
+            name if name in known else None,
+        )
+        for name in sorted(clipper_systems(), key=str.lower)
+    ]
+    ridden = [p for p in every if p.name in seen]
+    left = [p for p in every if p.name not in seen]
+    count = len(left) or len(ridden)
+    return {
+        "name": "Transit",
+        "ridden": ridden,
+        "left": left,
+        "counts_left": bool(left),
+        "count": count,
+        "unit": "system" if count == 1 else "systems",
+        "note": f"{len(ridden)} down" if left else "Every one that takes Clipper!",
+    }
 
 
 @router.get("/partials/tables", response_class=HTMLResponse)

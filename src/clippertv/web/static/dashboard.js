@@ -660,7 +660,7 @@ document.body.addEventListener('submit', async event => {
     refreshNow();  // the page's heading has the name too
 });
 
-// "Your reach": a system's lines or stations, ridden and still to go.
+// "Your reach": a system's lines or stations (or every system), ridden and left.
 let reachOpener = null;
 
 document.body.addEventListener('click', async event => {
@@ -679,8 +679,10 @@ document.body.addEventListener('click', async event => {
         if (error instanceof SignedOut) signInAgain();
         return;
     }
-    reachOpener = open;
-    dialog.showModal();
+    if (!dialog.open) {  // or a system's tile, from inside it
+        reachOpener = open;
+        dialog.showModal();
+    }
     dialog.scrollTop = 0;
 });
 

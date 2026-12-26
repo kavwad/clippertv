@@ -4298,6 +4298,10 @@ td.col-race {
 
 /* ---------- Your reach: what's left on a system ---------- */
 
+.reach-dialog {
+    width: min(620px, calc(100vw - 24px));
+}
+
 .reach-dialog .share-head {
     position: sticky;
     top: 0;
@@ -4306,22 +4310,80 @@ td.col-race {
     background: var(--bg);
 }
 
-.reach-dialog .table-heading {
-    margin: 8px 0 0;
+.reach-poster {
+    display: flex;
+    align-items: center;
+    gap: 14px;
 }
 
-.reach-list {
+.reach-num {
+    font: 800 96px/.8 "Barlow Condensed", sans-serif;
+    color: var(--brand-accent);
+}
+
+.reach-poster h2 {
     margin: 0;
-    padding: 0;
-    columns: 2;
-    column-gap: 20px;
-    list-style: none;
-    font-size: .875rem;
+    font: 800 36px/.92 "Barlow Condensed", sans-serif;
+    text-transform: uppercase;
+    color: var(--heading);
 }
 
-.reach-list li {
-    padding: 4px 0;
-    break-inside: avoid;
+.reach-poster p {
+    margin: 4px 0 0;
+    font-size: .9375rem;
+}
+
+.reach-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(98px, 1fr));
+    gap: 6px;
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.reach-tiles.is-short {
+    grid-template-columns: repeat(auto-fill, minmax(58px, 1fr));
+}
+
+.reach-tile {
+    display: flex;
+    align-items: flex-end;
+    width: 100%;
+    height: 100%;
+    min-height: 44px;
+    padding: 7px 8px;
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius);
+    background: none;
+    color: var(--muted);
+    font: 800 15px/.95 "Barlow Condensed", sans-serif;
+    text-align: left;
+    text-transform: uppercase;
+    overflow-wrap: anywhere;
+}
+
+.is-short .reach-tile {
+    align-items: center;
+    justify-content: center;
+    padding: 4px;
+    font-size: 17px;
+    text-align: center;
+}
+
+.reach-tile.is-ridden {
+    border-color: transparent;
+    background: var(--agency);
+    color: #fff;
+    cursor: pointer;
+}
+
+.reach-tile.is-light {
+    color: #102f37;
+}
+
+.reach-tile.is-ridden:hover {
+    filter: brightness(1.08);
 }
 
 /* ---------- News: firsts and records ---------- */

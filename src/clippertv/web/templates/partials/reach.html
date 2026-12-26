@@ -1,22 +1,32 @@
-{# Inside the reach dialog: a system's lines or stations still to go, then the
-   ones ridden, each opening its rides. #}
+{# Inside the reach dialog, in the style of the share card: how many of a system's
+   lines or stations (or of all systems) are left, and a tile for each. The ones
+   ridden are filled in and open their rides, or their own tiles. #}
+{% macro tiles(places, color, ridden) %}
+{% for p in places %}
+<li>
+    {% if ridden %}
+    {% set fill = p.color or color %}
+    <button type="button" class="reach-tile is-ridden{% if is_light_color(fill) %} is-light{% endif %}" style="--agency: {{ fill }}" title="{{ p.name }}"{% if p.code %} aria-label="{{ p.code }} {{ p.name }}"{% endif %} {% if p.opens %}data-reach="{{ p.opens }}"{% else %}data-rides="{{ p.rides|urlencode }}"{% endif %}>{{ p.code or p.name }}</button>
+    {% else %}
+    <span class="reach-tile" title="{{ p.name }}">{{ p.code or p.name }}</span>
+    {% endif %}
+</li>
+{% endfor %}
+{% endmacro %}
 <div class="share-body">
     <div class="share-head">
-        <h2>{{ reach.label }}</h2>
+        {% if system %}<button type="button" class="button-text" data-reach="">All systems</button>{% else %}<span></span>{% endif %}
         <button type="button" class="button-text" data-reach-close>Close</button>
     </div>
-    {% if reach.total %}
-    <p class="text-muted">{% if left %}{{ "{:,}".format(left|length) }} to go{% else %}That’s all of them!{% endif %}</p>
-    <ul class="reach-list">
-        {% for p in left %}
-        <li>{% if p.code %}<strong>{{ p.code }}</strong> {% endif %}{{ p.name }}</li>
-        {% endfor %}
-    </ul>
-    {% endif %}
-    <h3 class="table-heading">{{ "Ridden" if reach.unit == "lines" else "Been to" }} {{ ridden|length }}</h3>
-    <ul class="reach-list">
-        {% for p in ridden %}
-        <li><button type="button" class="cell-link" data-rides="{{ p.rides|urlencode }}">{% if p.code %}<strong>{{ p.code }}</strong> {% endif %}{{ p.name }}</button></li>
-        {% endfor %}
+    <div class="reach-poster">
+        <strong class="reach-num">{{ "{:,}".format(count) }}</strong>
+        <div>
+            <h2>{{ name }}<br>{{ unit }}{% if counts_left %} left{% endif %}</h2>
+            <p>{{ note }}</p>
+        </div>
+    </div>
+    <ul class="reach-tiles{% if short %} is-short{% endif %}">
+        {{ tiles(ridden, agency_color(system or ""), true) }}
+        {{ tiles(left, "", false) }}
     </ul>
 </div>

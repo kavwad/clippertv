@@ -367,11 +367,13 @@ def _collections(
 
 @dataclass(frozen=True)
 class Place:
-    """A line or station in "Your reach"."""
+    """A line, station or system in "Your reach"."""
 
     code: str | None  # a line's number or letter
     name: str
     rides: dict[str, str]  # rides feed filter
+    color: str | None = None  # a system's own
+    opens: str | None = None  # the system whose lines or stations it opens
 
 
 def places(c: Collection, ids: Iterable[str]) -> list[Place]:
