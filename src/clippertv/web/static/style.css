@@ -582,20 +582,126 @@ h2 {
 
 .panorama-art {
     position: absolute;
-    inset: 0 -2% 0 36%;
+    inset: 0 -2% 0 41%;  /* clear of the text, which stops at 40% */
     display: flex;
     align-items: center;
     justify-content: flex-end;
+    container-type: size;
     pointer-events: none;
     overflow: clip;
     z-index: 0;
 }
 
+/* Drawn by scripts/build_bay_scene.py: same-size SVGs stacked in a 16:9 box, so a
+   moving one is only slid around, never repainted. */
 .bay-scene {
+    position: relative;
+    flex: none;
+    width: min(100cqw, 100cqh * 16 / 9);
+    aspect-ratio: 16 / 9;
+
+    --bay-paper: var(--bg);
+    --bay-sun1: #fbb43d;
+    --bay-sun2: #fa9131;
+    --bay-sun3: #f77232;
+    --bay-sun4: #e6492b;
+    --bay-cloud: #f5cd82;
+    --bay-hill1: #a9c6ad;
+    --bay-hill2: #7fae9f;
+    --bay-gate: #d9482b;
+    --bay-city1: #6ba398;
+    --bay-city1b: #508f88;
+    --bay-city2: #3f838a;
+    --bay-city3: #296b71;
+    --bay-city4: #17505a;
+    --bay-city5: #0e3642;
+    --bay-glass: #9cc9bb;
+    --bay-mullion: rgb(190 224 208 / 30%);
+    --bay-cream: #ffe6b3;
+    --bay-tan: #e3b878;
+    --bay-stone: #ffe6b3;
+    --bay-stone2: #e3b878;
+    --bay-blush: #f0a882;
+    --bay-sage: #b4cfae;
+    --bay-rust: #bc542d;
+    --bay-pane: #1d4c59;
+    --bay-face: #fff3d3;
+    --bay-palm: #1f6b5c;
+    --bay-bridge: #17434c;
+    --bay-cable: #2d5f66;
+    --bay-deck: #133c47;
+    --bay-deck2: #42757a;
+    --bay-water1: #469c9d;
+    --bay-water2: #1a747d;
+    --bay-water3: #113d4b;
+    --bay-glint: #f9b43b;
+    --bay-foam: #faf6e9;
+    --bay-white: #fff8e4;
+    --bay-shade: #d8d3bd;
+    --bay-red: #e94225;
+    --bay-navy: #103542;
+    --bay-ferry-green: #55a03f;
+    --bay-ferry-sky: #4aa5d3;
+    --bay-ferry-blue: #2b4bb0;
+    --bay-pane2: #173f4c;
+    --bay-glass2: #4f8792;
+    --bay-skin: #c98d62;
+    --bay-gull: #103844;
+}
+
+[data-theme="dark"] .bay-scene {
+    --bay-sun1: #fff0c2;
+    --bay-sun2: #ffda90;
+    --bay-sun3: #f6ab5d;
+    --bay-sun4: #e66c41;
+    --bay-cloud: #4f6e80;
+    --bay-star: #ffe5a6;
+    --bay-win: #ffd98a;
+    --bay-hill1: #2f5263;
+    --bay-hill2: #274757;
+    --bay-gate: #e0593a;
+    --bay-city1: #3f6b7d;
+    --bay-city1b: #335c6f;
+    --bay-city2: #2f6374;
+    --bay-city3: #214d5f;
+    --bay-city4: #163c4e;
+    --bay-city5: #0c2936;
+    --bay-glass: #6fa3a8;
+    --bay-mullion: rgb(140 190 200 / 16%);
+    --bay-cream: #86705f;
+    --bay-tan: #5f4e4b;
+    --bay-stone: #e9cf9f;
+    --bay-stone2: #b08d60;
+    --bay-blush: #7d5852;
+    --bay-sage: #4d6b6b;
+    --bay-rust: #8a3f2b;
+    --bay-pane: #ffdd8f;
+    --bay-face: #fff6d8;
+    --bay-palm: #1d5350;
+    --bay-bridge: #5b8f98;
+    --bay-cable: #45717c;
+    --bay-deck: #2b5a68;
+    --bay-deck2: #7fb0b4;
+    --bay-water1: #2f7185;
+    --bay-water2: #1b4f66;
+    --bay-water3: #12384a;
+    --bay-glint: #ffc670;
+    --bay-foam: #8fb4bd;
+    --bay-white: #a9b7bb;
+    --bay-shade: #87969c;
+    --bay-ferry-green: #3f8443;
+    --bay-ferry-sky: #3a86b4;
+    --bay-ferry-blue: #2a4699;
+    --bay-pane2: #ffd88a;
+    --bay-glass2: #fff3c2;
+    --bay-gull: #9abdc5;
+}
+
+.bay-layer {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
-    max-height: 100%;
-    display: block;
     overflow: visible;
 }
 
@@ -607,29 +713,23 @@ h2 {
     display: inline;
 }
 
-[data-theme="dark"] .bay-scene [fill="#faf6e9"] { fill: #0b202b; }
-[data-theme="dark"] .bay-scene [fill="#fbb43d"] { fill: #fff0c2; }
-[data-theme="dark"] .bay-scene [fill="#fa9131"] { fill: #ffda90; }
-[data-theme="dark"] .bay-scene [fill="#f77232"] { fill: #f6ab5d; }
-[data-theme="dark"] .bay-scene [fill="#e6492b"] { fill: #e66c41; }
-[data-theme="dark"] .bay-scene [fill="#f5cd82"] { fill: #678798; }
-[data-theme="dark"] .bay-scene [fill="#9bb9a0"] { fill: #416775; }
-[data-theme="dark"] .bay-scene [fill="#508f88"] { fill: #325f71; }
-[data-theme="dark"] .bay-scene [fill="#296765"] { fill: #245568; }
-[data-theme="dark"] .bay-scene [fill="#35747a"] { fill: #427f89; }
-[data-theme="dark"] .bay-scene [fill="#103944"] { fill: #0c2936; }
-[data-theme="dark"] .bay-scene [fill="#469c9d"] { fill: #32768a; }
-[data-theme="dark"] .bay-scene [fill="#1a747d"] { fill: #1c5269; }
-[data-theme="dark"] .bay-scene [fill="#f9b43b"] { fill: #ffc670; }
-[data-theme="dark"] .bay-scene #bay-tower { stroke: #77b3b3; }
-[data-theme="dark"] .bay-scene [stroke="#194451"],
-[data-theme="dark"] .bay-scene [stroke="#24545a"] { stroke: #6a999e; }
-[data-theme="dark"] .bay-scene [fill="#17434c"],
-[data-theme="dark"] .bay-scene [fill="#133c47"] { fill: #427780; }
-[data-theme="dark"] .bay-scene #bay-bird { fill: #9abdc5; }
-[data-theme="dark"] .bay-scene .bay-pane { fill: #ffcf74; }
-[data-theme="dark"] .bay-scene .bay-glint { fill: #fff3c2; }
-[data-theme="dark"] .bay-scene [fill="url(#bay-windows)"] { opacity: 1; }
+/* The far planes trail the page a little as it scrolls (--bay-scroll, 0 to 1). */
+.bay-layer-sky,
+.bay-clouds,
+.bay-gull-1,
+.bay-gull-2 {
+    translate: 0 calc(var(--bay-scroll, 0) * 4.9%);
+}
+
+.bay-layer-city,
+.bay-gull-3 {
+    translate: 0 calc(var(--bay-scroll, 0) * 2.2%);
+}
+
+.bay-ferry,
+.bay-wake {
+    translate: 0 calc(var(--bay-scroll, 0) * -1.6%);
+}
 
 .panorama > :not(.panorama-art) {
     position: relative;
@@ -976,7 +1076,7 @@ h2 {
 }
 
 .panorama.is-splash .panorama-art {
-    inset: 0 -2% 0 38%;
+    inset: 0 -2% 0 43%;
 }
 
 .panorama.is-splash > :not(.panorama-art) {
@@ -2490,7 +2590,7 @@ html:not(.can-share) .share-button {
     }
     .panorama-art,
     .panorama.is-splash .panorama-art {
-        left: 42%;
+        left: 47%;
     }
     .panorama h1 {
         font-size: clamp(54px, 7.6vw, 86px);
@@ -2524,6 +2624,7 @@ html:not(.can-share) .share-button {
     .panorama.is-splash .panorama-art {
         position: static;
         order: 1;
+        justify-content: center;
         width: 100%;
         aspect-ratio: 800 / 450;
         margin-block: 4px 8px;
@@ -2829,28 +2930,29 @@ html:not(.can-share) .share-button {
 /* ---------- Motion & micro-interactions ---------- */
 
 @keyframes bay-ferry-bob {
-    from { transform: translateY(1px) rotate(-0.4deg); }
-    to { transform: translateY(-4.5px) rotate(0.8deg); }
+    from { transform: translateY(0.7%) rotate(-0.9deg); }
+    to { transform: translateY(-1.2%) rotate(1.1deg); }
 }
 
 @keyframes bay-wake-shimmer {
-    from { transform: scaleX(0.985); opacity: 0.86; }
-    to { transform: scaleX(1.015); opacity: 1; }
+    from { transform: scaleX(0.985); }
+    to { transform: scaleX(1.015); }
 }
 
-@keyframes bay-glint-drift {
-    from { transform: translateX(-8px); }
-    to { transform: translateX(8px); }
+/* In and out from under the sun, so the reflection stays lined up with it. */
+@keyframes bay-shimmer {
+    from { transform: scaleX(0.97); }
+    to { transform: scaleX(1.04); }
 }
 
-@keyframes bay-cloud-drift {
-    from { transform: translateX(-7px); }
-    to { transform: translateX(7px); }
+@keyframes bay-drift {
+    from { transform: translateX(-1%); }
+    to { transform: translateX(1%); }
 }
 
-@keyframes bay-bird-drift {
+@keyframes bay-gull-drift {
     from { transform: translate(0, 0); }
-    to { transform: translate(18px, -8px); }
+    to { transform: translate(2.4%, -1.8%); }
 }
 
 @keyframes bay-twinkle {
@@ -2858,8 +2960,8 @@ html:not(.can-share) .share-button {
     to { opacity: 1; transform: scale(1.1); }
 }
 
-@keyframes bay-beacon {
-    0%, 100% { opacity: 0.25; }
+@keyframes bay-ripple {
+    0%, 100% { opacity: 0.12; }
     50% { opacity: 1; }
 }
 
@@ -2913,29 +3015,28 @@ html:not(.can-share) .share-button {
 @media (prefers-reduced-motion: no-preference) {
     /* Living Bay panorama ambient animations */
     .bay-clouds {
-        animation: bay-cloud-drift 14s ease-in-out infinite alternate;
+        animation: bay-drift 14s ease-in-out infinite alternate;
     }
-    .bay-water-glint {
-        animation: bay-glint-drift 6.5s ease-in-out infinite alternate;
+    .bay-glint {
+        transform-origin: 58.75% 60%;
+        animation: bay-shimmer 6.5s ease-in-out infinite alternate;
     }
-    .bay-ferry-bob {
-        transform-box: fill-box;
-        transform-origin: center bottom;
-        animation: bay-ferry-bob 5s ease-in-out infinite alternate;
+    .bay-ferry {
+        transform-origin: 34% 86%;
+        animation: bay-ferry-bob 4s ease-in-out infinite alternate;
     }
     .bay-wake {
-        transform-box: fill-box;
-        transform-origin: center;
+        transform-origin: 34% 86%;
         animation: bay-wake-shimmer 4.5s ease-in-out infinite alternate;
     }
-    .bay-bird-1 {
-        animation: bay-bird-drift 7.2s ease-in-out infinite alternate;
+    .bay-gull-1 {
+        animation: bay-gull-drift 7.2s ease-in-out infinite alternate;
     }
-    .bay-bird-2 {
-        animation: bay-bird-drift 9s ease-in-out -2.5s infinite alternate;
+    .bay-gull-2 {
+        animation: bay-gull-drift 9s ease-in-out -2.5s infinite alternate;
     }
-    .bay-bird-3 {
-        animation: bay-bird-drift 6.5s ease-in-out -4s infinite alternate;
+    .bay-gull-3 {
+        animation: bay-gull-drift 6.5s ease-in-out -4s infinite alternate;
     }
     [data-theme="dark"] .bay-stars use {
         transform-box: fill-box;
@@ -2945,9 +3046,7 @@ html:not(.can-share) .share-button {
     [data-theme="dark"] .bay-stars use:nth-of-type(2) { animation-delay: -1.2s; animation-duration: 4.5s; }
     [data-theme="dark"] .bay-stars use:nth-of-type(3) { animation-delay: -2.4s; animation-duration: 3.4s; }
     [data-theme="dark"] .bay-stars use:nth-of-type(4) { animation-delay: -0.6s; animation-duration: 5.1s; }
-    [data-theme="dark"] .bay-beacons {
-        animation: bay-beacon 2.1s ease-in-out infinite;
-    }
+    [data-theme="dark"] .bay-lights { animation: bay-ripple 5.6s ease-in-out infinite; }
 
     .status-dot {
         animation: status-pulse 2.4s ease-in-out infinite;

@@ -1224,7 +1224,7 @@ function bindScrollReveals() {
     window.addEventListener('scroll', revealPassed, { passive: true });
 }
 
-// Multi-plane scroll parallax inside the Bay SVG illustration.
+// The Bay illustration's far planes trail the scroll (style.css reads --bay-scroll).
 function bindScrollParallax() {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     let raf = 0;
@@ -1235,16 +1235,7 @@ function bindScrollParallax() {
         if (!hero || !scene) return;
         const span = Math.max(240, hero.offsetHeight + 80);
         const p = Math.max(0, Math.min(1, window.scrollY / span));
-        const layers = [
-            ['.bay-layer-sky', 22],
-            ['.bay-layer-city', 10],
-            ['.bay-layer-bridge', 2],
-            ['.bay-layer-ferry', -10],
-        ];
-        layers.forEach(([sel, dist]) => {
-            const el = scene.querySelector(sel);
-            if (el) el.setAttribute('transform', `translate(0 ${(p * dist).toFixed(1)})`);
-        });
+        scene.style.setProperty('--bay-scroll', p.toFixed(3));
     }
     window.addEventListener('scroll', () => {
         if (!raf) raf = requestAnimationFrame(update);
