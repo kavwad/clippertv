@@ -189,3 +189,30 @@ def test_cli_decrypts_a_downloaded_backup(live, tmp_path, monkeypatch, capsys):
     # Never over a file that's there.
     assert backup.main([str(sealed), "--out", str(out)]) == 1
     assert "not restored" in capsys.readouterr().err
+
+
+def test_a_restore_that_fails_partway_leaves_the_target_empty(live):
+    database, _ = backup.copy_database(live)
+
+    class FailsLate:
+        """A target whose connection gives out once the tables are in."""
+
+        def __init__(self) -> None:
+            self.conn = libsql.connect(":memory:")
+            self.broken = True
+
+        def execute(self, sql, params=()):
+            if self.broken and sql.startswith("CREATE INDEX"):
+                raise ValueError("no")
+            return self.conn.execute(sql, params)
+
+        def __getattr__(self, name):
+            return getattr(self.conn, name)
+
+    target = FailsLate()
+    with pytest.raises(ValueError, match="no"):
+        backup.load(database, target)
+    assert _schema(target) == []
+    # So it can simply be tried again.
+    target.broken = False
+    assert backup.load(database, target)["users"] == 2

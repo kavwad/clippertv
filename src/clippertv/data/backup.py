@@ -279,6 +279,9 @@ def load(database: bytes, target: Any) -> dict[str, int]:
             )
         db = Database(lambda: target)
         with db.transaction():
+            # A CREATE TABLE doesn't start a transaction by itself: without
+            # this, a failure would leave tables behind.
+            db.execute("BEGIN")
             schema = _schema(source)
             for kind, name, sql in schema:
                 if kind == "table":
