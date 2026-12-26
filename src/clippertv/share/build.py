@@ -19,7 +19,7 @@ from clippertv.derive.modes import LYFT_BIKE
 from clippertv.share import cards
 
 MIN_MONTHS = 3  # fewer don't make a skyline
-MAX_LINES = 12
+MAX_LINES = 5  # a year
 ALL = "all"  # a rider's whole history, in place of a year or month
 
 
@@ -80,7 +80,7 @@ class ShareData:
 
     # --- What's on offer ---
 
-    def groups(self) -> list[Group]:
+    def groups(self, asked: str | None = None) -> list[Group]:
         periods = sorted(self._totals, reverse=True)
         years = [p for p in periods if len(p) == 4]
         months = [p for p in periods if len(p) == 7][:12]
@@ -106,7 +106,12 @@ class ShareData:
             ]
         if any(s.ridden for s in self._systems()):
             out.append(Group("systems", "Systems", [Choice("systems", "All time")]))
-        lines = [c for y in years[:2] for c in self._line_choices(y)]
+        lines = [c for y in years[:2] for c in self._line_choices(y, asked)]
+        lines += [
+            Choice(f"line:{y}:{LYFT_BIKE}", f"{LYFT_BIKE}, {y}")
+            for y in years[:2]
+            if any(row[0] == LYFT_BIKE for row in self._in_year(y))
+        ]
         if lines:
             out.append(Group("line", "Line", lines))
         streaks = [
@@ -211,16 +216,16 @@ class ShareData:
     def _in_year(self, year: str) -> list[tuple]:
         return [r for r in self.rows if r[5][:4] == year]
 
-    def _line_choices(self, year: str) -> list[Choice]:
+    def _line_choices(self, year: str, asked: str | None = None) -> list[Choice]:
         """The year's most ridden bus and rail lines, and whole systems where
-        Clipper records stations instead of a line."""
+        Clipper records stations instead of a line; ``asked`` too, if it's one."""
         rows = self._in_year(year)
         found: list[tuple[int, Choice]] = []
         by_system: dict[str, int] = defaultdict(int)
         for row in rows:
             by_system[row[0]] += row[6]
         for op, rides in by_system.items():
-            if op in PAIR_SYSTEMS:
+            if op in PAIR_SYSTEMS and op != LYFT_BIKE:
                 key = f"line:{year}:{op}"
                 found.append((rides, Choice(key, f"{op}, {year}")))
         summary = summarize(rows)
@@ -229,7 +234,8 @@ class ShareData:
                 key = f"line:{year}:{s.system}:{s.code}"
                 found.append((s.total, Choice(key, f"{s.system} {s.code}, {year}")))
         found.sort(key=lambda f: (-f[0], f[1].label))
-        return [choice for _, choice in found[:MAX_LINES]]
+        choices = [choice for _, choice in found]
+        return choices[:MAX_LINES] + [c for c in choices[MAX_LINES:] if c.key == asked]
 
     def _line(self, year: str, system: str, code: str | None) -> str | None:
         rows = [r for r in self._in_year(year) if r[0] == system]

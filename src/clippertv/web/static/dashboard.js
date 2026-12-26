@@ -589,7 +589,8 @@ document.body.addEventListener('click', async event => {
     if (open) {
         sharedImage = null;
         try {
-            dialog.innerHTML = await (await getOwn('/partials/share')).text();
+            const at = '?key=' + encodeURIComponent(open.dataset.shareImage);
+            dialog.innerHTML = await (await getOwn('/partials/share' + at)).text();
         } catch (error) {
             if (error instanceof SignedOut) signInAgain();
             return;

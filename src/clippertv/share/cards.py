@@ -36,6 +36,7 @@ RIGHT = WIDTH - MARGIN
 # Big numerals and capitals. At their natural spacing some pairs (17, 41, 51)
 # touch at poster sizes, so they get a hair more.
 LOOSE = 0.022
+CAP = 0.72  # height of the display font's capitals, in ems
 YELLOW = "#ffad2b"
 
 
@@ -418,6 +419,9 @@ def _wrap(text: str, size: float, width: float) -> tuple[list[str], float]:
 # --- A line's rides, counted off along a winding track ------------------------
 
 
+_TWO_LINES = 225  # the biggest a two-line name can be and stay above the track
+
+
 def line_card(
     eyebrow: str,
     headline: str,
@@ -436,11 +440,16 @@ def line_card(
     number_size = fit(number, "display", 200, 330, LOOSE)
     number_width = text_width(number, "display", number_size, LOOSE)
     room = INNER - max(number_width, text_width(note, "text", 37)) - 48
-    lines, size = _wrap(headline.upper(), 420, room)
+    name = headline.upper()
+    lines, size = _wrap(name, _TWO_LINES, room)
     if len(lines) == 1:
-        baselines = [466 if size > 300 else 330]
-    else:
-        baselines = [250, 250 + size * 0.88]
+        size = fit(name, "display", 420, room, LOOSE)
+    # Capitals start level with the number, clear of the eyebrow. A small
+    # single line shares the number's baseline instead.
+    first = 150 + size * CAP
+    if len(lines) == 1:
+        first = max(first, 290)
+    baselines = [first + i * size * 0.88 for i in range(len(lines))]
     body = [
         _eyebrow(eyebrow, soft, (soft,) * 3),
         *(
