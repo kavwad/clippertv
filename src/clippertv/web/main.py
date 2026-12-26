@@ -11,6 +11,7 @@ from clippertv import logs
 from clippertv.config import EnvConfig
 from clippertv.web.auth import auth_exception_handlers
 from clippertv.web.auth_routes import router as auth_router
+from clippertv.web.deps import read_over_http
 from clippertv.web.inbound import router as inbound_router
 from clippertv.web.race_routes import router as race_router
 from clippertv.web.request_log import RequestLogMiddleware
@@ -27,6 +28,7 @@ logs.configure("web")
 
 @asynccontextmanager
 async def _lifespan(_app: FastAPI) -> AsyncGenerator[None]:
+    read_over_http()
     start_warming()
     yield
 
