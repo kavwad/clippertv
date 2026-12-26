@@ -1,16 +1,31 @@
 """The share images' layout: nothing overlaps, whatever the numbers."""
 
 import math
+import re
 import xml.etree.ElementTree as ET
 from datetime import date
 
 import pytest
 
+from clippertv.analytics.routes import PAIR_SYSTEMS, clipper_systems
 from clippertv.config import config
 from clippertv.share import cards
+from clippertv.share.build import system_color
 from clippertv.share.cards import Slice, System
-from clippertv.share.draw import WIDTH, contrast, poster_color, readable_on, to_png
+from clippertv.share.draw import (
+    FONTS,
+    HEIGHT,
+    WIDTH,
+    contrast,
+    poster_color,
+    readable_on,
+    text_width,
+    to_png,
+)
+from clippertv.stations.lines import read_lines
 
+NAMES = {family: font for font, family in FONTS.items()}
+LONG_NAME = "Wilhelmina-Alexandra Wu"
 PNG = b"\x89PNG\r\n\x1a\n"
 
 
@@ -80,3 +95,66 @@ def test_every_agency_color_is_readable_as_a_poster(color):
 def test_images_render(svg):
     ET.fromstring(svg)
     assert to_png(svg).startswith(PNG)
+
+
+def _boxes(svg: str) -> list[tuple[str, float, float, float, float]]:
+    """(text, left, top, right, bottom) of each upright label's capitals."""
+    out = []
+    for el in ET.fromstring(svg).iter("{http://www.w3.org/2000/svg}text"):
+        turned = re.match(r"rotate\(-90", el.get("transform", ""))
+        text, size = el.text or "", float(el.get("font-size", 0))
+        spacing = float(el.get("letter-spacing", 0)) / size
+        width = text_width(text, NAMES[el.get("font-family", "")], size, spacing)
+        x, y = float(el.get("x", 0)), float(el.get("y", 0))
+        if turned:
+            out.append((text, x - size * 0.72, y - width, x, y))
+            continue
+        x -= {"start": 0, "middle": width / 2, "end": width}[el.get("text-anchor", "")]
+        out.append((text, x, y - size * 0.72, x + width, y))
+    return out
+
+
+def _assert_clear(svg: str) -> None:
+    boxes = _boxes(svg)
+    for i, (text, left, top, right, bottom) in enumerate(boxes):
+        assert left >= 0 and top >= 0 and right <= WIDTH and bottom <= HEIGHT, text
+        for other, left2, top2, right2, bottom2 in boxes[i + 1 :]:
+            assert (
+                min(right, right2) - max(left, left2) <= 1
+                or min(bottom, bottom2) - max(top, top2) <= 1
+            ), f"{text!r} runs into {other!r}"
+
+
+@pytest.mark.parametrize("rides", [1, 154, 2600])
+def test_every_system_and_line_name_has_its_own_room(rides):
+    lines = {(line.operator, line.code, line.name) for line in read_lines()}
+    eyebrow = cards.owner(LONG_NAME, "2026")
+    wanted = [(eyebrow, s, "82 of 660 docks", system_color(s)) for s in PAIR_SYSTEMS]
+    wanted += [(op, code, name, "#DF5134") for op, code, name in lines]
+    for top, headline, subtitle, color in wanted:
+        svg = cards.line_card(top, headline, subtitle, rides, "rides in 2026", color)
+        _assert_clear(svg)
+        # The subtitle stays above the track, whose first stop tops out at 609.
+        assert all(b[4] < 600 for b in _boxes(svg) if b[0] == subtitle)
+
+
+@pytest.mark.parametrize("count", [1, 88, 1171, 12345])
+def test_other_images_keep_their_text_apart(count):
+    owner = cards.owner(LONG_NAME, "all-time rides")
+    split = [Slice("SF Bay Ferry", count, "#258BB4"), Slice("Muni", count, "#DF5134")]
+    split += [Slice(f"Bus {i}", count // 12 + 1, "#59934F") for i in range(4)]
+    _assert_clear(
+        cards.rides_card(
+            owner, count, ["1,234 more than", "this time in September"], split
+        )
+    )
+    _assert_clear(cards.week_streak_card(owner, date(2020, 9, 30), count))
+    months = [(date(2026, m, 1), count // m) for m in range(1, 13)]
+    _assert_clear(cards.skyline_card(owner, months))
+    systems = [
+        System(name, system_color(name), True) for name in sorted(clipper_systems())
+    ]
+    _assert_clear(cards.systems_card(owner, systems))
+    days = min(count, 400)
+    last = date.fromordinal(date(2026, 1, 1).toordinal() + days - 1)
+    _assert_clear(cards.day_streak_card(owner, date(2026, 1, 1), last))
