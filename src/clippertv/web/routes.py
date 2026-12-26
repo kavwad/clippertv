@@ -9,7 +9,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
 from clippertv.analytics.categories import collapse_categories, kept_categories
@@ -659,6 +659,40 @@ def _race_chart(race: _Race, window: Span | None, colors: dict[str, str]) -> dic
             }
         )
     return {"labels": [_format_period(p) for p in periods], "datasets": datasets}
+
+
+@router.get("/partials/table/{table_id}", response_class=HTMLResponse)
+def get_whole_table(
+    table_id: str,
+    request: Request,
+    user: User = Depends(require_auth),
+    cards: list[ClipperCard] = Depends(visible_cards),
+    ql: QueryLayer = Depends(get_queries),
+    store: UserStore = Depends(get_user_store),
+):
+    """One of the dashboard's long tables with every row.
+
+    The page itself carries only the first few rows of each: all of them were
+    most of its size, and few visits look at the rest.
+    """
+    fresh, _sharing, people = read_now(user, cards, ql, store)
+    ctx = dashboard_context(user, cards, ql.snapshot(fresh.rebuilt), fresh, people)
+    if ctx["stats"] is None:
+        raise HTTPException(404, "No rides yet")
+    # Each table, and whether it has a Race column.
+    tables = {
+        "yearly-trips": (ctx["yearly_trips"], True),
+        "yearly-costs": (ctx["yearly_costs"], False),
+        "monthly-trips": (ctx["monthly_trips"], True),
+        "monthly-costs": (ctx["monthly_costs"], False),
+    }
+    if table_id not in tables and not (table_id == "routes-table" and ctx["routes"]):
+        raise HTTPException(404, "No such table")
+    return templates.TemplateResponse(
+        request,
+        "partials/whole_table.html",
+        {**ctx, "table_id": table_id, "tables": tables},
+    )
 
 
 @router.get("/partials/tables", response_class=HTMLResponse)

@@ -1,0 +1,27 @@
+{# Every route, or without ``whole`` the first few (see _table.html). #}
+<table class="routes-table" id="routes-table"{% if not whole and routes.routes|length > table_rows %} data-partial{% endif %}>
+    <thead>
+        <tr>
+            <th class="col-agency">System</th>
+            <th class="col-route">Route</th>
+            {% for y in routes.years %}<th class="col-year">{{ y }}</th>{% endfor %}
+            <th class="col-total">All time</th>
+            <th class="col-first">First taken</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for s in (routes.routes if whole else routes.routes[:table_rows]) %}
+        {% set _row_col = agency_color(s.system) %}
+        <tr{% if loop.index > table_rows %} class="row-more"{% endif %}{% if s in routes.new_routes %} data-new{% endif %} style="--mode: {{ config_color(s.category) }}">
+            <td class="col-agency"><button type="button" class="cell-link badge-btn" data-rides="{{ {'operator': s.system}|urlencode }}" title="{{ s.system }} rides"><span class="agency-badge{% if is_light_color(_row_col) %} is-light{% endif %}" style="--agency: {{ _row_col }}">{{ agency_label(s.system) }}</span></button></td>
+            <td class="col-route"><button type="button" class="cell-link" data-rides="{{ s.rides|urlencode }}" title="{{ s.label }}">{% if s.code %}<strong>{{ s.code }}</strong>{% if s.name %} {{ s.name }}{% endif %}{% else %}{{ s.name }}{% endif %}{% if s.lines %} <span class="route-lines" title="{{ s.lines|map(attribute='line')|join(', ') }}">{% for b in s.lines %}<i class="{{ 'is-light' if b.dark_text }}" style="--line: {{ b.color }}" aria-label="{{ b.line }}">{{ b.text }}</i>{% endfor %}</span>{% endif %}</button></td>
+            {% for y in routes.years %}
+            {% set n = s.by_year.get(y) %}
+            <td class="col-year{% if not n %} is-empty{% endif %}" data-label="{{ y }}">{% if n %}<button type="button" class="cell-link" data-rides="{{ dict(s.rides, period=y)|urlencode }}" title="{{ s.label }}, {{ y }}">{{ "{:,}".format(n) }}</button>{% else %}-{% endif %}</td>
+            {% endfor %}
+            <td class="col-total"><button type="button" class="cell-link" data-rides="{{ s.rides|urlencode }}" title="{{ s.label }}, all time">{{ "{:,}".format(s.total) }}</button></td>
+            <td class="col-first"><button type="button" class="cell-link" data-rides="{{ dict(s.rides, period=s.first.strftime('%Y-%m'))|urlencode }}" title="{{ s.label }}, {{ s.first.strftime('%b %Y') }}">{{ s.first.strftime("%b %Y") }}</button></td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>

@@ -1,0 +1,8 @@
+{# One of the dashboard's tables with every row, for "Load more". #}
+{% from "partials/_table.html" import table %}
+{% set whole = True %}
+{% if table_id == "routes-table" %}
+{% include "partials/routes_table.html" %}
+{% else %}
+{{ table(table_id, tables[table_id][0], race.places if tables[table_id][1] else None, whole=True) }}
+{% endif %}

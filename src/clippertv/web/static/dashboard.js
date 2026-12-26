@@ -426,10 +426,80 @@ document.body.addEventListener('click', event => {
     if (toggle) toggle.setAttribute('aria-expanded', String(open));
 });
 
+// Long tables come with their first rows only (data-partial). The rest is
+// fetched when "Load more" is about to scroll into view, so it's usually there
+// by the time it's pressed.
+const tableRequests = new Map();
+
+async function fetchTable(id) {
+    const page = await getPage('/partials/table/' + encodeURIComponent(id));
+    const table = page.getElementById(id);
+    if (!table) throw new Error('No table ' + id);
+    return table;
+}
+
+async function completeTable(id) {
+    const whole = await fetchTable(id);
+    const table = document.getElementById(id);
+    if (!table?.matches('[data-partial]')) return;
+    const words = el => el.textContent.replace(/\s+/g, ' ');
+    const rows = [...whole.querySelectorAll('tbody tr')];
+    const have = [...table.querySelectorAll('tbody tr')];
+    const same = words(table.tHead) === words(whole.tHead)
+        && have.every((row, i) => rows[i] && words(row) === words(rows[i]));
+    if (same) {
+        // Add to it rather than replace it: a finger may be on a cell.
+        table.tBodies[0].append(...rows.slice(have.length));
+        table.removeAttribute('data-partial');
+    } else {
+        // New rides since the page loaded.
+        table.replaceWith(whole);
+    }
+}
+
+function wholeTable(id) {
+    if (!document.getElementById(id)?.matches('[data-partial]')) return null;
+    if (!tableRequests.has(id)) {
+        tableRequests.set(id, completeTable(id).finally(() => tableRequests.delete(id)));
+    }
+    return tableRequests.get(id);
+}
+
+const moreInView = 'IntersectionObserver' in window && new IntersectionObserver(entries => {
+    for (const { isIntersecting, target } of entries) {
+        if (!isIntersecting) continue;
+        moreInView.unobserve(target);
+        // If it fails, pressing the button tries again.
+        wholeTable(target.dataset.showMore)?.catch(() => {});
+    }
+}, { rootMargin: '600px 0px' });
+
+function watchLoadMore() {
+    if (!moreInView) return;
+    moreInView.disconnect();
+    document.querySelectorAll('[data-show-more]').forEach(btn => moreInView.observe(btn));
+}
+
+// Runs once the table is whole; false if the rest couldn't be fetched.
+async function withWholeTable(id, btn) {
+    const request = wholeTable(id);
+    if (!request) return true;
+    btn.disabled = true;
+    try {
+        await request;
+        return true;
+    } catch (error) {
+        if (error instanceof SignedOut) signInAgain();
+        return false;
+    } finally {
+        btn.disabled = false;
+    }
+}
+
 // "Load more" on tables whose later rows start hidden.
-document.body.addEventListener('click', event => {
+document.body.addEventListener('click', async event => {
     const btn = event.target.closest('[data-show-more]');
-    if (!btn) return;
+    if (!btn || !await withWholeTable(btn.dataset.showMore, btn)) return;
     const table = document.getElementById(btn.dataset.showMore);
     if (!table) return;
     const step = Number(btn.dataset.step) || 25;
@@ -453,9 +523,9 @@ document.addEventListener('click', (event) => {
 });
 
 // "New in 2026": show only the routes first taken that year, or all again.
-document.addEventListener('click', (event) => {
+document.addEventListener('click', async (event) => {
     const btn = event.target.closest('[data-show-new]');
-    if (!btn) return;
+    if (!btn || !await withWholeTable(btn.dataset.showNew, btn)) return;
     const on = btn.getAttribute('aria-pressed') !== 'true';
     btn.setAttribute('aria-pressed', String(on));
     document.getElementById(btn.dataset.showNew)?.classList.toggle('only-new', on);
@@ -710,7 +780,7 @@ function keepState(from, to) {
         const shown = a.querySelectorAll('tbody tr:not(.row-more)').length;
         [...b.querySelectorAll('tbody tr')].slice(0, shown)
             .forEach(row => row.classList.remove('row-more'));
-        if (!b.querySelector('.row-more')) {
+        if (!b.querySelector('.row-more') && !b.matches('[data-partial]')) {
             to.querySelector(`[data-show-more="${a.id}"]`)?.remove();
         }
     });
@@ -816,6 +886,15 @@ async function updateDashboard() {
         if (rides) page.getElementById('rides').replaceWith(rides);
     }
 
+    // Each part as sent, before its tables are filled in to match this page's.
+    const sent = new Map(LIVE_PARTS.map(part => [part, page.querySelector(part)?.outerHTML]));
+    await Promise.all([...page.querySelectorAll('table[data-partial]')].map(async table => {
+        const mine = document.getElementById(table.id);
+        if (!mine || mine.matches('[data-partial]')) return;
+        const part = LIVE_PARTS.find(part => table.closest(part));
+        if (sent.get(part) !== sentParts.get(part)) table.replaceWith(await fetchTable(table.id));
+    }));
+
     const imported = document.getElementById('freshness').dataset.import === 'running'
         && !mark.dataset.import;
     const content = document.getElementById('dashboard-content');
@@ -837,6 +916,7 @@ async function updateDashboard() {
         rememberParts();
         htmx.process(content);
         if (window.Chart) loadCharts();
+        watchLoadMore();
         animateHeroNumbers();
         if (imported) showImportDone();
         return mark;
@@ -856,10 +936,10 @@ async function updateDashboard() {
             for (const part of parts) {
                 const old = document.querySelector(part);
                 const fresh = page.querySelector(part);
-                if (!old || fresh.outerHTML === sentParts.get(part)) continue;
+                if (!old || sent.get(part) === sentParts.get(part)) continue;
                 if (part === '#rides .ride-list' && ridesExtended) continue;
                 if (typingIn(old)) continue;
-                sentParts.set(part, fresh.outerHTML);
+                sentParts.set(part, sent.get(part));
                 swapPart(old, fresh);
             }
         }
@@ -872,6 +952,7 @@ async function updateDashboard() {
         data.textContent = newData.textContent;
         refreshActivity?.(JSON.parse(newData.textContent));
     }
+    watchLoadMore();
     // Friends loads when its tab opens; have it load again.
     const friends = document.getElementById('comparison');
     if (friends?.dataset.loaded) {
@@ -1054,4 +1135,5 @@ document.fonts?.load('800 15px "Barlow Condensed"').then(() => charts.activity?.
 animateHeroNumbers();
 bindScrollParallax();
 bindScrollReveals();
+watchLoadMore();
 watchFreshness();

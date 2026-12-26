@@ -256,12 +256,59 @@ def test_long_tables_open_with_a_few_rows(env, rider):
     _store, conn, _db = env
     for month in range(1, 11):
         _ride(conn, f"m{month}", f"2026-{month:02}-05T08:00:00")
-    page = BeautifulSoup(_client(rider).get("/").text, "html.parser")
+    client = _client(rider)
+    page = BeautifulSoup(client.get("/").text, "html.parser")
 
     for table_id in ("monthly-trips", "monthly-costs"):
-        rows = page.select(f"#{table_id} tbody tr")
-        assert len(rows) == 12
-        assert [r for r in rows if "row-more" not in r.get("class", [])] == rows[:8]
+        table = page.select_one(f"#{table_id}")
+        assert table.has_attr("data-partial")
+        rows = table.select("tbody tr")
+        assert len(rows) == 8
         assert page.select_one(f'[data-show-more="{table_id}"]')
+
+        # The rest, for "Load more": the same rows, then the others hidden.
+        whole = BeautifulSoup(
+            client.get(f"/partials/table/{table_id}").text, "html.parser"
+        ).select_one(f"#{table_id}")
+        assert not whole.has_attr("data-partial")
+        assert whole.thead == table.thead
+        every = whole.select("tbody tr")
+        assert len(every) == 12
+        assert every[:8] == rows
+        assert all(r["class"] == ["row-more"] for r in every[8:])
     # One year fits, so there is nothing to load.
     assert not page.select_one('[data-show-more="yearly-trips"]')
+    assert not page.select_one("#yearly-trips").has_attr("data-partial")
+
+
+def test_the_routes_table_opens_with_a_few_rows(env, rider):
+    _store, conn, _db = env
+    for i, line in enumerate(
+        ["6", "12", "18", "22", "33", "36", "51A", "51B", "52", "72"]
+    ):
+        conn.execute(
+            "INSERT INTO raw_csv (trip_id, account_number, start_datetime,"
+            " start_location, fare, operator, last_seen) VALUES"
+            " (?, '900', ?, ?, 2.5, 'AC Transit', '2026-12-19 10:00:00')",
+            [f"r{i}", f"2026-10-{i + 1:02}T08:00:00", line],
+        )
+    conn.commit()
+    rebuild(Database(lambda: conn))
+    client = _client(rider)
+    page = BeautifulSoup(client.get("/").text, "html.parser")
+    rows = page.select("#routes-table tbody tr")
+    assert len(rows) == 8
+
+    whole = client.get("/partials/table/routes-table")
+    every = BeautifulSoup(whole.text, "html.parser").select("tbody tr")
+    assert len(every) == 10
+    assert every[:8] == rows
+    # "New in 2026" counts routes past the first few too.
+    assert len([r for r in every if r.has_attr("data-new")]) == 10
+
+
+def test_whole_tables_are_only_for_real_tables_and_riders(env, rider):
+    store, _conn, _db = env
+    assert _client(rider).get("/partials/table/users").status_code == 404
+    newcomer = store.create_user("new@example.com")
+    assert _client(newcomer).get("/partials/table/monthly-trips").status_code == 404
