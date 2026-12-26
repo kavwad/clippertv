@@ -19,6 +19,11 @@ from clippertv.config import LOCAL_TZ, EnvConfig, config
 WEB_DIR = Path(__file__).parent
 STATIC_DIR = WEB_DIR / "static"
 
+# Every "Load more" list on the dashboard opens with this many rows, to keep
+# the page short on phones; each "Load more" adds MORE_ROWS.
+TABLE_ROWS = 8
+MORE_ROWS = 25
+
 
 def static_fingerprint(static_dir: Path = STATIC_DIR) -> str:
     """Short hash of every file under the static folder, names and contents."""
@@ -117,6 +122,8 @@ def make_templates() -> Jinja2Templates:
     templates.env.globals["public_url"] = (  # ty: ignore[invalid-assignment]
         EnvConfig.APP_URL.rstrip("/")
     )
+    templates.env.globals["table_rows"] = TABLE_ROWS  # ty: ignore[invalid-assignment]
+    templates.env.globals["more_rows"] = MORE_ROWS  # ty: ignore[invalid-assignment]
     templates.env.globals["preview"] = EnvConfig.PREVIEW  # ty: ignore[invalid-assignment]
     templates.env.globals["config_color"] = (  # ty: ignore[invalid-assignment]
         config.transit_categories.get_color
