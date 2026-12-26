@@ -1,5 +1,7 @@
 """FastAPI application entry point for ClipperTV."""
 
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -18,10 +20,20 @@ from clippertv.web.same_origin import SameOriginMiddleware
 from clippertv.web.settings_routes import router as settings_router
 from clippertv.web.share import router as share_router
 from clippertv.web.static_files import CachedStaticFiles
+from clippertv.web.warm import start as start_warming
 
 logs.configure("web")
 
-app = FastAPI(title="ClipperTV", description="Transit trip dashboard")
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI) -> AsyncGenerator[None]:
+    start_warming()
+    yield
+
+
+app = FastAPI(
+    title="ClipperTV", description="Transit trip dashboard", lifespan=_lifespan
+)
 
 # Refuse forged cross-site form posts before any route runs. Sign-in is checked
 # per route by the require_auth / current_user dependencies (web/auth.py), so

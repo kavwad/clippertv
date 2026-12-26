@@ -1,6 +1,11 @@
 """Settings offers category chips from the rider's own rides."""
 
+from clippertv.web.deps import get_db
+from clippertv.web.main import app
 from clippertv.web.settings_routes import category_choices
+from tests.web.test_dashboard_load import _client, env, rider
+
+__all__ = ["env", "rider"]
 
 
 def test_settings_offers_the_riders_own_categories():
@@ -26,8 +31,7 @@ def test_settings_chips_skip_spend_only_categories(monkeypatch):
     from clippertv.data.user_store import UserStore
     from clippertv.web import auth as web_auth
     from clippertv.web.cf_access import HEADER_NAME, AccessVerifier
-    from clippertv.web.deps import get_db, get_queries, get_user_store
-    from clippertv.web.main import app
+    from clippertv.web.deps import get_queries, get_user_store
 
     conn = libsql.connect(":memory:")
     migrate(conn)
@@ -54,3 +58,18 @@ def test_settings_chips_skip_spend_only_categories(monkeypatch):
         app.dependency_overrides.clear()
     assert 'value="County Connection"' in html
     assert 'value="MTC"' not in html
+
+
+def test_settings_reads_everything_in_one_go(env, rider):
+    """Each statement is a round trip to the database: signing in is one more."""
+    store, _conn, db = env
+    app.dependency_overrides[get_db] = lambda: db
+    client = _client(rider)
+    client.get("/settings")  # the first visit makes the forwarding address
+    friend = store.create_user("friend@example.com")
+    store.invite_to_compare(friend, rider.email)
+
+    db.count = 0
+    page = client.get("/settings").text
+    assert db.count == 1
+    assert "friend@example.com" in page
