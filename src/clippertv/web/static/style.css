@@ -4343,26 +4343,26 @@ td.col-race {
 }
 
 .reach-poster {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-}
-
-.reach-num {
-    font: 800 96px/.8 "Barlow Condensed", sans-serif;
-    color: var(--brand-accent);
-}
-
-.reach-poster h2 {
-    margin: 0;
-    font: 800 36px/.92 "Barlow Condensed", sans-serif;
+    font: 800 26px/1 "Barlow Condensed", sans-serif;
     text-transform: uppercase;
     color: var(--heading);
 }
 
+.reach-poster h2 {
+    margin: 0;
+    font: inherit;
+}
+
 .reach-poster p {
-    margin: 4px 0 0;
-    font-size: .9375rem;
+    margin: 2px 0 0;
+    font-size: 34px;
+}
+
+.reach-poster b {
+    font-size: 64px;
+    font-weight: 800;
+    line-height: .95;
+    color: var(--brand-accent);
 }
 
 .reach-tiles {

@@ -892,26 +892,13 @@ def get_reach(
 
 
 def _system_reach(c: Collection) -> dict:
-    ridden, left = places(c, c.ridden), places(c, c.left)
-    ctx = {
-        "name": c.label.removesuffix(f" {c.unit}"),
+    return {
+        "title": c.label,
         "short": c.unit == "lines",  # tiles hold a line's number
-        "ridden": ridden,
-    }
-    # Hundreds of docks aren't a list to finish: show the ones used.
-    if not c.total or c.unit == "docks" or not left:
-        done = "That’s all of them!" if c.total and not left else "so far"
-        return ctx | {
-            "count": len(ridden),
-            "unit": c.unit if len(ridden) != 1 else c.unit.removesuffix("s"),
-            "note": done,
-        }
-    return ctx | {
-        "left": left,
-        "counts_left": True,
-        "count": len(left),
-        "unit": c.unit if len(left) != 1 else c.unit.removesuffix("s"),
-        "note": f"{len(ridden)} down",
+        "ridden": places(c, c.ridden),
+        "left": places(c, c.left),
+        # Hundreds of docks aren't a list to finish: show the ones used.
+        "finite": bool(c.total) and c.unit != "docks",
     }
 
 
@@ -928,17 +915,11 @@ def _all_systems(rows: list[tuple], routes: RouteSummary) -> dict:
         )
         for name in sorted(clipper_systems(), key=str.lower)
     ]
-    ridden = [p for p in every if p.name in seen]
-    left = [p for p in every if p.name not in seen]
-    count = len(left) or len(ridden)
     return {
-        "name": "Transit",
-        "ridden": ridden,
-        "left": left,
-        "counts_left": bool(left),
-        "count": count,
-        "unit": "system" if count == 1 else "systems",
-        "note": f"{len(ridden)} down" if left else "Every one that takes Clipper!",
+        "title": "Transit systems",
+        "ridden": [p for p in every if p.name in seen],
+        "left": [p for p in every if p.name not in seen],
+        "finite": True,
     }
 
 

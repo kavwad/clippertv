@@ -1,5 +1,5 @@
 {# Inside the reach dialog, in the style of the share card: how many of a system's
-   lines or stations (or of all systems) are left, and a tile for each. The ones
+   lines or stations (or of all systems) are down and to go, and a tile for each. The ones
    ridden are filled in and open their rides, or their own tiles. #}
 {% macro tiles(places, color, ridden) %}
 {% for p in places %}
@@ -19,14 +19,17 @@
         <button type="button" class="button-text" data-reach-close>Close</button>
     </div>
     <div class="reach-poster">
-        <strong class="reach-num">{{ "{:,}".format(count) }}</strong>
-        <div>
-            <h2>{{ name }}<br>{{ unit }}{% if counts_left %} left{% endif %}</h2>
-            <p>{{ note }}</p>
-        </div>
+        <h2>{{ title }}</h2>
+        {% if not finite %}
+        <p><b>{{ "{:,}".format(ridden|length) }}</b> so far</p>
+        {% elif left %}
+        <p><b>{{ ridden|length }}</b> down, <b>{{ left|length }}</b> to go</p>
+        {% else %}
+        <p>All <b>{{ ridden|length }}</b> down!</p>
+        {% endif %}
     </div>
     <ul class="reach-tiles{% if short %} is-short{% endif %}">
         {{ tiles(ridden, agency_color(system or ""), true) }}
-        {{ tiles(left, "", false) }}
+        {% if finite %}{{ tiles(left, "", false) }}{% endif %}
     </ul>
 </div>
