@@ -29,6 +29,9 @@
     </div>
     {% endfor %}
     {% endif %}
+    {% if waiting_friends %}
+    <p class="text-muted fine-print">Waiting for their first rides: {{ waiting_friends|join(", ") }}.</p>
+    {% endif %}
     {% if has_friends %}
     <div class="race-invite">
         {% call invite_link(race_url, "button button-small button-secondary") %}Race another friend{% endcall %}
