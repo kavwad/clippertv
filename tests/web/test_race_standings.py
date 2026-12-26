@@ -170,3 +170,10 @@ def test_a_friend_whose_rides_are_behind_sits_out(store):
     board = page.select_one("[data-board-for=month]")
     assert [_words(n) for n in board.select(".lane-name")] == ["Maya", "Sam"]
     assert "up to date: Theo." in _words(board)
+
+
+def test_the_tables_alone_have_no_race_column(store):
+    sam = _rider(store, "Sam", {"2026-11": 2})
+    tables = _get(sam, "/partials/tables")
+    assert tables.status_code == 200
+    assert "Nov 2026" in tables.text and "col-race" not in tables.text
