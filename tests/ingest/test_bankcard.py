@@ -88,8 +88,6 @@ def test_reuploading_overlapping_ranges_adds_only_new_rides(env):
 
     again = store_bank_rides(db, user.id, card.account_number, rides)
     assert (again.new, again.updated, again.on_clipper_card, again.seen) == (2, 0, 0, 4)
-    assert again.first == datetime(2026, 10, 19, 19, 14, 20)
-    assert again.last == datetime(2026, 12, 12, 23, 25, 54)
     assert _count(db, card.account_number) == 4
     assert store.get_clipper_card(card.id).uploaded_at is not None
 

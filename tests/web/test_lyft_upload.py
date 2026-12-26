@@ -38,7 +38,7 @@ def test_uploading_the_bike_csv_stores_its_rides(rebuild_soon, env):  # noqa: F8
 
     r = _csv(client, DOWNLOAD.encode())
     assert r.status_code == 200
-    assert "3 bike rides in that download" in r.text
+    assert "Added 3 bike rides." in r.text
     rebuild_soon.assert_called_once()
     assert "3 rides uploaded" in r.text
     (card,) = store.get_user_clipper_cards(user.id)
@@ -46,7 +46,7 @@ def test_uploading_the_bike_csv_stores_its_rides(rebuild_soon, env):  # noqa: F8
 
     # The same file again adds nothing and needs no rebuild.
     r = _csv(client, DOWNLOAD.encode())
-    assert "all already here" in r.text
+    assert "Nothing new. All 3 rides were already here." in r.text
     assert rebuild_soon.call_count == 1
 
 
