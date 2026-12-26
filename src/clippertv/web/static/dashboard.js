@@ -622,7 +622,8 @@ function pickShareKind(dialog, kind, key) {
 async function openShare(dialog, want) {
     sharedImage = null;
     try {
-        dialog.innerHTML = await (await getOwn('/partials/share')).text();
+        const at = '?key=' + encodeURIComponent(want);
+        dialog.innerHTML = await (await getOwn('/partials/share' + at)).text();
     } catch (error) {
         if (error instanceof SignedOut) signInAgain();
         return;
