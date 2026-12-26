@@ -81,7 +81,31 @@
         </a>
     </footer>
 
+    {% if current_user %}
+    {#- Fetch the other page as the finger goes down, where the browser can.
+        Not sooner: it could then be out of date by the time it's opened. #}
+    <script type="speculationrules">
+        {"prefetch": [{"urls": ["/", "/settings"], "eagerness": "conservative"}]}
+    </script>
+    {% endif %}
     <script>
+        // Dashboard / Settings: show the tapped one as current right away,
+        // while its page loads. Coming back to this page puts it right.
+        (() => {
+            const links = [...document.querySelectorAll('.site-nav a')];
+            const show = path => links.forEach(a => {
+                if (a.pathname === path) a.setAttribute('aria-current', 'page');
+                else a.removeAttribute('aria-current');
+            });
+            links.forEach(a => a.addEventListener('click', e => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                show(a.pathname);
+            }));
+            addEventListener('pageshow', e => {
+                if (e.persisted) show(location.pathname);
+            });
+        })();
+
         // Tab switching (used by dashboard.js)
         function switchTab(tabGroup, tabName) {
             const group = document.getElementById(tabGroup);

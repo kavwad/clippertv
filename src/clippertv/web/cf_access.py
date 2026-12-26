@@ -31,6 +31,12 @@ class AccessVerifier:
             f"{self.issuer}/cdn-cgi/access/certs", cache_keys=True, lifespan=3600
         )
 
+    def prepare(self) -> None:
+        """Fetch the signing keys now, so the first visitor doesn't wait for them."""
+        for key in self._jwks.get_signing_keys():
+            if key.key_id:
+                self._jwks.get_signing_key(key.key_id)
+
     def email_from_token(self, token: str) -> str | None:
         """Return the token's email if it is valid for this app, else None."""
         try:

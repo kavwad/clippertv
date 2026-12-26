@@ -8,6 +8,8 @@ CSRF check never touch the database.
 
 from __future__ import annotations
 
+import contextlib
+
 from fastapi import Depends, Request
 from fastapi.responses import RedirectResponse, Response
 from starlette.requests import HTTPConnection
@@ -39,6 +41,13 @@ class AccessIdentity:
             if team and aud:
                 self._verifier = AccessVerifier(team, aud)
         return self._verifier
+
+    def prepare(self) -> None:
+        """Do the first token check's setup ahead of time; it can fail safely."""
+        verifier = self._get_verifier()
+        if verifier is not None:
+            with contextlib.suppress(Exception):
+                verifier.prepare()
 
     def email_for(self, request: HTTPConnection) -> str | None:
         verifier = self._get_verifier()
@@ -84,10 +93,14 @@ def current_user(
     request: Request,
     identity: AccessIdentity = Depends(get_identity),
 ) -> User | None:
-    """The signed-in user, or None. Also kept on ``request.state`` for templates."""
+    """The signed-in user, or None. Also kept on ``request.state`` for templates.
+
+    Their cards come in the same round trip to the database, for ``all_cards``.
+    """
     email = identity.email_for(request)
-    user = _user_store(request).get_or_create_user_by_email(email) if email else None
+    user, cards = _user_store(request).get_rider(email) if email else (None, [])
     request.state.user = user
+    request.state.cards = cards
     if user is not None:
         logs.annotate(user_id=user.id)
     return user
@@ -103,15 +116,14 @@ def require_auth(request: Request, user: User | None = Depends(current_user)) ->
 
 
 def all_cards(
-    user: User = Depends(require_auth),
-    store: UserStore = Depends(get_user_store),
+    request: Request, _user: User = Depends(require_auth)
 ) -> list[ClipperCard]:
     """The signed-in user's cards, hidden ones included, oldest first.
 
-    Read once per request: FastAPI shares a dependency's result between
-    everything in the request that asks for it.
+    As they were when the request came in: a route that changes cards reads
+    them again.
     """
-    return store.get_user_clipper_cards(user.id, include_hidden=True)
+    return request.state.cards
 
 
 def visible_cards(cards: list[ClipperCard] = Depends(all_cards)) -> list[ClipperCard]:

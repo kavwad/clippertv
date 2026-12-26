@@ -1,11 +1,11 @@
-"""Tests for the Database wrapper: per-thread connections and stream recovery."""
+"""Tests for the Database wrapper: pooled connections and stream recovery."""
 
 import threading
 
 import libsql
 import pytest
 
-from clippertv.data.db import Database, lock_for_writing, sync_rows
+from clippertv.data.db import Database, Read, lock_for_writing, read_all, sync_rows
 
 
 class _FlakyConn:
@@ -32,25 +32,102 @@ class _FlakyConn:
         self.closed = True
 
 
-def test_each_thread_gets_its_own_connection():
-    opened = []
-
+def _connector(opened: list):
     def connect():
-        conn = libsql.connect(":memory:")
-        opened.append(conn)
-        return conn
+        opened.append(_FlakyConn())
+        return opened[-1]
 
-    db = Database(connect)
-    main_conn = db.conn
-    assert db.conn is main_conn
+    return connect
 
-    seen = []
-    t = threading.Thread(target=lambda: seen.append(db.conn))
+
+def _in_thread(work) -> None:
+    t = threading.Thread(target=work)
     t.start()
     t.join()
 
+
+def test_threads_reuse_an_open_connection():
+    opened: list[_FlakyConn] = []
+    db = Database(_connector(opened))
+    db.execute("SELECT 1")
+    _in_thread(lambda: db.execute("SELECT 1"))
+    assert len(opened) == 1
+
+
+def test_uncommitted_writes_stay_with_their_thread():
+    opened: list[_FlakyConn] = []
+    db = Database(_connector(opened))
+    db.execute("CREATE TABLE t (x)")
+    _in_thread(lambda: db.execute("SELECT 1"))
     assert len(opened) == 2
-    assert seen[0] is not main_conn
+    db.commit()
+    db.execute("SELECT x FROM t")  # back in the pool, and used first
+    assert len(opened) == 2
+
+
+def test_a_connection_idle_too_long_is_replaced(monkeypatch):
+    opened: list[_FlakyConn] = []
+    db = Database(_connector(opened))
+    db.execute("SELECT 1")
+    monkeypatch.setattr("clippertv.data.db.MAX_IDLE", -1)
+    db.execute("SELECT 1")
+    assert len(opened) == 2
+    assert opened[0].closed
+
+
+def test_a_closed_connection_retries_reads_but_not_writes():
+    """A write cut off midway may have run, so it isn't repeated."""
+
+    class Closing(_FlakyConn):
+        def execute(self, sql, params=()):
+            if self.drop_next:
+                self.drop_next = False
+                raise ValueError("Hrana: `http error: `connection closed before")
+            return super().execute(sql, params)
+
+    opened: list[Closing] = []
+
+    def connect():
+        opened.append(Closing())
+        return opened[-1]
+
+    db = Database(connect)
+    db.execute("SELECT 1")
+    opened[-1].drop_next = True
+    assert db.execute("SELECT 2").fetchone() == (2,)
+    opened[-1].drop_next = True
+    with pytest.raises(ValueError, match="connection closed"):
+        db.execute("CREATE TABLE t (x)")
+    assert db.execute("SELECT 3").fetchall() == [(3,)]
+
+
+def test_a_cte_that_only_reads_holds_no_connection():
+    opened: list[_FlakyConn] = []
+    db = Database(_connector(opened))
+    db.execute("WITH a(x) AS (VALUES (1)) SELECT x FROM a")
+    _in_thread(lambda: db.execute("SELECT 1"))
+    assert len(opened) == 1
+
+
+def test_read_all_answers_several_reads_in_one_statement():
+    opened: list[_FlakyConn] = []
+    db = Database(_connector(opened))
+    db.execute("CREATE TABLE t (name TEXT, n REAL)")
+    db.execute("INSERT INTO t VALUES ('a \"quoted\" é', 1.25), (NULL, 0.1)")
+    db.commit()
+    rows, count, none = read_all(
+        db,
+        Read("SELECT name, n FROM t WHERE n > ?", [0], 2, lambda r: sorted(r, key=str)),
+        Read(
+            "WITH big AS (SELECT * FROM t WHERE n > ?) SELECT COUNT(*) FROM big",
+            [1],
+            1,
+            lambda r: r[0][0],
+        ),
+        Read("SELECT name FROM t WHERE 0", [], 1, lambda r: r),
+    )
+    assert rows == [['a "quoted" é', 1.25], [None, 0.1]]
+    assert (count, none) == (1, [])
 
 
 def test_lost_stream_reconnects_and_retries_a_clean_statement():

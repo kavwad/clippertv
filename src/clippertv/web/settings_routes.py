@@ -12,10 +12,10 @@ from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from clippertv.config import EnvConfig, config
-from clippertv.data.db import Database
-from clippertv.data.models import User
+from clippertv.data.db import Database, read_all
+from clippertv.data.models import ClipperCard, User
 from clippertv.data.queries import QueryLayer
-from clippertv.data.user_store import HandleError, UserStore
+from clippertv.data.user_store import HandleError, Sharing, UserStore
 from clippertv.derive.background import request_rebuild
 from clippertv.ingest.bankcard import (
     MAX_BYTES,
@@ -33,10 +33,10 @@ from clippertv.ingest.lyft_bike import (
     parse_download_csv,
     store_download,
 )
-from clippertv.ingest.tap import TapAddress, renew_token, tap_address
+from clippertv.ingest.tap import TapAddress, renew_token, tap_address, tap_address_read
 from clippertv.scheduler.first_import import request_first_import
 from clippertv.scheduler.service import REAUTH_AFTER_FAILURES
-from clippertv.web.auth import require_auth
+from clippertv.web.auth import all_cards, require_auth
 from clippertv.web.auth_routes import ACCESS_LOGOUT_PATH
 from clippertv.web.clipper_limit import LoginLimiter, get_login_limiter
 from clippertv.web.deps import get_db, get_queries, get_user_store
@@ -87,15 +87,24 @@ templates = make_templates()
 def settings_page(
     request: Request,
     user: User = Depends(require_auth),
+    cards: list[ClipperCard] = Depends(all_cards),
     store: UserStore = Depends(get_user_store),
     ql: QueryLayer = Depends(get_queries),
     db: Database = Depends(get_db),
 ):
-    """Render settings page with user's clipper cards."""
-    cards = store.get_user_clipper_cards(user.id, include_hidden=True)
-    shown = [c.account_number for c in cards if not c.hidden]
+    """Render settings page with user's clipper cards.
+
+    Everything it shows is read in one round trip to the database.
+    """
     # Categories with rides; one with only spend (an MTC adjustment) gets no chip.
-    ridden = {b.category for b in ql.monthly_by_category(shown) if b.count}
+    ridden, bank_rides, lyft_rides, tap, shares, people = read_all(
+        db,
+        ql.ridden_read(user.id),
+        store.bank_card_rides_read(user.id),
+        store.lyft_rides_read(user.id),
+        tap_address_read(user.id),
+        *store.sharing_reads(user),
+    )
     choices = category_choices(ridden, user.display_categories)
     selected = user.display_categories or choices
     creds = store.decrypt_user_credentials(user)
@@ -107,23 +116,24 @@ def settings_page(
             "clipper_email": creds["username"] if creds else None,
             "cards": cards,
             "all_categories": choices,
-            **_bank_context(store, user.id, cards),
-            "lyft_rides": store.lyft_rides(user.id),
-            **_tap_context(tap_address(db, user.id)),
+            **_bank_context(cards, bank_rides),
+            "lyft_rides": lyft_rides,
+            # Made on the first visit.
+            **_tap_context(tap or tap_address(db, user.id)),
             "selected_categories": selected,
             "color_map": config.transit_categories.color_map,
-            **_sharing_context(store, user),
+            **_sharing_context(user, store.sharing_from(user, shares, people)),
         },
     )
 
 
-def _sharing_context(store: UserStore, user: User, message: str | None = None) -> dict:
+def _sharing_context(user: User, sharing: Sharing, message: str | None = None) -> dict:
     return {
         "race_url": race_url(user.handle) if user.handle else None,
         "race_prefix": race_url("").split("://")[-1],
-        "incoming": store.get_incoming_invites(user),
-        "outgoing": store.get_outgoing_invites(user),
-        "links": store.get_links(user),
+        "incoming": sharing.incoming,
+        "outgoing": sharing.outgoing,
+        "links": sharing.links,
         "share_message": message,
     }
 
@@ -134,7 +144,7 @@ def _render_sharing(
     return templates.TemplateResponse(
         request,
         "partials/sharing.html",
-        {"user": user, **_sharing_context(store, user, message)},
+        {"user": user, **_sharing_context(user, store.get_sharing(user), message)},
     )
 
 
@@ -164,7 +174,7 @@ def save_name(
             "user": saved,
             "renamed": renamed,
             "first_time": saved.name and not user.name,
-            **(_sharing_context(store, saved) if renamed else {}),
+            **(_sharing_context(saved, store.get_sharing(saved)) if renamed else {}),
         },
     )
 
@@ -187,7 +197,7 @@ def save_race_link(
             "partials/sharing.html",
             {
                 "user": user,
-                **_sharing_context(store, user),
+                **_sharing_context(user, store.get_sharing(user)),
                 "handle_error": str(e),
                 "handle_tried": handle.strip()[:40],
             },
@@ -636,11 +646,13 @@ def _lyft_message(seen: int, new: int) -> str:
 # --- Contactless bank cards ---
 
 
-def _bank_context(store: UserStore, user_id: str, cards: list) -> dict:
+def _bank_context(
+    cards: list[ClipperCard], rides: dict[str, tuple[str, str, int]]
+) -> dict:
     bank_cards = [c for c in cards if c.kind == "bank"]
     return {
         "bank_cards": bank_cards,
-        "bank_rides": store.bank_card_rides(user_id) if bank_cards else {},
+        "bank_rides": rides,
         "bank_due": {
             c.id
             for c in due_for_upload(bank_cards, datetime.now(UTC).replace(tzinfo=None))
@@ -663,7 +675,7 @@ def _upload_result(
         {
             "error": error,
             "message": message,
-            **_bank_context(store, user.id, cards),
+            **_bank_context(cards, store.bank_card_rides(user.id)),
         },
     )
 
