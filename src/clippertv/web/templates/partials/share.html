@@ -24,7 +24,11 @@
         <a class="button button-secondary" data-share-save>Save image</a>
     </div>
     {% if not named %}
-    <p class="text-muted fine-print">Add your name in <a href="/settings#compare">Settings</a> to put it on your images.</p>
+    <form class="share-name" data-share-name>
+        <input type="text" name="name" required maxlength="50" placeholder="First name"
+               aria-label="First name" autocomplete="given-name" autocapitalize="words">
+        <button type="submit" class="button button-secondary">Add your name</button>
+    </form>
     {% endif %}
     {% else %}
     <p class="text-muted">No rides to share yet.</p>

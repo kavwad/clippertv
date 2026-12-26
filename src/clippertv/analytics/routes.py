@@ -8,6 +8,7 @@ for most train rides; rides without one count toward the total only.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -86,6 +87,9 @@ class Collection:
     seen: int
     total: int | None  # None where we don't have the system's list
     rides: int = 0
+    # Line codes or station ids: the ones ridden, and the rest that count.
+    ridden: frozenset[str] = frozenset()
+    left: frozenset[str] = frozenset()
 
     @property
     def label(self) -> str:
@@ -321,7 +325,17 @@ def _collections(
         # spell it differently, or the line may be gone.
         seen = {c for c in codes if c in counted or c not in listed}
         total = len(counted | seen) if counted else None
-        out.append(Collection(op, "lines", len(seen), total, counts.get(op, 0)))
+        out.append(
+            Collection(
+                op,
+                "lines",
+                len(seen),
+                total,
+                counts.get(op, 0),
+                frozenset(seen),
+                counted - seen,
+            )
+        )
     for system, prefixes in _STATION_PREFIXES.items():
         seen = stations.get(system, set())
         if not seen:
@@ -337,6 +351,8 @@ def _collections(
                 len(mine),
                 len(active | mine),
                 counts.get(system, 0),
+                frozenset(mine),
+                frozenset(active - mine),
             )
         )
     return sorted(
@@ -347,6 +363,34 @@ def _collections(
             c.system,
         ),
     )
+
+
+@dataclass(frozen=True)
+class Place:
+    """A line, station or system in "Your reach"."""
+
+    code: str | None  # a line's number or letter
+    name: str
+    rides: dict[str, str]  # rides feed filter
+    color: str | None = None  # a system's own
+    opens: str | None = None  # the system whose lines or stations it opens
+
+
+def places(c: Collection, ids: Iterable[str]) -> list[Place]:
+    """Some of a collection's lines, in number order, or stations, by name."""
+    if c.unit != "lines":
+        found = [Place(None, station_name(i), {"station": i}) for i in ids]
+        return sorted(found, key=lambda p: p.name.casefold())
+
+    def order(code: str) -> tuple:
+        digits = re.match(r"\d*", code)
+        number = digits.group() if digits else ""
+        return (not number, int(number or 0), code)
+
+    return [
+        Place(code, line_name(c.system, code) or "", {"line": f"{c.system}:{code}"})
+        for code in sorted(ids, key=order)
+    ]
 
 
 def top_route(rows: Iterable[tuple], period: str) -> RouteStat | None:

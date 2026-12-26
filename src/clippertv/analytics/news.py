@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Collection as Keys
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
 from clippertv.analytics.routes import (
@@ -52,6 +52,8 @@ class News:
     system: str | None = None  # whose color it wears
     share: str | None = None  # its share image (share/build.py)
     color: str | None = None  # a friend's, for a race: it opens the standings
+    # The rides feed filter that shows it; empty when no filter does.
+    rides: dict[str, str] = field(default_factory=dict)
 
     @property
     def brief(self) -> str:
@@ -169,14 +171,17 @@ def _first(first: First, reach: Iterable[Collection], systems: tuple[int, int]) 
     day, op = first.ts.date(), first.operator
     if first.kind == "system":
         detail = f"{systems[0]} of {systems[1]} systems"
-        return News(key, first.label, op, detail, day, op, "systems")
+        rides = {"operator": op}
+        return News(key, first.label, op, detail, day, op, "systems", rides=rides)
     if first.kind == "line":
         code = first.id.partition(":")[2]
         name = line_name(op, code) or ""
-        return News(key, first.label, f"{op} {code}", name, day, op)
+        rides = {"line": first.id}
+        return News(key, first.label, f"{op} {code}", name, day, op, rides=rides)
     seen = next((c for c in reach if c.system == reach_system(op)), None)
     detail = f"{seen.seen} of {seen.total} {seen.label}" if seen else op
-    return News(key, first.label, station_name(first.id), detail, day, op)
+    rides = {"station": first.id}
+    return News(key, first.label, station_name(first.id), detail, day, op, rides=rides)
 
 
 def _passed(p: Pass) -> News:
@@ -230,6 +235,7 @@ def _busiest_month(
             f" up from {past[best]} in {_month(best, month)}",
             day,
             share=f"rides:{month}",
+            rides={"period": month},
         )
     return None
 
@@ -253,6 +259,7 @@ def _busiest_since(months: Mapping[str, int], through: date) -> News | None:
         f"{rides} rides in {_month(month)}",
         date.fromisoformat(f"{through:%Y-%m}-01") - timedelta(days=1),
         share=f"rides:{month}",
+        rides={"period": month},
     )
 
 
@@ -304,7 +311,8 @@ def _busiest_week(days: DayCounts) -> News | None:
     mine = [(d, n) for d, n in days if unit_start(d, "weeks") == week]
     day = _reached(old + 1, rides, mine) or week
     detail = f"{rides} rides, up from {old}"
-    return News(f"week:{week}", "Record", "Busiest week yet", detail, day)
+    key = f"week:{week}"  # also the rides feed's name for it
+    return News(key, "Record", "Busiest week yet", detail, day, rides={"period": key})
 
 
 def _busiest_day(days: DayCounts) -> News | None:
@@ -312,7 +320,10 @@ def _busiest_day(days: DayCounts) -> News | None:
         return None
     day, rides, old = record
     detail = f"{rides} rides on {day:%b} {day.day}, up from {old}"
-    return News(f"day:{day}", "Record", "Busiest day yet", detail, day)
+    rides_that_day = {"period": day.isoformat()}
+    return News(
+        f"day:{day}", "Record", "Busiest day yet", detail, day, rides=rides_that_day
+    )
 
 
 def _latest_record(counts: DayCounts, least: int) -> tuple[date, int, int] | None:

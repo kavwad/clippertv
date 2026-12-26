@@ -8,10 +8,10 @@ import json
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
+from fastapi.responses import HTMLResponse, Response
 from pydantic import Field
 
 from clippertv.analytics.categories import collapse_categories, kept_categories
@@ -23,8 +23,16 @@ from clippertv.analytics.comparison import (
     viewer_window,
 )
 from clippertv.analytics.news import latest_news
+from clippertv.analytics.routes import (
+    Collection,
+    Place,
+    RouteSummary,
+    clipper_systems,
+    places,
+    reach_system,
+    top_route,
+)
 from clippertv.analytics.routes import summarize as summarize_routes
-from clippertv.analytics.routes import top_route
 from clippertv.analytics.standings import (
     CURRENT_DAYS,
     Racer,
@@ -56,9 +64,9 @@ from clippertv.web.auth import all_cards, require_auth, visible_cards
 from clippertv.web.deps import get_queries, get_user_store
 from clippertv.web.race_routes import race_url
 from clippertv.web.rider_colors import rider_color
-from clippertv.web.rides import panel_context
+from clippertv.web.rides import ALL_TRANSIT, panel_context
+from clippertv.web.templating import agency_color, make_templates
 from clippertv.web.templating import local_date as _local_date
-from clippertv.web.templating import make_templates
 from clippertv.web.templating import short_day as _short_date
 
 router = APIRouter()
@@ -92,7 +100,7 @@ def dashboard_context(
 
     base = {"rider": rider, "stats": None, "has_cards": bool(accounts)}
     base["version"] = fresh.version
-    base["pending"] = fresh.pending
+    base["pending"] = fresh.pending or catch_up_state(user) == "running"
     raw_monthly = ql.monthly_by_category(accounts)
     keep = kept_categories(raw_monthly, keep=keep)
     monthly = collapse_categories(raw_monthly, keep=keep)
@@ -286,6 +294,8 @@ def dashboard_context(
         "all_rides": sum(b.count for b in counted),
         "first_month": datetime.strptime(all_periods[0], "%Y-%m").strftime("%B %Y"),
         "current_period": current_period,
+        # What makes the rides list match a transit total (partials/rides.html).
+        "totals_filter": {"category": ALL_TRANSIT} if bikes else {},
         "color_map": config.transit_categories.color_map,
     }
 
@@ -305,13 +315,17 @@ def dashboard(
     ql = ql.snapshot(fresh.rebuilt)
     ctx = dashboard_context(user, shown, ql, fresh, people)
     ctx["user"] = user
+    ctx["hidden_cards"] = cards if cards and not shown else []
     if ctx["stats"] is None:
         # Hidden cards count: "no rides found" is only for an account without.
         ctx["has_cards"] = bool(cards)
-    notices = _notices(shown, sharing)
+    notices = _notices(user, shown, sharing)
     ctx |= notices
     ctx["banners"] = _notices_key(user, notices)
     ctx["import_state"] = import_state(user)
+    ctx["catch_up"] = catch_up_state(user)
+    if ctx["catch_up"] and user.last_fetched_at:
+        ctx["catch_up_from"] = _short_date(_local_date(user.last_fetched_at))
     if ctx["import_state"]:
         back_to = ql.first_period(accounts)
         ctx["back_to"] = back_to
@@ -359,13 +373,27 @@ def read_now(
     )
 
 
-def _notices(cards: list[ClipperCard], sharing: Sharing) -> dict:
+def _notices(user: User, cards: list[ClipperCard], sharing: Sharing) -> dict:
     """What the dashboard's banners ask of the rider (partials/banners.html)."""
-    notices: dict = {"race_asks": [v.other_label for v in sharing.incoming]}
+    notices: dict = {
+        "race_asks": [
+            {"id": v.share.id, "name": v.other_label, "email": v.other_email}
+            for v in sharing.incoming
+        ],
+        "race_accepted": [
+            {"id": v.share.id, "name": v.other_label} for v in sharing.news_for(user)
+        ],
+    }
     now = datetime.now(UTC).replace(tzinfo=None)
     if names := [c.card_name for c in due_for_upload(cards, now)]:
         notices["bank_nudge"] = {
             "month": (now.replace(day=1) - timedelta(days=1)).strftime("%B"),
+            "due": [
+                {"id": c.id, "name": c.card_name} for c in due_for_upload(cards, now)
+            ],
+            # Nothing else they'd ride on: no rides on it means no rides.
+            "only_card": all(c.kind == "lyft" or c.card_name in names for c in cards)
+            and len(names) == 1,
             "cards": " and ".join(
                 [", ".join(names[:-1]), names[-1]] if len(names) > 1 else names
             ),
@@ -375,7 +403,9 @@ def _notices(cards: list[ClipperCard], sharing: Sharing) -> dict:
 
 def _notices_key(user: User, notices: dict) -> str:
     """Changes whenever the banners would say something else."""
-    said = json.dumps([user.needs_reauth, notices], sort_keys=True)
+    said = json.dumps(
+        [user.needs_reauth, catch_up_state(user), notices], sort_keys=True
+    )
     return hashlib.sha256(said.encode()).hexdigest()[:12]
 
 
@@ -389,6 +419,94 @@ def import_state(user: User) -> str | None:
     if not user.credentials_encrypted or user.last_fetched_at is not None:
         return None
     return "stalled" if user.fetch_failures or user.needs_reauth else "running"
+
+
+CATCH_UP_TAKES = timedelta(minutes=30)  # at most: Modal stops it then
+
+
+def catch_up_state(user: User) -> str | None:
+    """Where the fetch started by a new Clipper password stands.
+
+    "running" until its rides are on the dashboard, "late" if it failed (the
+    morning run tries again), or None.
+    """
+    if not (user.catch_up_at and user.last_fetched_at and user.credentials_encrypted):
+        return None
+    if user.needs_reauth:
+        return None  # the password banner says what to do
+    fetched = user.last_fetched_at >= user.catch_up_at
+    if user.fetch_failures and not fetched:
+        return "late"
+    if datetime.now(UTC).replace(tzinfo=None) - user.catch_up_at < CATCH_UP_TAKES:
+        return "running"
+    return None if fetched else "late"
+
+
+def _banners(
+    request: Request, user: User, cards: list[ClipperCard], store: UserStore
+) -> Response:
+    """The dashboard's banners as they stand after the rider acted on one."""
+    notices = _notices(user, cards, store.get_sharing(user))
+    return templates.TemplateResponse(
+        request, "partials/banners.html", {"user": user, **notices}
+    )
+
+
+@router.post("/race-asks/{share_id}", response_class=HTMLResponse)
+def answer_race_ask(
+    request: Request,
+    share_id: str,
+    answer: Literal["accept", "decline"] = Form(...),
+    user: User = Depends(require_auth),
+    cards: list[ClipperCard] = Depends(visible_cards),
+    store: UserStore = Depends(get_user_store),
+):
+    """Answer a friend's ask to race from the dashboard's banner."""
+    asks = [v.share.id for v in store.get_sharing(user).incoming]
+    opened = False
+    if share_id in asks:
+        if answer == "accept":
+            opened = store.accept_invite(user, share_id)
+        else:
+            store.remove_share(user, share_id)
+    response = _banners(request, user, cards, store)
+    if opened:
+        response.headers["HX-Trigger-After-Settle"] = "race-opened"
+    return response
+
+
+@router.post("/race-accepted/seen", response_class=HTMLResponse)
+def seen_race_accepted(
+    request: Request,
+    ids: list[Annotated[str, Field(max_length=60)]] = Form(..., max_length=50),
+    look: bool = Form(False),
+    user: User = Depends(require_auth),
+    cards: list[ClipperCard] = Depends(visible_cards),
+    store: UserStore = Depends(get_user_store),
+):
+    """Close the notice that a friend accepted; ``look`` opens the standings."""
+    store.mark_told(user, ids)
+    response = _banners(request, user, cards, store)
+    if look:
+        response.headers["HX-Trigger-After-Settle"] = "race-opened"
+    return response
+
+
+@router.post("/bank-cards/{card_id}/no-rides", response_class=HTMLResponse)
+def no_bank_rides(
+    request: Request,
+    card_id: str,
+    user: User = Depends(require_auth),
+    cards: list[ClipperCard] = Depends(visible_cards),
+    store: UserStore = Depends(get_user_store),
+):
+    """No rides on a bank card last month: as good as an upload on the 1st."""
+    now = datetime.now(UTC).replace(tzinfo=None)
+    if card_id in {c.id for c in due_for_upload(cards, now)}:
+        first = datetime(now.year, now.month, 1, tzinfo=LOCAL_TZ)
+        store.mark_uploaded(card_id, first.astimezone(UTC))
+        cards = [c for c in store.get_user_clipper_cards(user.id) if not c.hidden]
+    return _banners(request, user, cards, store)
 
 
 @router.get("/api/freshness")
@@ -412,10 +530,10 @@ def get_freshness(
     fresh, sharing, _people = read_now(user, cards, ql, store)
     return {
         "version": fresh.version,
-        "pending": fresh.pending,
+        "pending": fresh.pending or catch_up_state(user) == "running",
         "state": state,
         "back_to": ql.first_period(accounts) if state else None,
-        "banners": _notices_key(user, _notices(cards, sharing)),
+        "banners": _notices_key(user, _notices(user, cards, sharing)),
     }
 
 
@@ -746,6 +864,63 @@ def get_whole_table(
         "partials/whole_table.html",
         {**ctx, "table_id": table_id, "tables": tables},
     )
+
+
+@router.get("/partials/reach", response_class=HTMLResponse)
+def get_reach(
+    request: Request,
+    system: str = Query("", max_length=60),
+    cards: list[ClipperCard] = Depends(visible_cards),
+    ql: QueryLayer = Depends(get_queries),
+):
+    """What's left in "Your reach": a system's lines or stations, or with no
+    system named, the systems themselves."""
+    rows = ql.snapshot(ql.rebuilt()).route_counts([c.account_number for c in cards])
+    routes = summarize_routes(rows)
+    if not routes:
+        raise HTTPException(404, "No rides yet")
+    if system:
+        found = next((c for c in routes.collections if c.system == system), None)
+        if not found:
+            raise HTTPException(404, "Not ridden yet")
+        ctx = _system_reach(found)
+    else:
+        ctx = _all_systems(rows, routes)
+    return templates.TemplateResponse(
+        request, "partials/reach.html", {"system": system, **ctx}
+    )
+
+
+def _system_reach(c: Collection) -> dict:
+    return {
+        "title": c.label,
+        "short": c.unit == "lines",  # tiles hold a line's number
+        "ridden": places(c, c.ridden),
+        "left": places(c, c.left),
+        # Hundreds of docks aren't a list to finish: show the ones used.
+        "finite": bool(c.total) and c.unit != "docks",
+    }
+
+
+def _all_systems(rows: list[tuple], routes: RouteSummary) -> dict:
+    seen = {reach_system(row[0]): row[0] for row in rows}
+    known = {c.system for c in routes.collections}
+    every = [
+        Place(
+            None,
+            name,
+            {"operator": seen.get(name, name)},
+            agency_color(name),
+            name if name in known else None,
+        )
+        for name in sorted(clipper_systems(), key=str.lower)
+    ]
+    return {
+        "title": "Transit systems",
+        "ridden": [p for p in every if p.name in seen],
+        "left": [p for p in every if p.name not in seen],
+        "finite": True,
+    }
 
 
 @router.get("/partials/tables", response_class=HTMLResponse)

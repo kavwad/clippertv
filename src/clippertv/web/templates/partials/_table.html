@@ -24,7 +24,7 @@
     <tbody>
         {% for row in (table_data.data if whole else table_data.data[:table_rows]) %}
         <tr{% if loop.index > table_rows %} class="row-more"{% endif %}>
-            <td>{{ row.label }}</td>
+            <td>{% if row.period %}<button type="button" class="cell-link" data-rides="{{ {'period': row.period}|urlencode }}" title="All rides, {{ row.label }}">{{ row.label }}</button>{% else %}{{ row.label }}{% endif %}</td>
             {% if places %}
             {% set race = places.get(row.period) %}
             <td class="col-race">{% if race %}<span{% if race.first %} class="place"{% endif %} title="{{ race.gap }}">{{ race.place }}</span>{% else %}-{% endif %}</td>

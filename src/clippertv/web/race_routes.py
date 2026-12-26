@@ -49,9 +49,10 @@ def race_page(
 ) -> Response:
     """Whose link it is, and a button to race them (or sign up first)."""
     owner = store.get_user_by_handle(handle)
-    context: dict = {"state": "gone"}
+    context: dict = {"state": "gone", "has_cards": bool(request.state.cards)}
     if owner is not None and owner.handle is not None:
         context = {
+            **context,
             "state": store.race_state(user, owner) if user else "open",
             "name": owner.race_label,
             "handle": owner.handle,

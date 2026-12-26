@@ -1627,6 +1627,38 @@ h2 {
     text-underline-offset: 3px;
 }
 
+/* With a badge inside, only the words are underlined. */
+.cell-link u {
+    text-decoration: none;
+}
+
+/* No hover on a touchscreen to show what opens something, so it's always
+   underlined: one line under the number and its words, with no gap. */
+@media (hover: none) {
+    .cell-link:not(:has(> u)),
+    .cell-link > u {
+        text-decoration: underline dotted color-mix(in srgb, var(--muted) 55%, transparent);
+        text-decoration-thickness: 1px; /* the same under big and small text */
+        text-underline-offset: 3px;
+    }
+
+    .totals .cell-link {
+        text-underline-offset: 5px; /* clear of the dollar sign */
+    }
+
+    .totals .cell-link b {
+        margin-right: 0;
+    }
+
+    .cell-link.highlight-toggle {
+        display: inline;
+    }
+
+    .cell-link.cov-label {
+        padding-bottom: 3px;
+    }
+}
+
 .cell-link.badge-btn {
     display: inline-flex;
     align-items: center;
@@ -2256,12 +2288,6 @@ tbody tr:hover td {
     margin-top: 1.25rem;
 }
 
-.share-invite-form .input {
-    flex: 1 1 16rem;
-    width: auto;
-    max-width: 26rem;
-}
-
 /* "clippertv.app/race/" and the name, read as one box. */
 .race-link-field {
     display: flex;
@@ -2361,7 +2387,7 @@ html:not(.can-share) .share-button {
     color: var(--warn-ink);
 }
 
-.banner-warn a {
+.banner-warn a:not(.button) {
     color: inherit;
     text-decoration: underline;
 }
@@ -2374,6 +2400,37 @@ html:not(.can-share) .share-button {
 .banner-info {
     background: var(--clipper-wash);
     color: var(--clipper-dark);
+}
+
+/* What to do about it, on the spot. */
+.banner.has-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+}
+
+.banner small {
+    overflow-wrap: anywhere;
+    opacity: .8;
+}
+
+.banner-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.banner:not(.has-actions) > .banner-actions {
+    display: flex;
+    margin-top: 8px;
+}
+
+.banner .button-text {
+    color: inherit;
+    padding-inline: 4px;
 }
 
 /* ---------- Empty / signed-out ---------- */
@@ -4243,6 +4300,122 @@ td.col-race {
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+}
+
+/* A name for the image, where it's missed. */
+.share-name {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+}
+
+.share-name input {
+    min-width: 0;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--ink);
+    /* 16px keeps iOS from zooming in on focus. */
+    font: 500 16px var(--font);
+}
+
+/* Back down to the table a rides filter was opened from. */
+.way-back {
+    margin-bottom: 10px;
+    color: var(--clipper);
+    font-size: .875rem;
+    font-weight: 600;
+}
+
+/* ---------- Your reach: what's left on a system ---------- */
+
+.reach-dialog {
+    width: min(620px, calc(100vw - 24px));
+}
+
+.reach-dialog .share-head {
+    position: sticky;
+    top: 0;
+    margin: -18px -20px 0;
+    padding: 18px 20px 10px;
+    background: var(--bg);
+}
+
+.reach-poster {
+    font: 800 26px/1 "Barlow Condensed", sans-serif;
+    text-transform: uppercase;
+    color: var(--heading);
+}
+
+.reach-poster h2 {
+    margin: 0;
+    font: inherit;
+}
+
+.reach-poster p {
+    margin: 2px 0 0;
+    font-size: 34px;
+}
+
+.reach-poster b {
+    font-size: 64px;
+    font-weight: 800;
+    line-height: .95;
+    color: var(--brand-accent);
+}
+
+.reach-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(98px, 1fr));
+    gap: 6px;
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.reach-tiles.is-short {
+    grid-template-columns: repeat(auto-fill, minmax(58px, 1fr));
+}
+
+.reach-tile {
+    display: flex;
+    align-items: flex-end;
+    width: 100%;
+    height: 100%;
+    min-height: 44px;
+    padding: 7px 8px;
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius);
+    background: none;
+    color: var(--muted);
+    font: 800 15px/.95 "Barlow Condensed", sans-serif;
+    text-align: left;
+    text-transform: uppercase;
+    overflow-wrap: anywhere;
+}
+
+.is-short .reach-tile {
+    align-items: center;
+    justify-content: center;
+    padding: 4px;
+    font-size: 17px;
+    text-align: center;
+}
+
+.reach-tile.is-ridden {
+    border-color: transparent;
+    background: var(--agency);
+    color: #fff;
+    cursor: pointer;
+}
+
+.reach-tile.is-light {
+    color: #102f37;
+}
+
+.reach-tile.is-ridden:hover {
+    filter: brightness(1.08);
 }
 
 /* ---------- News: firsts and records ---------- */

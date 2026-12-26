@@ -42,6 +42,8 @@ def test_news_shows_until_dismissed(env, rider):  # noqa: F811
     store.record_fetch_success(rider.id, datetime(2026, 12, 19, 13))
     strip, page = _strip(client)
     assert "SamTrans" in strip.select_one(".news-title").text
+    opens = strip.select_one(".news-title [data-rides]")["data-rides"]
+    assert "ECR" in client.get(f"/partials/rides?{opens}").text
     assert [t.text for t in page.select(".ride-first")] == ["New system"]
 
     keys = [i["value"] for i in strip.select("input[name=keys]")]

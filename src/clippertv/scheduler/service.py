@@ -89,10 +89,13 @@ class IngestionResult:
         ]
 
 
-def lookback_start(today: date, days: int, last_fetched: datetime | None) -> date:
+def lookback_start(
+    today: date, days: int, last_fetched: datetime | None, *, capped: bool = True
+) -> date:
     """First day to download: ``days`` back, or back to the last fetch.
 
-    Never fetched: all of Clipper's history, from ``HISTORY_START``.
+    Never fetched: all of Clipper's history, from ``HISTORY_START``. A long gap
+    is cut to ``MAX_CATCHUP_DAYS`` unless ``capped`` is off.
     """
     start = today - timedelta(days=days)
     if last_fetched is None:
@@ -101,7 +104,7 @@ def lookback_start(today: date, days: int, last_fetched: datetime | None) -> dat
         # One day of overlap before the last fetch; TRIP ID dedup absorbs it.
         # Only this automatic extension is capped, never the requested window.
         catch_up = last_fetched.date() - timedelta(days=1)
-        floor = today - timedelta(days=MAX_CATCHUP_DAYS)
+        floor = today - timedelta(days=MAX_CATCHUP_DAYS) if capped else HISTORY_START
         start = min(start, max(catch_up, floor))
     return start
 
@@ -152,6 +155,7 @@ def run_ingestion(
     trigger: str = "cli",
     retry_after: float = RETRY_AFTER_SECONDS,
     chunk_pause: float = CHUNK_SPACING_SECONDS,
+    whole_gap: bool = False,
 ) -> list[IngestionResult]:
     """Download and ingest recent transactions for all users with credentials.
 
@@ -178,6 +182,8 @@ def run_ingestion(
         retry_after: Seconds before one more try for accounts that failed on
             Clipper's side (negative: no retry).
         chunk_pause: Seconds (jittered) between one account's CSV chunks.
+        whole_gap: Reach back to the last successful fetch however long ago it
+            was, past ``MAX_CATCHUP_DAYS`` (a rider who reconnected Clipper).
 
     Returns:
         Per-account results with row counts or errors.
@@ -193,13 +199,13 @@ def run_ingestion(
         only=bool(only or user_id),
     ) as ev:
         if dry_run:
-            results = _run(*args, chunk_pause)
+            results = _run(*args, chunk_pause, whole_gap)
             _summarize(ev, results)
             return results
         run_id = _start_run(trigger, only)
         ev["run_id"] = run_id
         try:
-            results = _run(*args, chunk_pause)
+            results = _run(*args, chunk_pause, whole_gap)
         except BaseException:
             _finish_run(run_id, [], crashed=True)
             raise
@@ -244,6 +250,7 @@ def _run(
     user_id: str | None,
     retry_after: float,
     chunk_pause: float,
+    whole_gap: bool = False,
 ) -> list[IngestionResult]:
     store = _build_user_store()
     users = store.get_all_users_with_credentials()
@@ -278,7 +285,13 @@ def _run(
             # Space logins out so several accounts don't hit Clipper at once.
             time.sleep(random.uniform(pause / 2, pause * 1.5))
         by_user[user.id] = _fetch_user(
-            store, user, today, days, dry_run, chunk_pause=chunk_pause
+            store,
+            user,
+            today,
+            days,
+            dry_run,
+            chunk_pause=chunk_pause,
+            whole_gap=whole_gap,
         )
 
     # One more try for accounts Clipper or the network let down. A second
@@ -289,7 +302,14 @@ def _run(
         time.sleep(retry_after)
         for user in retry:
             again = _fetch_user(
-                store, user, today, days, dry_run, count=False, chunk_pause=chunk_pause
+                store,
+                user,
+                today,
+                days,
+                dry_run,
+                count=False,
+                chunk_pause=chunk_pause,
+                whole_gap=whole_gap,
             )
             # Keep the first outcome only if Clipper failed the same way
             # again; success, or a different kind of error (our parse, the
@@ -315,6 +335,7 @@ def _fetch_user(
     *,
     count: bool = True,
     chunk_pause: float = 0.0,
+    whole_gap: bool = False,
 ) -> IngestionResult:
     """Log in as one user, download their recent rides and store them.
 
@@ -325,7 +346,9 @@ def _fetch_user(
     with logs.event(
         "ingest.user", user_id=user.id, attempt=1 if count else 2, dry_run=dry_run
     ) as ev:
-        result = _fetch(store, user, today, days, dry_run, count, chunk_pause)
+        result = _fetch(
+            store, user, today, days, dry_run, count, chunk_pause, whole_gap
+        )
         ev.update(
             rows={"seen": result.seen_rows, "new": result.new_rows},
             newest_by_card={a[-4:]: w for a, w in sorted(result.newest.items())},
@@ -344,6 +367,7 @@ def _fetch(
     dry_run: bool,
     count: bool,
     chunk_pause: float,
+    whole_gap: bool,
 ) -> IngestionResult:
     result = IngestionResult(account=user.id, new_rows=0, user_id=user.id)
 
@@ -390,7 +414,9 @@ def _fetch(
     email = creds["username"]
     result.account = email
     first = user.last_fetched_at is None
-    start = lookback_start(today, days, user.last_fetched_at).isoformat()
+    start = lookback_start(
+        today, days, user.last_fetched_at, capped=not whole_gap
+    ).isoformat()
     logs.annotate(
         first_import=first,
         window={"start": start, "end": today.isoformat()},

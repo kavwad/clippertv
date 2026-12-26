@@ -158,9 +158,7 @@ def test_invite_accept_then_both_see_each_other(store, people):
     alice, bob, carol = people
     alice_client, bob_client = _client(store, alice), _client(store, bob)
 
-    resp = alice_client.post("/settings/sharing/invite", data={"email": bob.email})
-    assert resp.status_code == 200
-    assert "Invite sent" in resp.text
+    store.invite_to_compare(alice, bob.email)
     assert _labels(bob_client) == ["Card 1"]  # pending shares nothing
 
     [invite] = store.get_incoming_invites(bob)
@@ -257,15 +255,6 @@ def test_settings_page_renders_sharing(store, people):
     assert "Wants to race you" in resp.text
     assert "panorama" not in resp.text
     assert "bob@example.com" in resp.text
-
-
-def test_invalid_email_is_rejected(store, people):
-    alice, _, _ = people
-    resp = _client(store, alice).post(
-        "/settings/sharing/invite", data={"email": "not-an-email"}
-    )
-    assert "look like an email" in resp.text
-    assert store.get_outgoing_invites(alice) == []
 
 
 def test_dashboard_with_card_before_first_import(store):
@@ -381,7 +370,8 @@ def test_hiding_a_card_leaves_its_trips_out_and_showing_brings_them_back(store):
     assert resp.status_code == 200
     assert "hidden from the dashboard" in resp.text
     assert client.get("/api/trips").json()["datasets"] == []
-    assert "No rides yet" in client.get("/").text
+    page = client.get("/").text
+    assert "Your card is hidden" in page and "/settings#clipper-account" in page
     # Still listed in Settings, so it can be shown again.
     assert "777" in client.get("/settings").text
 

@@ -7,11 +7,10 @@ import zipfile
 from datetime import UTC, datetime
 from typing import Annotated
 
-from email_validator import EmailNotValidError, validate_email
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-from clippertv.config import EnvConfig, config
+from clippertv.config import LOCAL_TZ, EnvConfig, config
 from clippertv.data.db import Database, read_all
 from clippertv.data.models import ClipperCard, User
 from clippertv.data.queries import QueryLayer
@@ -41,8 +40,8 @@ from clippertv.web.auth_routes import ACCESS_LOGOUT_PATH
 from clippertv.web.clipper_limit import LoginLimiter, get_login_limiter
 from clippertv.web.deps import get_db, get_queries, get_user_store
 from clippertv.web.race_routes import race_url
-from clippertv.web.routes import import_state
-from clippertv.web.templating import make_templates
+from clippertv.web.routes import catch_up_state, import_state
+from clippertv.web.templating import local_date, make_templates
 
 _TOO_MANY = "Please wait an hour and try again."
 
@@ -127,34 +126,25 @@ def settings_page(
     )
 
 
-def _sharing_context(user: User, sharing: Sharing, message: str | None = None) -> dict:
+def _sharing_context(user: User, sharing: Sharing) -> dict:
     return {
         "race_url": race_url(user.handle) if user.handle else None,
         "race_prefix": race_url("").split("://")[-1],
         "incoming": sharing.incoming,
         "outgoing": sharing.outgoing,
         "links": sharing.links,
-        "share_message": message,
     }
 
 
-def _render_sharing(
-    request: Request, store: UserStore, user: User, message: str | None = None
-):
+def _render_sharing(request: Request, store: UserStore, user: User):
     return templates.TemplateResponse(
         request,
         "partials/sharing.html",
-        {"user": user, **_sharing_context(user, store.get_sharing(user), message)},
+        {
+            "user": user,
+            **_sharing_context(user, store.get_sharing(user)),
+        },
     )
-
-
-_INVITE_MESSAGES = {
-    "invited": "Invite sent. They'll see it in Settings once they sign in.",
-    "accepted": "They'd already asked you, so you're now racing.",
-    "already_invited": "You've already invited that address.",
-    "already_linked": "You're already racing them.",
-    "self": "That's your own address.",
-}
 
 
 @router.post("/name", response_class=HTMLResponse)
@@ -238,22 +228,6 @@ def turn_race_link_on(
     return _render_sharing(request, store, store.get_user_by_id(user.id) or user)
 
 
-@router.post("/sharing/invite", response_class=HTMLResponse)
-def invite(
-    request: Request,
-    user: User = Depends(require_auth),
-    store: UserStore = Depends(get_user_store),
-    email: str = Form(...),
-):
-    """Invite someone by email to a mutual comparison link."""
-    try:
-        valid = validate_email(email, check_deliverability=False).normalized
-    except EmailNotValidError:
-        return _render_sharing(request, store, user, "That doesn't look like an email.")
-    result = store.invite_to_compare(user, valid)
-    return _render_sharing(request, store, user, _INVITE_MESSAGES[result])
-
-
 @router.post("/sharing/{share_id}/accept", response_class=HTMLResponse)
 def accept(
     request: Request,
@@ -261,7 +235,7 @@ def accept(
     user: User = Depends(require_auth),
     store: UserStore = Depends(get_user_store),
 ):
-    """Accept an incoming invite."""
+    """Accept a friend's request to race."""
     store.accept_invite(user, share_id)
     return _render_sharing(request, store, user)
 
@@ -373,14 +347,20 @@ def connect_clipper(
     if account_numbers is None:
         return _error_banner(request, "Clipper didn't accept that email and password.")
 
+    another = _another_account(store, user, clipper_email, account_numbers)
     store.set_clipper_credentials(user.id, clipper_email, clipper_password)
     if account_numbers:
         store.discover_and_sync_cards(user.id, account_numbers)
-    if user.last_fetched_at is None:
+    if another:
+        store.forget_last_fetch(user.id)
+    if user.last_fetched_at is None or another:
         # Bring in their history now (back to 2023) rather than at 5 AM. The
         # import finds cards with older rides too, so a card unused lately
         # still turns up; the dashboard shows the import's progress.
         request_first_import(user.id)
+        return Response(status_code=200, headers={"HX-Redirect": "/"})
+    if local_date(user.last_fetched_at) < datetime.now(LOCAL_TZ).date():
+        _catch_up(store, user)
         return Response(status_code=200, headers={"HX-Redirect": "/"})
     if account_numbers:
         return Response(status_code=200, headers={"HX-Redirect": "/"})
@@ -394,16 +374,42 @@ def connect_clipper(
     )
 
 
+def _another_account(
+    store: UserStore, user: User, clipper_email: str, account_numbers: list[str]
+) -> bool:
+    """Whether someone already imported is connecting a different Clipper login.
+
+    After disconnecting, the old login is forgotten: cards they've never had
+    are the sign then.
+    """
+    if user.last_fetched_at is None:
+        return False
+    if creds := store.decrypt_user_credentials(user):
+        return creds["username"].strip().lower() != clipper_email.strip().lower()
+    cards = store.get_user_clipper_cards(user.id, include_hidden=True)
+    return bool(set(account_numbers) - {c.account_number for c in cards})
+
+
+def _catch_up(store: UserStore, user: User) -> None:
+    """Fetch the days a rider missed now, not at 5 AM; the dashboard follows it."""
+    store.start_catch_up(user.id, datetime.now(UTC))
+    if not request_first_import(user.id):
+        store.record_fetch_failure(user.id, flag_reauth_at=None)
+
+
 @router.post("/clipper/retry")
 def retry_first_import(
     user: User = Depends(require_auth),
     store: UserStore = Depends(get_user_store),
     limiter: LoginLimiter = Depends(get_login_limiter),
 ):
-    """Start a first import that Clipper failed again, without waiting a day.
+    """Start a fetch that Clipper failed again, without waiting a day.
 
     Not with a password Clipper has refused: that one needs changing first.
     """
+    if catch_up_state(user) == "late" and limiter.allow(user.id):
+        _catch_up(store, user)
+        return RedirectResponse("/", status_code=303)
     stalled = import_state(user) == "stalled" and not user.needs_reauth
     if stalled and limiter.allow(user.id):
         # Marked first: the page then follows it, and a second press does nothing.

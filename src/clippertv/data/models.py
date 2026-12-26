@@ -35,6 +35,11 @@ class User(BaseModel):
         default=0, description="Clipper fetches that have failed in a row"
     )
     handle: str | None = Field(None, description="Name in their /race/ link")
+    catch_up_at: datetime | None = Field(
+        None,
+        description="When a fetch of missed days was started (naive UTC); None"
+        " once they're in",
+    )
     news_from: datetime | None = Field(
         None, description="When their first import finished; later rides can be news"
     )
@@ -97,6 +102,7 @@ class ComparisonShare(BaseModel):
         None, description="Invitee's race link the inviter asked through, if any"
     )
     accepted_at: datetime | None = Field(None, description="When it was accepted")
+    told: bool = Field(False, description="The inviter has seen that this was accepted")
 
 
 class ShareView(BaseModel):

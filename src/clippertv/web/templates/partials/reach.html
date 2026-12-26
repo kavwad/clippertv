@@ -1,0 +1,35 @@
+{# Inside the reach dialog, in the style of the share card: how many of a system's
+   lines or stations (or of all systems) are down and to go, and a tile for each. The ones
+   ridden are filled in and open their rides, or their own tiles. #}
+{% macro tiles(places, color, ridden) %}
+{% for p in places %}
+<li>
+    {% if ridden %}
+    {% set fill = p.color or color %}
+    <button type="button" class="reach-tile is-ridden{% if is_light_color(fill) %} is-light{% endif %}" style="--agency: {{ fill }}" title="{{ p.name }}"{% if p.code %} aria-label="{{ p.code }} {{ p.name }}"{% endif %} {% if p.opens %}data-reach="{{ p.opens }}"{% else %}data-rides="{{ p.rides|urlencode }}"{% endif %}>{{ p.code or p.name }}</button>
+    {% else %}
+    <span class="reach-tile" title="{{ p.name }}">{{ p.code or p.name }}</span>
+    {% endif %}
+</li>
+{% endfor %}
+{% endmacro %}
+<div class="share-body">
+    <div class="share-head">
+        {% if system %}<button type="button" class="button-text" data-reach="">All systems</button>{% else %}<span></span>{% endif %}
+        <button type="button" class="button-text" data-reach-close>Close</button>
+    </div>
+    <div class="reach-poster">
+        <h2>{{ title }}</h2>
+        {% if not finite %}
+        <p><b>{{ "{:,}".format(ridden|length) }}</b> so far</p>
+        {% elif left %}
+        <p><b>{{ ridden|length }}</b> down, <b>{{ left|length }}</b> to go</p>
+        {% else %}
+        <p>All <b>{{ ridden|length }}</b> down!</p>
+        {% endif %}
+    </div>
+    <ul class="reach-tiles{% if short %} is-short{% endif %}">
+        {{ tiles(ridden, agency_color(system or ""), true) }}
+        {% if finite %}{{ tiles(left, "", false) }}{% endif %}
+    </ul>
+</div>

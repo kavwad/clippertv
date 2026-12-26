@@ -4,7 +4,7 @@
 for HTMX. Both take the same filters, so a chart bar, a table cell or a stop
 in the feed can open the rides behind it:
 
-- ``period``: ``YYYY-MM`` or ``YYYY``
+- ``period``: ``YYYY-MM``, ``YYYY``, a day, or ``week:`` and its first day
 - ``category``: a chart category; ``Other`` is every mode the charts fold away
 - ``location``: a stop, matched against where a ride started or ended
 - ``card``: one of the user's account numbers
@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -38,7 +38,13 @@ from clippertv.data.domain import AggregateBucket, Purchase, Ride
 from clippertv.data.models import ClipperCard, User
 from clippertv.data.queries import QueryLayer, RideFilter
 from clippertv.derive.build import BIKE_ACCOUNT_PREFIX, BIKE_RESERVATION
-from clippertv.derive.modes import MUNI_BUS, NO_LINE, csv_muni_route, line_name
+from clippertv.derive.modes import (
+    LYFT_BIKE,
+    MUNI_BUS,
+    NO_LINE,
+    csv_muni_route,
+    line_name,
+)
 from clippertv.web.auth import require_auth, visible_cards
 from clippertv.web.deps import get_queries
 from clippertv.web.templating import MORE_ROWS, TABLE_ROWS, make_templates
@@ -49,6 +55,8 @@ templates = make_templates()
 RECENT_DAYS = 2  # days that had rides, not calendar days
 MAX_ROWS = 100
 OTHER = "Other"
+ALL_TRANSIT = "All transit"  # what the page's totals count: not Lyft Bike
+WEEK = "week:"  # a period that is the week from a day
 # Route values that name no line.
 _NO_ROUTE = NO_LINE
 _MUNI_MODES = ("Muni", "Cable Car")
@@ -97,14 +105,23 @@ class Filters:
 
 
 def period_span(period: str) -> tuple[date, date]:
-    """'2026-03' -> (Mar 1, Apr 1); '2026' -> (Jan 1 2026, Jan 1 2027)."""
+    """'2026-03' -> (Mar 1, Apr 1); '2026' -> (Jan 1 2026, Jan 1 2027).
+
+    Also a day, '2026-03-05', and the week from one, 'week:2026-03-01'.
+    """
     try:
+        if period.startswith(WEEK):
+            start = date.fromisoformat(period.removeprefix(WEEK))
+            return start, start + timedelta(days=7)
+        if len(period) == 10:
+            start = date.fromisoformat(period)
+            return start, start + timedelta(days=1)
         if len(period) == 4:
             year = int(period)
             return date(year, 1, 1), date(year + 1, 1, 1)
         start = date.fromisoformat(f"{period}-01")
     except ValueError:
-        raise HTTPException(400, "period must be YYYY or YYYY-MM") from None
+        raise HTTPException(400, "period must be a year, month, week or day") from None
     if start.month == 12:
         return start, date(start.year + 1, 1, 1)
     return start, date(start.year, start.month + 1, 1)
@@ -113,6 +130,10 @@ def period_span(period: str) -> tuple[date, date]:
 def _period_label(period: str) -> str:
     if len(period) == 4:
         return period
+    if len(period) >= 10:
+        day = date.fromisoformat(period.removeprefix(WEEK))
+        label = f"{day:%B} {day.day}, {day.year}"
+        return f"Week of {label}" if period.startswith(WEEK) else label
     return datetime.strptime(period, "%Y-%m").strftime("%B %Y")
 
 
@@ -165,6 +186,8 @@ def _page(
         exclude = kept_categories(
             ql.monthly_by_category(list(names)), keep=user.display_categories
         )
+    elif filters.category == ALL_TRANSIT:
+        exclude = [LYFT_BIKE]
     elif filters.category:
         modes = [filters.category]
     where = RideFilter(
@@ -192,7 +215,7 @@ def _page(
 
 
 def _filters(
-    period: str | None = Query(None, max_length=7),
+    period: str | None = Query(None, max_length=15),
     category: str | None = Query(None, max_length=60),
     location: str | None = Query(None, max_length=120),
     card: str | None = Query(None, max_length=40),
@@ -411,6 +434,8 @@ def _form(
     for b in buckets:
         counts[b.category] = counts.get(b.category, 0) + b.count
     modes = [m for m, n in sorted(counts.items(), key=lambda kv: -kv[1]) if n]
+    if LYFT_BIKE in modes and len(modes) > 1:
+        modes.insert(0, ALL_TRANSIT)
     category = filters.category
     operator = filters.operator
     if not category and operator and operator in modes:
@@ -418,7 +443,7 @@ def _form(
         operator = None
     if category and category not in modes:
         modes.append(category)
-    period = filters.period or ""
+    period = (filters.period or "").removeprefix(WEEK)
     return {
         "modes": modes,
         "years": sorted({b.period[:4] for b in buckets}, reverse=True),
@@ -445,7 +470,7 @@ def _purchase_in(p: Purchase, category: str | None, others: Sequence[str]) -> bo
     """
     if not category:
         return True
-    if category == OTHER:
+    if category in (OTHER, ALL_TRANSIT):
         return p.category not in others
     if p.category == MUNI_BUS and category.startswith(_MUNI_MODES):
         return True
@@ -597,6 +622,7 @@ def _items(
                     tags.get((r.operator, r.ts)) if r.source != "manual" else None
                 ),
                 "is_xfer": is_xfer,
+                "estimated": r.fare_estimated,
                 "transfer": r.transfer,
                 "card": card,
             }

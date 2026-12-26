@@ -8,15 +8,34 @@
 </div>
 {% endif %}
 {%- if bank_nudge %}
-<div class="banner banner-warn">
-    Upload your {{ bank_nudge.month }} bank card rides for {{ bank_nudge.cards }}!
-    <a href="/settings#bank-cards">Download them from Clipper and upload them in Settings</a>.
+<div class="banner banner-warn has-actions">
+    <span>Upload your {{ bank_nudge.month }} bank card rides for {{ bank_nudge.cards }}!</span>
+    <span class="banner-actions">
+        <a class="button button-small" href="/settings#bank-cards">Upload rides</a>
+        {% for card in bank_nudge.due %}
+        <button type="button" class="button-text" hx-post="/bank-cards/{{ card.id }}/no-rides" hx-target="#banners" hx-swap="outerHTML">I didn’t {% if bank_nudge.only_card %}ride transit{% else %}ride with {{ card.name }}{% endif %} in {{ bank_nudge.month }}</button>
+        {% endfor %}
+    </span>
 </div>
 {% endif %}
-{%- if race_asks %}
-<div class="banner banner-info">
-    {% if race_asks|length == 1 %}{{ race_asks[0] }} wants to race you!{% else %}{{ race_asks|length }} friends want to race you!{% endif %}
-    <a href="/settings#compare">Answer in Settings</a>.
+{%- for ask in race_asks %}
+<div class="banner banner-info has-actions">
+    <span><strong>{{ ask.name }}</strong> wants to race you! <small>{{ ask.email }}</small></span>
+    <form class="banner-actions" hx-post="/race-asks/{{ ask.id }}" hx-target="#banners" hx-swap="outerHTML">
+        <button type="submit" class="button button-small" name="answer" value="accept">Accept</button>
+        <button type="submit" class="button-text" name="answer" value="decline">Decline</button>
+    </form>
+</div>
+{% endfor %}
+{%- if race_accepted %}
+{% set names = race_accepted|map(attribute="name")|list %}
+<div class="banner banner-info has-actions">
+    <span><strong>{{ names[:-1]|join(", ") ~ " and " ~ names[-1] if names|length > 1 else names[0] }}</strong> accepted. The race is on!</span>
+    <form class="banner-actions" hx-post="/race-accepted/seen" hx-target="#banners" hx-swap="outerHTML">
+        {% for friend in race_accepted %}<input type="hidden" name="ids" value="{{ friend.id }}">{% endfor %}
+        <button type="submit" class="button button-small" name="look" value="1">See standings</button>
+        <button type="submit" class="button-text">Dismiss</button>
+    </form>
 </div>
 {% endif -%}
 </div>
