@@ -273,7 +273,6 @@ def dashboard_context(
             "costs": _activity_chart(monthly, as_of, value="fare"),
         },
         "race": race,
-        "has_friends": len(people) > 1,
         "race_url": race_url(user.handle) if user.handle else None,
         "stats": stats_dict,
         # Someone with only Lyft Bike rides gets "Name's rides", not "transit".
@@ -319,6 +318,11 @@ def dashboard(
     if ctx["stats"] is None:
         # Hidden cards count: "no rides found" is only for an account without.
         ctx["has_cards"] = bool(cards)
+    # Friends with nothing to count yet: linked, so say why they're not racing.
+    racing = {p.id for p, _ in people if not import_state(p)}
+    waiting = [v.other_label for v in sharing.links if v.other_id not in racing]
+    ctx["waiting_friends"] = waiting
+    ctx["has_friends"] = bool(sharing.links)
     notices = _notices(user, shown, sharing)
     ctx |= notices
     ctx["banners"] = _notices_key(user, notices)
@@ -462,16 +466,19 @@ def answer_race_ask(
     store: UserStore = Depends(get_user_store),
 ):
     """Answer a friend's ask to race from the dashboard's banner."""
-    asks = [v.share.id for v in store.get_sharing(user).incoming]
-    opened = False
+    asks = {v.share.id for v in store.get_sharing(user).incoming}
+    accepted = False
     if share_id in asks:
         if answer == "accept":
-            opened = store.accept_invite(user, share_id)
+            accepted = store.accept_invite(user, share_id)
         else:
             store.remove_share(user, share_id)
     response = _banners(request, user, cards, store)
-    if opened:
-        response.headers["HX-Trigger-After-Settle"] = "race-opened"
+    # The standings open once every ask is answered (dashboard.js).
+    answered = {"accepted": accepted, "left": len(asks - {share_id})}
+    response.headers["HX-Trigger-After-Settle"] = json.dumps(
+        {"race-answered": answered}
+    )
     return response
 
 

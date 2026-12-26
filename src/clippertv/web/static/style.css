@@ -2907,7 +2907,7 @@ html:not(.can-share) .share-button {
     .tabs::-webkit-scrollbar { display: none; }
     .tab-btn { font-size: 15px; flex: none; padding-block: 11px; }
     .tab-btn::after { bottom: 5px; }
-    .tab-group { padding-top: 8px; overflow-y: clip; }
+    .tab-group { padding-top: 0; border-top: 0; overflow-y: clip; }
     #history { margin-left: auto; height: 38px; font-size: 13.5px; }
     .plot { height: 260px; }
 
@@ -4335,6 +4335,41 @@ table:not(.show-all):not(.only-new) .row-more,
 
 .race-invite {
     margin-top: 16px;
+}
+
+/* Who isn't racing yet, and why: one block of small print. */
+#standings .fine-print {
+    margin: 0;
+}
+
+.board > .fine-print,
+.waiting-friends {
+    padding-top: 12px;
+}
+
+.board:not([hidden]):has(> .fine-print) ~ .waiting-friends {
+    padding-top: 3px;
+}
+
+.invite-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.invite-link .icon {
+    flex: none;
+    width: 16px;
+    height: 16px;
+}
+
+.button.invite-link u {
+    text-decoration: none;
+}
+
+html.can-share .if-copy,
+html:not(.can-share) .if-share {
+    display: none;
 }
 
 /* No friends yet: the invitation leads the tab. */

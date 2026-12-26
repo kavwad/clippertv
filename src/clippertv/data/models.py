@@ -110,6 +110,9 @@ class ShareView(BaseModel):
 
     share: ComparisonShare
     other_label: str = Field(..., description="Other person's display label")
+    other_id: str | None = Field(
+        None, description="Other person's user id, once linked"
+    )
     other_email: str | None = Field(
         ..., description="Other person's email; None if this user never learned it"
     )

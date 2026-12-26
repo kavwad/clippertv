@@ -1,5 +1,6 @@
 """Doing the next thing on the spot: banners that act, totals that open rides."""
 
+import json
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
@@ -27,6 +28,10 @@ def _words(node) -> str:
 # --- Races ---
 
 
+def _answered(response) -> dict:
+    return json.loads(response.headers["HX-Trigger-After-Settle"])["race-answered"]
+
+
 def test_a_race_is_accepted_from_the_banner_and_the_asker_told(env, rider):  # noqa: F811
     store = env[0]
     bob = store.create_user("bob@example.com")
@@ -35,7 +40,7 @@ def test_a_race_is_accepted_from_the_banner_and_the_asker_told(env, rider):  # n
     ask = _page(client).select_one("#banners form")
 
     done = client.post(ask["hx-post"], data={"answer": "accept"})
-    assert done.headers["HX-Trigger-After-Settle"] == "race-opened"
+    assert _answered(done) == {"accepted": True, "left": 0}
     assert "wants to race" not in done.text
     assert store.get_links(rider)
 
@@ -53,6 +58,26 @@ def test_a_race_is_accepted_from_the_banner_and_the_asker_told(env, rider):  # n
     assert "accepted" not in _words(_page(asker).select_one("#banners"))
 
 
+def test_several_asks_are_answered_one_at_a_time(env, rider):  # noqa: F811
+    store = env[0]
+    for name in ("Bob", "Cam"):
+        friend = store.create_user(f"{name.lower()}@example.com")
+        store.set_first_name(friend, name)
+        store.invite_to_compare(friend, rider.email)
+    client = _client(rider)
+    first, second = _page(client).select("#banners form")
+    done = client.post(first["hx-post"], data={"answer": "accept"})
+    assert _answered(done) == {"accepted": True, "left": 1}
+    assert "wants to race" in done.text
+    done = client.post(second["hx-post"], data={"answer": "accept"})
+    assert _answered(done) == {"accepted": True, "left": 0}
+
+    # Neither has rides, so the Friends tab says what it's waiting for.
+    standings = _words(_page(client).select_one("#standings"))
+    assert "Waiting for their first rides: Bob, Cam." in standings
+    assert "See who rides more" not in standings
+
+
 def test_declining_from_the_banner(env, rider):  # noqa: F811
     store = env[0]
     bob = store.create_user("bob@example.com")
@@ -62,7 +87,7 @@ def test_declining_from_the_banner(env, rider):  # noqa: F811
     _client(bob).post(f"/race-asks/{ask.share.id}", data={"answer": "accept"})
     assert not store.get_links(rider)
     done = _client(rider).post(f"/race-asks/{ask.share.id}", data={"answer": "decline"})
-    assert "HX-Trigger-After-Settle" not in done.headers
+    assert _answered(done) == {"accepted": False, "left": 0}
     assert not store.get_incoming_invites(rider) and not store.get_links(rider)
 
 

@@ -776,8 +776,20 @@ function openRace(board) {
     tabGroup.querySelector('[data-tab="comparison"]').focus({ preventScroll: true });
 }
 
-// A race accepted, or its notice followed, from a banner: bring the new friend
-// into the page, then show the standings.
+// An ask to race answered from a banner. A new friend comes into the page where
+// it is; with more asks to answer, the standings wait for the last one.
+let racesAccepted = false;
+
+document.body.addEventListener('race-answered', async event => {
+    const { accepted, left } = event.detail;
+    racesAccepted ||= accepted;
+    const open = racesAccepted && !left;
+    if (open) racesAccepted = false;
+    if (accepted || open) await refreshNow();
+    if (open) openRace('month');
+});
+
+// The notice that a friend accepted, followed to the standings.
 document.body.addEventListener('race-opened', async () => {
     await refreshNow();
     openRace('month');
@@ -970,8 +982,9 @@ function showImportDone() {
 }
 
 // Returns the new #freshness mark, or null to leave it for the next check.
-async function updateDashboard() {
+async function updateDashboard(stale = () => false) {
     const page = await getPage('/');
+    if (stale()) return null;
     const mark = page.getElementById('freshness');
     const script = doc => doc.querySelector('script[src*="/dashboard.js"]')?.getAttribute('src');
     if (!mark || script(page) !== script(document)) {
@@ -1064,9 +1077,13 @@ async function updateDashboard() {
 }
 
 // Update now, after the rider changed something, rather than at the next check.
+// Another change meanwhile makes this one's page out of date: its own follows.
+let refreshes = 0;
+
 async function refreshNow() {
+    const mine = ++refreshes;
     try {
-        const mark = await updateDashboard();
+        const mark = await updateDashboard(() => mine !== refreshes);
         if (mark) document.getElementById('freshness').replaceWith(mark);
     } catch {
         // The next check picks it up.

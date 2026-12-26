@@ -888,7 +888,10 @@ class UserStore:
                     other, email = other.seen_by_asker(share.via_handle), None
                 sharing.links.append(
                     ShareView(
-                        share=share, other_label=other.public_label, other_email=email
+                        share=share,
+                        other_label=other.public_label,
+                        other_id=other.id,
+                        other_email=email,
                     )
                 )
                 continue
