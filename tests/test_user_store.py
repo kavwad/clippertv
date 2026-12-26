@@ -248,9 +248,10 @@ class TestComparisonSharing:
         return alice, bob
 
     def _accounts(self, user_store, user):
+        shown = [c for c in user_store.get_user_clipper_cards(user.id) if not c.hidden]
         return [
             (u.id, [c.account_number for c in cards])
-            for u, cards in user_store.get_comparison_cards(user.id)
+            for u, cards in user_store.get_comparison_cards(user, shown)
         ]
 
     def test_no_links_compares_only_self(self, user_store, pair):

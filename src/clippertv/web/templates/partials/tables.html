@@ -1,9 +1,10 @@
 {% from "partials/_share.html" import share_icon %}
 {% from "partials/_table.html" import render_table %}
+{% set places = race.places if race else None %}
 
 <div class="tab-content" id="annual">
     <h3 class="table-heading heading-split"><span>Rides by mode</span>{% if yearly_trips.data %}{{ share_icon("rides:" ~ yearly_trips.data[0].period, "a year") }}{% endif %}</h3>
-    {{ render_table("yearly-trips", yearly_trips) }}
+    {{ render_table("yearly-trips", yearly_trips, places) }}
 
     <h3 class="table-heading">Spending by mode</h3>
     {{ render_table("yearly-costs", yearly_costs) }}
@@ -11,7 +12,7 @@
 
 <div class="tab-content" id="monthly">
     <h3 class="table-heading heading-split"><span>Rides by mode</span>{% if monthly_trips.data %}{{ share_icon("rides:" ~ monthly_trips.data[0].period, "a month") }}{% endif %}</h3>
-    {{ render_table("monthly-trips", monthly_trips) }}
+    {{ render_table("monthly-trips", monthly_trips, places) }}
 
     <h3 class="table-heading">Spending by mode</h3>
     {{ render_table("monthly-costs", monthly_costs) }}

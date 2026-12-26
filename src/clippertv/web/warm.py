@@ -23,7 +23,7 @@ from clippertv.data.queries import QueryLayer
 from clippertv.data.user_store import UserStore
 from clippertv.web.auth import get_identity
 from clippertv.web.deps import get_queries, get_user_store
-from clippertv.web.routes import dashboard_context, templates
+from clippertv.web.routes import dashboard_context, read_now, templates
 
 BEAT = 10.0  # seconds; well inside db.MAX_IDLE
 # A first import rebuilds every few seconds: don't read everyone's rides after
@@ -36,8 +36,8 @@ def fill(ql: QueryLayer, store: UserStore) -> int:
     riders = store.get_riders()
     for user, cards in riders:
         shown = [c for c in cards if not c.hidden]
-        fresh = ql.freshness([c.account_number for c in shown])
-        dashboard_context(user, shown, ql.snapshot(fresh.rebuilt), fresh)
+        fresh, _sharing, people = read_now(user, shown, ql, store)
+        dashboard_context(user, shown, ql.snapshot(fresh.rebuilt), fresh, people)
     return len(riders)
 
 

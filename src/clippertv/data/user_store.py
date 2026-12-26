@@ -3,7 +3,6 @@
 import re
 import unicodedata
 import uuid
-from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
@@ -277,21 +276,6 @@ class UserStore:
         )
         row = result.fetchone()
         return _row_to_user(row) if row else None
-
-    def _users_by(
-        self, column: Literal["id", "email"], values: Iterable[str | None]
-    ) -> dict[str, User]:
-        """Several users in one round trip, keyed by ``column`` (emails lowercased)."""
-        wanted = sorted({v for v in values if v})
-        if not wanted:
-            return {}
-        where = "lower(email)" if column == "email" else "id"
-        marks = ", ".join("?" * len(wanted))
-        rows = self.client.execute(
-            f"SELECT {_USER_COLUMNS} FROM users WHERE {where} IN ({marks})", wanted
-        ).fetchall()
-        users = map(_row_to_user, rows)
-        return {u.email.lower() if column == "email" else u.id: u for u in users}
 
     def set_clipper_credentials(
         self, user_id: str, clipper_email: str, password: str
@@ -878,31 +862,54 @@ class UserStore:
         """Accepted links this user is part of, with the other person."""
         return self.get_sharing(user).links
 
-    def get_comparison_cards(
-        self, user_id: str
+    def friends_cards_read(self, user: User) -> Read[list[ClipperCard]]:
+        """The cards shown by everyone linked with this user (``racing_from``)."""
+        return _cards_read(
+            "hidden = 0 AND user_id IN ("
+            "SELECT CASE WHEN inviter_user_id = ? THEN invitee_user_id"
+            " ELSE inviter_user_id END FROM comparison_shares"
+            " WHERE status = 'accepted'"
+            " AND (inviter_user_id = ? OR invitee_user_id = ?))",
+            [user.id] * 3,
+        )
+
+    def racing_from(
+        self,
+        user: User,
+        cards: list[ClipperCard],
+        shares: list[ComparisonShare],
+        people: list[User],
+        friends_cards: list[ClipperCard],
     ) -> list[tuple[User, list[ClipperCard]]]:
         """The viewer plus users linked with them, each with their cards.
 
-        The viewer comes first, then linked users in the order they linked.
-        Users without cards are omitted, and hidden cards are left out. Nobody
-        else is ever included. Three round trips, however many friends.
+        The viewer comes first, with ``cards``, then linked users in the order
+        they linked. Users without cards are omitted. Nobody else is ever
+        included.
         """
-        linked = {user_id: None, **dict(self._linked_users(user_id))}
-        users = self._users_by("id", linked)
-        marks = ", ".join("?" * len(linked))
-        rows = self.client.execute(
-            f"SELECT {_CARD_COLUMNS} FROM clipper_cards"
-            f" WHERE user_id IN ({marks}) AND hidden = 0 ORDER BY created_at ASC",
-            list(linked),
-        ).fetchall()
-        cards: dict[str, list[ClipperCard]] = {}
-        for card in map(_row_to_card, rows):
-            cards.setdefault(card.user_id, []).append(card)
-        pairs = []
-        for uid, via_handle in linked.items():
-            user = users.get(uid)
-            if user is None or uid not in cards:
+        by_id = {u.id: u for u in people}
+        racing = {user.id: (user, cards)}
+        for share in shares:
+            if share.status != "accepted":
                 continue
-            seen = user.seen_by_asker(via_handle) if via_handle else user
-            pairs.append((seen, cards[uid]))
-        return pairs
+            asked = share.inviter_user_id == user.id
+            friend = by_id.get(
+                (share.invitee_user_id if asked else share.inviter_user_id) or ""
+            )
+            if friend is None:
+                continue
+            seen = friend
+            if asked and share.via_handle:
+                seen = friend.seen_by_asker(share.via_handle)
+            theirs = [c for c in friends_cards if c.user_id == friend.id]
+            racing[friend.id] = seen, theirs
+        return [(person, theirs) for person, theirs in racing.values() if theirs]
+
+    def get_comparison_cards(
+        self, user: User, cards: list[ClipperCard]
+    ) -> list[tuple[User, list[ClipperCard]]]:
+        """``racing_from``, read in one round trip."""
+        shares, people, theirs = read_all(
+            self.client, *self.sharing_reads(user), self.friends_cards_read(user)
+        )
+        return self.racing_from(user, cards, shares, people, theirs)

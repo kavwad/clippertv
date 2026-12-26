@@ -4015,3 +4015,213 @@ table:not(.show-all):not(.only-new) .row-more,
     from { transform: translateX(86px); }
     to { transform: translateX(calc(-100% - 86px)); }
 }
+
+/* ---------- The race ---------- */
+
+/* The rider's own place among friends. dashboard.js draws the same tag over
+   the months they won. */
+.place {
+    display: inline-block;
+    padding: 0 8px 1px;
+    border-radius: 1px;
+    background: #ffad2b;
+    color: #102f37;
+    font: 800 15px/20px "Barlow Condensed", sans-serif;
+    text-transform: uppercase;
+    letter-spacing: .02em;
+    white-space: nowrap;
+    transform: skewX(-12deg);
+    /* The slant leans past the box; this lines its foot up with the text. */
+    margin-left: 2px;
+}
+
+.race-link {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    letter-spacing: normal;
+    text-align: left;
+    cursor: pointer;
+}
+
+/* A bigger tap target than one line of small text. */
+.race-link::before {
+    content: "";
+    position: absolute;
+    inset: -8px -6px;
+}
+
+.race-link:hover {
+    text-decoration: none;
+}
+
+.race-link:focus-visible {
+    outline: 2px solid var(--clipper);
+    outline-offset: 3px;
+}
+
+.race-link u {
+    color: var(--ink);
+    text-decoration: underline dotted color-mix(in srgb, var(--muted) 55%, transparent);
+    text-underline-offset: 3px;
+}
+
+.race-link:hover u {
+    color: var(--clipper);
+    text-decoration: underline solid currentColor;
+}
+
+.totals .totals-race {
+    flex-basis: 100%;
+    grid-column: 1 / -1; /* on phones the totals are a grid */
+}
+
+.totals .race-line {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.standings-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 6px;
+}
+
+.standings-head .table-heading {
+    margin: 0;
+}
+
+/* The rows share their columns, so every track is the same length. */
+.lanes {
+    display: grid;
+    grid-template-columns: 40px minmax(56px, 8rem) minmax(0, 1fr) auto;
+    column-gap: 14px;
+    list-style: none;
+}
+
+.lane {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: center;
+    min-height: 44px;
+    border-bottom: 1px solid var(--hairline);
+}
+
+.lane-place,
+.lane-count {
+    font: 800 17px/1 "Barlow Condensed", sans-serif;
+    letter-spacing: .02em;
+    font-variant-numeric: tabular-nums;
+    padding-bottom: .16em; /* the font sits low in its line */
+}
+
+/* Centered, so the tag and the plain places share an axis. */
+.lane-place {
+    text-align: center;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+.lane-place .place {
+    margin-left: 0;
+}
+
+.is-me .lane-place {
+    padding-bottom: 0;
+}
+
+.lane-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.is-me .lane-name {
+    font-weight: 700;
+}
+
+.lane-count {
+    font-size: 21px;
+    text-align: right;
+    color: var(--heading);
+}
+
+/* A track as long as the leader's rides, with each rider's train on it. */
+.lane-track {
+    --train: 16px;
+    position: relative;
+    height: var(--train);
+    background: linear-gradient(var(--hairline), var(--hairline)) 0 50% / 100% 2px no-repeat;
+}
+
+.lane-track::before,
+.lane-track i {
+    position: absolute;
+    left: 0;
+}
+
+.lane-track::before {
+    content: "";
+    top: calc(50% - 2px);
+    width: calc((100% - var(--train)) * var(--at) + var(--train) / 2);
+    height: 4px;
+    border-radius: 2px;
+    background: var(--rider);
+}
+
+.lane-track i {
+    left: calc((100% - var(--train)) * var(--at));
+    width: var(--train);
+    height: var(--train);
+    border: 4px solid var(--rider);
+    border-radius: 50%;
+    background: var(--bg);
+}
+
+.is-me .lane-track i {
+    background: var(--rider);
+}
+
+#standings:has(.board) + #race-transit {
+    margin-top: 1.75rem;
+}
+
+.col-race,
+.col-race:first-child {
+    text-align: center;
+}
+
+td.col-race {
+    color: var(--muted);
+}
+
+.col-race .place {
+    margin: -2px 0;
+}
+
+@media (max-width: 640px) {
+    .lanes {
+        grid-template-columns: 40px minmax(48px, 5rem) minmax(0, 1fr) auto;
+        column-gap: 10px;
+    }
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}

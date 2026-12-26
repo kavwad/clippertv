@@ -1,8 +1,10 @@
 """The web app's head start: numbers read before anyone asks for them."""
 
-from datetime import datetime
+from datetime import date, datetime
 
 from clippertv.data.queries import QueryLayer
+from clippertv.derive.rebuild import rebuild
+from clippertv.web import routes
 from clippertv.web.deps import get_queries
 from clippertv.web.main import app
 from clippertv.web.warm import Heartbeat
@@ -21,6 +23,33 @@ def test_first_visit_after_a_beat_reads_only_what_changes(env, rider):
     db.count = 0
     assert "Castro" in _client(rider).get("/").text
     assert db.count == 1  # freshness and invites; the rest was ready
+
+
+def test_friends_standings_are_ready_after_a_beat(env, rider, monkeypatch):
+    monkeypatch.setattr(routes, "_today", lambda: date(2026, 12, 4))
+    store, conn, db = env
+    friend = store.create_user("friend@example.com")
+    store.set_clipper_credentials(friend.id, "f@example.com", "pw")
+    store.discover_and_sync_cards(friend.id, ["901"])
+    conn.execute(
+        "INSERT INTO raw_csv (trip_id, account_number, start_datetime, fare, operator)"
+        " VALUES ('f1', '901', '2026-11-04T08:00:00', 2.5, 'BART')"
+    )
+    conn.commit()
+    rebuild(db)
+    for user in (rider, friend):
+        store.record_fetch_success(user.id, datetime(2026, 12, 4, 13))
+    store.invite_to_compare(rider, friend.email)
+    [invite] = store.get_incoming_invites(friend)
+    store.accept_invite(friend, invite.share.id)
+    ql = QueryLayer(db)
+    app.dependency_overrides[get_queries] = lambda: ql
+    Heartbeat().beat(ql, store)
+
+    for user in (rider, friend):
+        db.count = 0
+        assert "data-open-race" in _client(user).get("/").text
+        assert db.count == 1
 
 
 def test_a_beat_fills_again_only_after_a_rebuild(env, rider, monkeypatch):

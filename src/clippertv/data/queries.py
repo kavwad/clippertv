@@ -546,6 +546,7 @@ class _Memo:
 _REMEMBERED = (
     "first_period",
     "monthly_by_category",
+    "monthly_rides_by_card",
     "totals_by_group",
     "rides",
     "ride_totals",

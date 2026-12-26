@@ -1,0 +1,9 @@
+{# The rider's place among friends (analytics/standings.py). #}
+{% macro place_tag(standing) -%}
+<span class="place">{{ standing.place }}</span>
+{%- endmacro %}
+
+{# A link to the Friends tab, open at one of its boards: "month" or "year". #}
+{% macro race_link(board, label) -%}
+<button type="button" class="race-link" data-open-race="{{ board }}" aria-label="{{ label }}">{{ caller() }}</button>
+{%- endmacro %}
