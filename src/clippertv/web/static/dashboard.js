@@ -312,6 +312,8 @@ function loadComparisonChart() {
         .then(data => {
             const transit = data.labels.length > 0;
             const bike = data.bike.labels.length > 0;
+            document.getElementById('race-transit').hidden = !transit;
+            document.getElementById('race-bike').hidden = !bike;
             if (transit) raceChart('comparison', 'race-transit', data, 2.4, 1.1);
             if (bike) raceChart('bikeComparison', 'race-bike', data.bike, 4, 1.6);
             if (transit && bike) {
@@ -319,7 +321,8 @@ function loadComparisonChart() {
             }
             const empty = document.getElementById('race-empty');
             empty.textContent = 'No full months to compare yet.';
-            empty.hidden = transit || bike;
+            // Without friends, the invitation above says it all.
+            empty.hidden = transit || bike || !data.friends;
         })
         .catch(error => {
             delete panel.dataset.loaded;
