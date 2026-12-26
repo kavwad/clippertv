@@ -148,9 +148,13 @@ def test_the_dashboard_shares_the_race_link(store):
     sam = _rider(store, "Sam", {"2026-12": 4})
     page = _page(sam)
     assert page.select_one("#standings [data-invite]")
-    [(words, url)] = _invites(page).items()
-    assert words == "Send Copy race link"  # style.css shows the one that applies
-    assert url.endswith(f"/race/{sam.handle}")
+    # style.css shows Send or Copy, whichever applies.
+    assert set(_invites(page)) == {
+        "Send Copy race link",  # after "Race your friends:"
+        "Send Copy race link to friends",
+    }
+    for url in _invites(page).values():
+        assert url.endswith(f"/race/{sam.handle}")
 
     _link(store, sam, _rider(store, "Maya", {"2026-12": 6}))
     page = _page(sam)
