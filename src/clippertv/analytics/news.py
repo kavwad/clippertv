@@ -1,5 +1,6 @@
 """What's new for a rider: firsts (a system, line or station they had never
-ridden) and records (busiest month, longest streak, a round number of rides).
+ridden), records (busiest month, longest streak, a round number of rides) and
+changing places with a friend in this month's race.
 
 The dashboard shows the biggest unseen news in a strip on top, and tags the
 rides that were firsts in the rides feed.
@@ -23,6 +24,7 @@ from clippertv.analytics.routes import (
     route_key,
     station_name,
 )
+from clippertv.analytics.standings import Pass
 from clippertv.analytics.streaks import current_streak, runs, unit_start
 from clippertv.derive.modes import FERRY, LYFT_BIKE, STATION_SYSTEMS, line_name
 from clippertv.stations.lines import lines_by_code
@@ -46,11 +48,14 @@ class News:
     day: date
     system: str | None = None  # whose color it wears
     share: str | None = None  # its share image (share/build.py)
+    color: str | None = None  # a friend's, for a race: it opens the standings
 
     @property
     def brief(self) -> str:
         """Its title in the middle of a sentence."""
-        if self.system or self.title[0].isdigit():
+        # A friend's name keeps its capital.
+        named = self.color and not self.title.startswith("You ")
+        if self.system or named or self.title[0].isdigit():
             return self.title
         return (self.title[0].lower() + self.title[1:]).removesuffix(" yet")
 
@@ -123,13 +128,15 @@ def latest_news(
     since: date | None,
     through: date,
     seen: Keys[str] = (),
+    passes: Iterable[Pass] = (),
 ) -> list[News]:
     """The rider's unseen news as of ``through``, biggest first.
 
     ``rows`` are ``QueryLayer.route_counts``; ``days`` and ``months`` (YYYY-MM)
     their rides per day and month; ``reach`` and ``systems`` how much of each
     system, and how many of all systems, they've ridden. ``since`` is None for
-    a rider whose history isn't in yet: they have no news.
+    a rider whose history isn't in yet: they have no news. ``passes`` are
+    ``standings.passes``.
     """
     if since is None:
         return []
@@ -140,6 +147,7 @@ def latest_news(
         *(_first(f, reach, systems) for f in new if f.kind == "system"),
         _busiest_month(months, days, through),
         _round_number(months, days),
+        *(_passed(p) for p in passes if not _told(p, seen)),
         _busiest_since(months, through),
         _longest_streak(days, through),
         _busiest_week(days),
@@ -166,6 +174,33 @@ def _first(first: First, reach: Iterable[Collection], systems: tuple[int, int]) 
     seen = next((c for c in reach if c.system == reach_system(op)), None)
     detail = f"{seen.seen} of {seen.total} {seen.label}" if seen else op
     return News(key, first.label, station_name(first.id), detail, day, op)
+
+
+def _passed(p: Pass) -> News:
+    name, rides = p.friend.name, "ride" if p.lead == 1 else "rides"
+    if p.ahead:
+        title = f"You passed {name}"
+        month = f"{date.fromisoformat(f'{p.month}-01'):%B}"
+        detail = f"{p.place} in {month}, {p.lead} {rides} ahead"
+    else:
+        title, detail = f"{name} passed you", f"{p.lead} {rides} to catch up"
+    key = f"{_pass_prefix(p)}{p.day}"
+    return News(key, "Race", title, detail, p.day, color=p.friend.color)
+
+
+def _pass_prefix(p: Pass) -> str:
+    return f"pass:{p.month}:{p.friend.id}:{'up' if p.ahead else 'down'}:"
+
+
+def _told(p: Pass, seen: Keys[str]) -> bool:
+    """Whether the rider has dismissed this pass.
+
+    Rides that arrive late can move its day, so any day since they last
+    changed places counts as the same one.
+    """
+    prefix = _pass_prefix(p)
+    days = [k.removeprefix(prefix) for k in seen if k.startswith(prefix)]
+    return any(not p.before or day > p.before.isoformat() for day in days)
 
 
 def _busiest_month(

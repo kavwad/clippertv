@@ -41,6 +41,9 @@ class User(BaseModel):
     news_seen: list[str] = Field(
         default_factory=list, description="Keys of the news they've dismissed"
     )
+    linked_at: datetime | None = Field(
+        None, description="On a viewer's friend: when the two linked (not stored)"
+    )
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -93,6 +96,7 @@ class ComparisonShare(BaseModel):
     via_handle: str | None = Field(
         None, description="Invitee's race link the inviter asked through, if any"
     )
+    accepted_at: datetime | None = Field(None, description="When it was accepted")
 
 
 class ShareView(BaseModel):

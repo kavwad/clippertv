@@ -207,3 +207,37 @@ def test_the_tables_alone_have_no_race_column(store):
     tables = _get(sam, "/partials/tables")
     assert tables.status_code == 200
     assert "Nov 2026" in tables.text and "col-race" not in tables.text
+
+
+def _ride_on(store, name: str, *days: str) -> None:
+    for i, day in enumerate(days):
+        store.client.execute(
+            "INSERT INTO raw_csv (trip_id, account_number, start_datetime, fare,"
+            " operator) VALUES (?, ?, ?, 2.5, 'BART')",
+            [f"{name}-{day}-{i}", f"acct-{name}", f"{day}T09:00:00"],
+        )
+    store.client.commit()
+    rebuild(Database(lambda: store.client))
+
+
+def test_passing_a_friend_is_news_to_both(store):
+    sam = _rider(store, "Sam", {"2026-12": 1})
+    maya = _rider(store, "Maya", {"2026-12": 3})
+    _link(store, sam, maya)
+    # As if they had raced, and had their rides here, all month.
+    store.client.execute("UPDATE comparison_shares SET accepted_at = '2026-12-01'")
+    store.client.execute("UPDATE users SET news_from = '2026-12-01 12:00:00'")
+    store.client.commit()
+    assert not _page(sam).select("#news .news")
+
+    _ride_on(store, "Sam", *["2026-12-20"] * 4)
+    strip = _page(sam).select_one("#news .news")
+    assert _words(strip.select_one(".news-title")) == "You passed Maya"
+    detail = strip.select_one("[data-open-race=month]")
+    assert _words(detail) == "1st in December, 2 rides ahead"
+    strip = _page(maya).select_one("#news .news")
+    assert _words(strip.select_one(".news-title")) == "Sam passed you"
+
+    store.client.execute("UPDATE comparison_shares SET accepted_at = '2026-12-24'")
+    store.client.commit()
+    assert not _page(sam).select("#news .news")

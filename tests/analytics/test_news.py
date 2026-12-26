@@ -3,6 +3,7 @@
 from datetime import date, datetime, timedelta
 
 from clippertv.analytics.news import firsts, latest_news, ride_tags
+from clippertv.analytics.standings import Pass, Racer
 
 THROUGH = date(2026, 12, 24)
 JOINED = date(2026, 1, 1)
@@ -159,3 +160,30 @@ def test_busiest_week_and_day():
         "Busiest day yet",
         "6 rides on Dec 22, up from 4",
     )
+
+
+def _passed(*, ahead=True, day=20, before=None, lead=3):
+    maya = Racer("Maya", "#123456", {}, None, None, id="m")
+    when = date(2026, 12, day)
+    return Pass("2026-12", maya, ahead, lead, "2nd", when, before)
+
+
+def test_passing_a_friend():
+    [news] = _news(passes=[_passed()])
+    assert (news.title, news.detail) == (
+        "You passed Maya",
+        "2nd in December, 3 rides ahead",
+    )
+    assert news.brief == "you passed Maya"
+    [news] = _news(passes=[_passed(ahead=False, lead=1)])
+    assert (news.title, news.detail) == ("Maya passed you", "1 ride to catch up")
+    assert news.brief == "Maya passed you"
+
+
+def test_a_dismissed_pass_stays_gone_when_late_rides_move_its_day():
+    [news] = _news(passes=[_passed(day=20)])
+    assert _news(passes=[_passed(day=19)], seen=[news.key]) == []
+    # Being passed, or passing Maya again after that, is news.
+    assert _news(passes=[_passed(ahead=False, day=22)], seen=[news.key])
+    again = _passed(day=23, before=date(2026, 12, 22))
+    assert _news(passes=[again], seen=[news.key])
