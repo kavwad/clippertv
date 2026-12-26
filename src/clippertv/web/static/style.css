@@ -2737,7 +2737,10 @@ html:not(.can-share) .share-button {
     .chart-panel, .tab-group { margin-top: 32px; }
     .metrics button { font-size: 13.5px; padding: 6px 12px; }
     /* Pinned while their section scrolls, edge to edge over the page's side
-       padding. Their own overflow only pans sideways with very large text. */
+       padding. Their own overflow only pans sideways with very large text.
+       iPhone Safari draws the page behind its status bar, above top: 0, so
+       the shadows carry the background up there. The section clips them until
+       the tabs are pinned. */
     .tabs {
         position: sticky;
         top: 0;
@@ -2748,6 +2751,7 @@ html:not(.can-share) .share-button {
         padding: 4px 1rem;
         background: var(--bg);
         border-bottom: 1px solid var(--rule);
+        box-shadow: 0 -48px var(--bg), 0 -96px var(--bg);
         overflow-x: auto;
         white-space: nowrap;
         scrollbar-width: none;
@@ -2755,7 +2759,7 @@ html:not(.can-share) .share-button {
     .tabs::-webkit-scrollbar { display: none; }
     .tab-btn { font-size: 15px; flex: none; padding-block: 11px; }
     .tab-btn::after { bottom: 5px; }
-    .tab-group { padding-top: 8px; }
+    .tab-group { padding-top: 8px; overflow-y: clip; }
     #history { margin-left: auto; height: 38px; font-size: 13.5px; }
     .plot { height: 260px; }
 
