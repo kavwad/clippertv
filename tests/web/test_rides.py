@@ -134,9 +134,21 @@ def test_feed_opens_on_the_last_two_days_with_rides(rider):
 def test_recent_rides_are_capped(store, rider, monkeypatch):
     from clippertv.web import rides as rides_module
 
-    monkeypatch.setattr(rides_module, "RECENT_CAP", 1)
+    monkeypatch.setattr(rides_module, "TABLE_ROWS", 1)
     html = _list(_client(rider).get("/partials/rides").text)
     assert "12:05p" in html and "Palo Alto" not in html
+    assert "Load more" in html
+
+
+def test_filtered_rides_open_as_short_as_every_other_list(rider, monkeypatch):
+    from clippertv.web import rides as rides_module
+
+    monkeypatch.setattr(rides_module, "TABLE_ROWS", 2)
+    client = _client(rider)
+    html = _list(client.get("/partials/rides", params={"period": "2026-11"}).text)
+    assert html.count('class="ride-fare"') == 2
+    more = html.split('hx-get="')[1].split('"')[0].replace("&amp;", "&")
+    assert client.get(more).text.count('class="ride-fare"') == 1
 
 
 def test_feed_rows(rider):

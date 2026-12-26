@@ -14,8 +14,9 @@ in the feed can open the rides behind it:
 - ``cursor``: where the previous page ended (``next_cursor`` from it)
 
 The panel's filter form sends ``year`` and ``month`` instead of ``period``.
-With no filters the panel opens on recent rides: the last two days that had
-rides, at most ``RECENT_CAP`` of them; "Load more" goes on from there.
+The panel opens with ``TABLE_ROWS`` rides, like every list on the dashboard.
+With no filters those are recent rides: only the last two days that had any.
+"Load more" goes on from there.
 """
 
 from __future__ import annotations
@@ -39,15 +40,13 @@ from clippertv.derive.build import BIKE_ACCOUNT_PREFIX, BIKE_RESERVATION
 from clippertv.derive.modes import MUNI_BUS, NO_LINE, csv_muni_route, line_name
 from clippertv.web.auth import require_auth, visible_cards
 from clippertv.web.deps import get_queries
-from clippertv.web.templating import make_templates
+from clippertv.web.templating import MORE_ROWS, TABLE_ROWS, make_templates
 
 router = APIRouter()
 templates = make_templates()
 
-PAGE_SIZE = 25
 RECENT_DAYS = 2  # days that had rides, not calendar days
-RECENT_CAP = 8
-MAX_PAGE_SIZE = 100
+MAX_ROWS = 100
 OTHER = "Other"
 # Route values that name no line.
 _NO_ROUTE = NO_LINE
@@ -242,8 +241,6 @@ def _recent(page: Page) -> Page:
             if len(days) == RECENT_DAYS:
                 break
             days.append(day)
-        if len(kept) == RECENT_CAP:
-            break
         kept.append(r)
     if len(kept) == len(page.rides):
         return page
@@ -257,7 +254,7 @@ def rides_json(
     ql: QueryLayer = Depends(get_queries),
     filters: Filters = Depends(_filters),
     cursor: str | None = None,
-    limit: int = Query(PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
+    limit: int = Query(MORE_ROWS, ge=1, le=MAX_ROWS),
 ):
     """Rides newest first, ``limit`` at a time; pass ``next_cursor`` for more."""
     page = _page(user, cards, ql, filters, cursor, limit)
@@ -304,7 +301,7 @@ def rides_partial(
     """
     ql = ql.snapshot(ql.rebuilt())
     if cursor:
-        page = _page(user, cards, ql, filters, cursor, PAGE_SIZE)
+        page = _page(user, cards, ql, filters, cursor, MORE_ROWS)
         ctx = _list(page, filters, last_day=day)
         return templates.TemplateResponse(request, "partials/ride_items.html", ctx)
     ctx = panel_context(user, cards, ql, filters)
@@ -325,7 +322,7 @@ def panel_context(
     the monthly ``buckets`` it already has so they aren't read twice.
     """
     filters = filters or Filters()
-    page = _page(user, cards, ql, filters, None, PAGE_SIZE)
+    page = _page(user, cards, ql, filters, None, TABLE_ROWS)
     if not filters.any:
         page = _recent(page)
     ctx = _list(page, filters, last_day=None)

@@ -1,6 +1,6 @@
 {# Routes tab: the lines and station pairs the rider takes, how much of each system they've seen, and total rides per system. #}
 {% from "partials/_share.html" import share_icon %}
-{% set page_size = 25 %}
+{% from "partials/_table.html" import load_more %}
 {% set shown = 5 %}
 <div class="tab-content active" id="routes">
     <dl class="route-highlights">
@@ -97,7 +97,7 @@
             <tbody>
                 {% for s in routes.routes %}
                 {% set _row_col = agency_color(s.system) %}
-                <tr{% if loop.index > page_size %} class="route-more"{% endif %}{% if s in routes.new_routes %} data-new{% endif %} style="--mode: {{ config_color(s.category) }}">
+                <tr{% if loop.index > table_rows %} class="row-more"{% endif %}{% if s in routes.new_routes %} data-new{% endif %} style="--mode: {{ config_color(s.category) }}">
                     <td class="col-agency"><button type="button" class="cell-link badge-btn" data-rides="{{ {'operator': s.system}|urlencode }}" title="{{ s.system }} rides"><span class="agency-badge{% if is_light_color(_row_col) %} is-light{% endif %}" style="--agency: {{ _row_col }}">{{ agency_label(s.system) }}</span></button></td>
                     <td class="col-route"><button type="button" class="cell-link" data-rides="{{ s.rides|urlencode }}" title="{{ s.label }}">{% if s.code %}<strong>{{ s.code }}</strong>{% if s.name %} {{ s.name }}{% endif %}{% else %}{{ s.name }}{% endif %}{% if s.lines %} <span class="route-lines" title="{{ s.lines|map(attribute='line')|join(', ') }}">{% for b in s.lines %}<i class="{{ 'is-light' if b.dark_text }}" style="--line: {{ b.color }}" aria-label="{{ b.line }}">{{ b.text }}</i>{% endfor %}</span>{% endif %}</button></td>
                     {% for y in routes.years %}
@@ -115,9 +115,5 @@
     <p class="text-muted fine-print">Routes are known for {{ "{:,}".format(routes.known) }} of your {{ "{:,}".format(routes.rides_total) }} rides. Clipper doesn't always record the route you rode.</p>
     {% endif %}
 
-    {% if routes.routes|length > page_size %}
-    <div class="more-bar">
-        <button type="button" class="button button-secondary button-small button-more" data-show-more="routes-table" data-step="{{ page_size }}">Load more</button>
-    </div>
-    {% endif %}
+    {{ load_more("routes-table", routes.routes|length) }}
 </div>

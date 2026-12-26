@@ -250,3 +250,18 @@ def test_repeat_loads_reuse_reads_until_a_rebuild(env, rider):
     again = client.get("/").text
     assert db.count == reads
     assert again != first
+
+
+def test_long_tables_open_with_a_few_rows(env, rider):
+    _store, conn, _db = env
+    for month in range(1, 11):
+        _ride(conn, f"m{month}", f"2026-{month:02}-05T08:00:00")
+    page = BeautifulSoup(_client(rider).get("/").text, "html.parser")
+
+    for table_id in ("monthly-trips", "monthly-costs"):
+        rows = page.select(f"#{table_id} tbody tr")
+        assert len(rows) == 12
+        assert [r for r in rows if "row-more" not in r.get("class", [])] == rows[:8]
+        assert page.select_one(f'[data-show-more="{table_id}"]')
+    # One year fits, so there is nothing to load.
+    assert not page.select_one('[data-show-more="yearly-trips"]')

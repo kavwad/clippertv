@@ -3503,20 +3503,15 @@ html:not(.can-share) .share-button {
         vertical-align: middle;
         font-size: 0.9em;
     }
-    .routes-table.only-new tbody tr.route-more[data-new] {
-        display: flex;
-    }
 }
 
 .routes-table.only-new tbody tr:not([data-new]) {
     display: none;
 }
 
-.routes-table.only-new tbody tr.route-more[data-new] {
-    display: table-row;
-}
-
-.routes-table:not(.show-all) .route-more {
+/* "New in 2026" shows every match, so it has nothing more to load. */
+table:not(.show-all):not(.only-new) .row-more,
+.table-container:has(> .only-new) ~ .more-bar {
     display: none;
 }
 

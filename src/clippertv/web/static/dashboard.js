@@ -387,15 +387,15 @@ document.body.addEventListener('click', event => {
     if (toggle) toggle.setAttribute('aria-expanded', String(open));
 });
 
-// "Load more" pagination for tables whose later rows start hidden.
+// "Load more" on tables whose later rows start hidden.
 document.body.addEventListener('click', event => {
     const btn = event.target.closest('[data-show-more]');
     if (!btn) return;
     const table = document.getElementById(btn.dataset.showMore);
     if (!table) return;
     const step = Number(btn.dataset.step) || 25;
-    const hidden = [...table.querySelectorAll('tbody tr.route-more')];
-    hidden.slice(0, step).forEach(row => row.classList.remove('route-more'));
+    const hidden = [...table.querySelectorAll('tbody tr.row-more')];
+    hidden.slice(0, step).forEach(row => row.classList.remove('row-more'));
     if (hidden.length <= step) btn.remove();
 });
 
@@ -624,10 +624,16 @@ function keepState(from, to) {
     });
     pairs('.routes-table').forEach(([a, b]) => {
         b.classList.toggle('only-new', a.classList.contains('only-new'));
-        const shown = a.querySelectorAll('tbody tr:not(.route-more)').length;
+    });
+    from.querySelectorAll('table[id]').forEach(a => {
+        const b = to.querySelector('#' + a.id);
+        if (!b) return;
+        const shown = a.querySelectorAll('tbody tr:not(.row-more)').length;
         [...b.querySelectorAll('tbody tr')].slice(0, shown)
-            .forEach(row => row.classList.remove('route-more'));
-        if (!b.querySelector('.route-more')) to.querySelector('[data-show-more]')?.remove();
+            .forEach(row => row.classList.remove('row-more'));
+        if (!b.querySelector('.row-more')) {
+            to.querySelector(`[data-show-more="${a.id}"]`)?.remove();
+        }
     });
 }
 
