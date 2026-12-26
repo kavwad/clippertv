@@ -388,6 +388,33 @@ function raceChart(name, sectionId, data, wide, narrow) {
 }
 
 // Rides panel: chart bars, table cells and stops all open it with filters.
+// Opened from a table below it, the panel offers the way back down.
+let cameFrom = null;
+
+function showWayBack() {
+    const rides = document.getElementById('rides');
+    if (!rides || !cameFrom || rides.querySelector('.way-back')) return;
+    const back = Object.assign(document.createElement('button'), {
+        type: 'button', className: 'cell-link way-back', textContent: '↓ Back to ' + cameFrom.name
+    });
+    rides.prepend(back);
+}
+
+document.body.addEventListener('click', event => {
+    const back = event.target.closest('.way-back');
+    if (!back || !cameFrom) return;
+    // Its table may have been replaced by newer data meanwhile.
+    const from = cameFrom.link.isConnected && cameFrom.link.offsetParent
+        ? cameFrom.link : document.getElementById('dataTabs');
+    cameFrom = null;
+    back.remove();
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    from.scrollIntoView({
+        block: from.id === 'dataTabs' ? 'start' : 'center', behavior: reduce ? 'auto' : 'smooth'
+    });
+    from.focus({ preventScroll: true });
+});
+
 function openRides(query) {
     const panel = document.getElementById('rides');
     if (!panel) return;
@@ -410,6 +437,16 @@ function openRides(query) {
 document.body.addEventListener('click', event => {
     const link = event.target.closest('[data-rides]');
     if (link) {
+        const tabs = link.closest('#dataTabs');
+        if (tabs) {
+            const { tab } = tabs.querySelector('.tab-btn.active').dataset;
+            cameFrom = { link, name: { annual: 'years', monthly: 'months' }[tab] || 'routes' };
+        } else if (link.closest('#reach')) {
+            document.getElementById('reach').close();
+            cameFrom = { link: reachOpener, name: 'routes' };
+        } else if (!link.closest('#rides')) {
+            cameFrom = null;
+        }
         openRides(link.dataset.rides);
         return;
     }
@@ -582,28 +619,76 @@ function pickShareKind(dialog, kind, key) {
     showShareImage(dialog, shown.value);
 }
 
+async function openShare(dialog, want) {
+    sharedImage = null;
+    try {
+        dialog.innerHTML = await (await getOwn('/partials/share')).text();
+    } catch (error) {
+        if (error instanceof SignedOut) signInAgain();
+        return;
+    }
+    if (!dialog.open) dialog.showModal();
+    const selects = [...dialog.querySelectorAll('select')];
+    if (!selects.length) return;
+    const match = selects.find(s => s.dataset.kind === want)
+        || selects.find(s => [...s.options].some(o => o.value === want))
+        || selects.find(s => s.dataset.kind === want.split(':')[0])
+        || selects[0];
+    const listed = [...match.options].some(o => o.value === want);
+    pickShareKind(dialog, match.dataset.kind, listed ? want : null);
+}
+
+// A rider with no name yet can add one without leaving their image.
+document.body.addEventListener('submit', async event => {
+    const form = event.target.closest('[data-share-name]');
+    if (!form) return;
+    event.preventDefault();
+    const dialog = document.getElementById('share');
+    const key = dialog.querySelector('select:not([hidden])').value;
+    const button = form.querySelector('button');
+    button.disabled = true;
+    try {
+        await getOwn('/settings/name', { method: 'POST', body: new FormData(form) });
+    } catch (error) {
+        button.disabled = false;
+        if (error instanceof SignedOut && signInAgain()) return;
+        button.textContent = 'Not saved. Try again';
+        return;
+    }
+    await openShare(dialog, key);
+    refreshNow();  // the page's heading has the name too
+});
+
+// "Your reach": a system's lines or stations, ridden and still to go.
+let reachOpener = null;
+
 document.body.addEventListener('click', async event => {
+    const dialog = document.getElementById('reach');
+    if (!dialog) return;
+    if (event.target === dialog || event.target.closest('[data-reach-close]')) {
+        dialog.close();
+        return;
+    }
+    const open = event.target.closest('[data-reach]');
+    if (!open) return;
+    try {
+        const url = '/partials/reach?system=' + encodeURIComponent(open.dataset.reach);
+        dialog.innerHTML = await (await getOwn(url)).text();
+    } catch (error) {
+        if (error instanceof SignedOut) signInAgain();
+        return;
+    }
+    reachOpener = open;
+    dialog.showModal();
+    dialog.scrollTop = 0;
+});
+
+document.body.addEventListener('click', event => {
     const open = event.target.closest('[data-share-image]');
     const dialog = document.getElementById('share');
     if (!dialog) return;
     if (open) {
-        sharedImage = null;
-        try {
-            dialog.innerHTML = await (await getOwn('/partials/share')).text();
-        } catch (error) {
-            if (error instanceof SignedOut) signInAgain();
-            return;
-        }
-        dialog.showModal();
-        const selects = [...dialog.querySelectorAll('select')];
-        if (!selects.length) return;
-        const want = open.dataset.shareImage;
-        const match = selects.find(s => s.dataset.kind === want)
-            || selects.find(s => [...s.options].some(o => o.value === want))
-            || selects.find(s => s.dataset.kind === want.split(':')[0])
-            || selects[0];
-        const listed = [...match.options].some(o => o.value === want);
-        pickShareKind(dialog, match.dataset.kind, listed ? want : null);
+        openShare(dialog, open.dataset.shareImage);
         return;
     }
     // A click on the dialog itself is on the backdrop around its content.
@@ -671,9 +756,13 @@ document.body.addEventListener('click', event => {
     }
     // A place elsewhere on the page opens the standings it comes from.
     const link = event.target.closest('[data-open-race]');
-    if (!link) return;
+    if (link) openRace(link.dataset.openRace);
+});
+
+function openRace(board) {
     const tabGroup = document.getElementById('dataTabs');
-    showBoard(link.dataset.openRace);
+    if (!tabGroup) return;
+    showBoard(board);
     switchTab(tabGroup.id, 'comparison');
     // The chart is still loading: keep room for it, or the page is too short
     // to scroll the tabs to the top.
@@ -682,6 +771,13 @@ document.body.addEventListener('click', event => {
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
     tabGroup.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
     tabGroup.querySelector('[data-tab="comparison"]').focus({ preventScroll: true });
+}
+
+// A race accepted, or its notice followed, from a banner: bring the new friend
+// into the page, then show the standings.
+document.body.addEventListener('race-opened', async () => {
+    await refreshNow();
+    openRace('month');
 });
 
 // How far the tabs' own place in the page is from the top of the screen.
@@ -726,6 +822,7 @@ document.body.addEventListener('htmx:afterSwap', event => {
         ridesUrl = pathInfo.finalRequestPath;
         ridesExtended = false;
         rememberParts('#rides');
+        showWayBack();
     } else if (target.matches('.ride-more')) {
         ridesExtended = true;
     }
@@ -931,6 +1028,7 @@ async function updateDashboard() {
                 swapPart(rides, page.getElementById('rides'));
                 ridesExtended = false;
                 rememberParts('#rides');
+                showWayBack();
             }
         } else {
             for (const part of parts) {
@@ -960,6 +1058,16 @@ async function updateDashboard() {
         if (friends.classList.contains('active')) loadComparisonChart();
     }
     return mark;
+}
+
+// Update now, after the rider changed something, rather than at the next check.
+async function refreshNow() {
+    try {
+        const mark = await updateDashboard();
+        if (mark) document.getElementById('freshness').replaceWith(mark);
+    } catch {
+        // The next check picks it up.
+    }
 }
 
 // Keep an open dashboard current. It checks /api/freshness when the tab
@@ -1137,3 +1245,4 @@ bindScrollParallax();
 bindScrollReveals();
 watchLoadMore();
 watchFreshness();
+if (location.hash === '#friends') openRace('month');

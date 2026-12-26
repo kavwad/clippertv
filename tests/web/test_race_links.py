@@ -116,9 +116,12 @@ def test_dashboard_says_someone_wants_to_race(store, alice):
     client = _client(alice.email)
     assert "to race you" not in client.get("/").text
     _client("bob@example.com").post("/race/alice")
-    assert "Bob wants to race you!" in client.get("/").text
+    assert client.get("/").text.count("wants to race you!") == 1
     _client("carol@example.com").post("/race/alice")
-    assert "2 friends want to race you!" in client.get("/").text
+    page = client.get("/").text
+    assert page.count("wants to race you!") == 2
+    # Who is asking: a name alone could be anyone's.
+    assert "bob@example.com" in page and "carol@example.com" in page
 
 
 def test_a_taken_name_is_refused(store, alice):

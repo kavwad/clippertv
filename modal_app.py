@@ -281,16 +281,15 @@ def first_import(user_id: str) -> dict[str, int]:
 
     Spawned by the dashboard (``clippertv.scheduler.first_import``) when a
     user connects Clipper. Their window reaches back to Jan 2023 because they
-    have never been fetched; a user who has been is fetched for the usual week.
+    have never been fetched; a user who has been is caught up from their last
+    fetch.
     """
     from clippertv import logs
-    from clippertv.scheduler.service import run_ingestion
+    from clippertv.scheduler.first_import import import_user
 
     # Its ingest.run and ingest.user events say how it went.
     logs.configure("first_import")
-    results = run_ingestion(
-        days=DAILY_LOOKBACK_DAYS, user_id=user_id, trigger="first import"
-    )
+    results = import_user(user_id, DAILY_LOOKBACK_DAYS)
     return {
         "new_rows": sum(r.new_rows for r in results),
         "failures": sum(1 for r in results if r.error),

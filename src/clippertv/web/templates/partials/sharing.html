@@ -1,6 +1,14 @@
 <div id="sharing"{% if oob %} hx-swap-oob="true"{% endif %}>
     {% if share_message %}
-    <p class="banner banner-info">{{ share_message }}</p>
+    <div class="banner banner-info{% if send_link %} has-actions{% endif %}">
+        <span>{{ share_message }}</span>
+        {% if send_link %}
+        <span class="banner-actions">
+            <button type="button" class="button button-small share-button" data-share="{{ race_url }}">Share link</button>
+            <button type="button" class="button button-small button-secondary" data-copy="{{ race_url }}">Copy link</button>
+        </span>
+        {% endif %}
+    </div>
     {% endif %}
 
     {% if incoming %}

@@ -400,6 +400,10 @@ def test_lookback_start():
     assert lookback_start(today, 7, None) == HISTORY_START
     # A long gap is capped.
     assert lookback_start(today, 7, datetime(2020, 1, 1)) == date(2026, 10, 15)
+    # Not for a rider who just reconnected: the whole gap is fetched.
+    gap = lookback_start(today, 7, datetime(2026, 3, 2), capped=False)
+    assert gap == date(2026, 3, 1)
+    assert lookback_start(today, 7, datetime(2020, 1, 1), capped=False) == HISTORY_START
     # A longer window asked for by hand is honoured, not capped.
     assert lookback_start(today, 90, datetime(2020, 1, 1)) == date(2026, 9, 20)
 

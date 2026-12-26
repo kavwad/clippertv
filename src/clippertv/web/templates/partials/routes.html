@@ -48,9 +48,9 @@
             <ul>
                 {% for c in routes.collections %}
                 <li{% if loop.index > shown %} class="route-fact-more"{% endif %} style="--mode: {{ agency_color(c.system) }}">
-                    <button type="button" class="cell-link cov-label" data-rides="{{ {'operator': c.system}|urlencode }}" title="{{ c.system }} rides">{{ c.label }}</button>
+                    <button type="button" class="cell-link cov-label" data-reach="{{ c.system }}" title="{{ c.label }}: what’s left">{{ c.label }}</button>
                     <span class="cov-bar">{% if c.total %}<i style="width: {{ (100 * c.seen / c.total)|round(1) }}%"></i>{% endif %}</span>
-                    <span class="cov-num"><strong>{{ c.seen }}</strong>{% if c.total %} of {{ c.total }}{% endif %}</span>
+                    <button type="button" class="cell-link cov-num" data-reach="{{ c.system }}" aria-label="{{ c.seen }}{% if c.total %} of {{ c.total }}{% endif %} {{ c.label }}"><strong>{{ c.seen }}</strong>{% if c.total %} of {{ c.total }}{% endif %}</button>
                 </li>
                 {% endfor %}
             </ul>

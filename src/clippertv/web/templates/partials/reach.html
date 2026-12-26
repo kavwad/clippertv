@@ -1,0 +1,22 @@
+{# Inside the reach dialog: a system's lines or stations still to go, then the
+   ones ridden, each opening its rides. #}
+<div class="share-body">
+    <div class="share-head">
+        <h2>{{ reach.label }}</h2>
+        <button type="button" class="button-text" data-reach-close>Close</button>
+    </div>
+    {% if reach.total %}
+    <p class="text-muted">{% if left %}{{ "{:,}".format(left|length) }} to go{% else %}That’s all of them!{% endif %}</p>
+    <ul class="reach-list">
+        {% for p in left %}
+        <li>{% if p.code %}<strong>{{ p.code }}</strong> {% endif %}{{ p.name }}</li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+    <h3 class="table-heading">{{ "Ridden" if reach.unit == "lines" else "Been to" }} {{ ridden|length }}</h3>
+    <ul class="reach-list">
+        {% for p in ridden %}
+        <li><button type="button" class="cell-link" data-rides="{{ p.rides|urlencode }}">{% if p.code %}<strong>{{ p.code }}</strong> {% endif %}{{ p.name }}</button></li>
+        {% endfor %}
+    </ul>
+</div>

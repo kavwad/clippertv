@@ -31,10 +31,14 @@
     <h2>Clipper isn't answering</h2>
     <p class="text-muted">We'll try again tomorrow morning, or you can try now.</p>
     <form method="post" action="/settings/clipper/retry"><button type="submit" class="button">Try again</button></form>
-    {% elif not user.credentials_encrypted %}
+    {% elif not user.credentials_encrypted and not hidden_cards %}
     <h2>No rides yet</h2>
     <p class="text-muted">Rides you upload or forward show up here in a minute or two.</p>
     <a class="button" href="/settings">Settings</a>
+    {% elif hidden_cards %}
+    <h2>{{ "Your card is" if hidden_cards|length == 1 else "All your cards are" }} hidden</h2>
+    <p class="text-muted">Show {{ "it" if hidden_cards|length == 1 else "one" }} in Settings to see its rides.</p>
+    <a class="button" href="/settings#{{ {"bank": "bank-cards", "lyft": "lyft-bike"}.get(hidden_cards[0].kind, "clipper-account") }}">Show cards</a>
     {% elif has_cards %}
     <h2>No rides yet</h2>
     <p class="text-muted">New rides show up the morning after you take them.</p>

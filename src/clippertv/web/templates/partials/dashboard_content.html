@@ -22,7 +22,14 @@
 {% endmacro %}
 
 <div id="import-status" class="banners">
-{%- if import_state == "running" %}
+{%- if catch_up == "running" %}
+<div class="banner banner-info" role="status">Getting your rides since {{ catch_up_from }}. They'll show up here in a minute or two.</div>
+{% elif catch_up == "late" %}
+<div class="banner banner-warn" role="status">
+    Clipper isn't answering, so rides since {{ catch_up_from }} are missing. We'll try again tomorrow morning, or you can
+    <form method="post" action="/settings/clipper/retry" class="inline-form"><button type="submit">try now</button></form>.
+</div>
+{% elif import_state == "running" %}
 <div class="banner banner-info" role="status">
     Older rides are rolling in{% if back_to_label %}: back to {{ back_to_label }}{% endif %}
     {% include "partials/import_line.html" %}
@@ -53,11 +60,11 @@
     <div class="panorama-art">{% include "partials/bay_svg.html" %}</div>
     <dl class="totals">
         <div>
-            <dt><b data-countup>{{ stats.trips_this_month }}</b> {{ "ride" if stats.trips_this_month == 1 else "rides" }}{% if stats.so_far %} so far{% endif %}{{ share_icon("rides:" ~ current_period, stats.most_recent_month ~ "’s rides") }}</dt>
+            <dt><button type="button" class="cell-link" data-rides="{{ dict(totals_filter, period=current_period)|urlencode }}" title="{{ stats.most_recent_month }}’s rides"><b data-countup>{{ stats.trips_this_month }}</b> {{ "ride" if stats.trips_this_month == 1 else "rides" }}{% if stats.so_far %} so far{% endif %}</button>{{ share_icon("rides:" ~ current_period, stats.most_recent_month ~ "’s rides") }}</dt>
             <dd class="delta{% if stats.trip_diff and stats.trip_diff_text == 'more' %} is-up{% elif stats.trip_diff %} is-down{% else %} is-flat{% endif %}" title="{{ change_title(stats.trip_diff, stats.trip_diff_text) }}">{{ change(stats.trip_diff, stats.trip_diff_text) }}</dd>
         </div>
         <div>
-            <dt><b data-countup>${{ "{:,.0f}".format(stats.cost_this_month) }}</b> spent{% if stats.so_far %} so far{% endif %}</dt>
+            <dt><button type="button" class="cell-link" data-rides="{{ dict(totals_filter, period=current_period)|urlencode }}" title="{{ stats.most_recent_month }}’s rides and passes"><b data-countup>${{ "{:,.0f}".format(stats.cost_this_month) }}</b> spent{% if stats.so_far %} so far{% endif %}</button></dt>
             <dd class="delta{% if stats.cost_diff and stats.cost_diff_text == 'more' %} is-up{% elif stats.cost_diff %} is-down{% else %} is-flat{% endif %}" title="{{ change_title(stats.cost_diff, stats.cost_diff_text, '$') }}">{{ change(stats.cost_diff, stats.cost_diff_text, "$") }}</dd>
         </div>
         {% if race.headline %}
@@ -139,11 +146,11 @@
     <div class="ledger-cell">
         <span class="ledger-label"><span>{{ stats.year }} to date</span>{{ share_icon("rides:" ~ stats.year, "your " ~ stats.year) }}</span>
         <div class="ledger-main">
-            <span class="ledger-value">{{ "{:,}".format(yearly_trip_total) }} <small>rides</small></span>
+            <button type="button" class="cell-link" data-rides="{{ dict(totals_filter, period=stats.year)|urlencode }}" title="{{ stats.year }}’s rides"><span class="ledger-value">{{ "{:,}".format(yearly_trip_total) }} <small>rides</small></span></button>
             {% if race.year %}{% call race_link("year", race.year.place ~ " in " ~ stats.year ~ ", " ~ race.year.gap) %}{{ place_tag(race.year) }}{% endcall %}{% endif %}
         </div>
         <span class="ledger-sub ledger-meta"><span>${{ "{:,}".format(yearly_cost_total) }} spent</span>{% if saved_year.saved >= 1 %}<span>${{ "{:,.0f}".format(saved_year.saved) }} saved</span>{% endif %}</span>
-        {% if bike_year %}<span class="ledger-sub">Plus {{ "{:,}".format(bike_year[0]) }} Lyft Bike {{ "ride" if bike_year[0] == 1 else "rides" }}</span>{% endif %}
+        {% if bike_year %}<span class="ledger-sub">Plus <button type="button" class="cell-link" data-rides="{{ {'category': 'Lyft Bike', 'period': stats.year}|urlencode }}">{{ "{:,}".format(bike_year[0]) }} Lyft Bike {{ "ride" if bike_year[0] == 1 else "rides" }}</button></span>{% endif %}
     </div>
     {% endif %}
 </div>
@@ -204,4 +211,5 @@
     </div>
 </section>
 <dialog id="share" class="share-dialog" aria-label="Share an image"></dialog>
+<dialog id="reach" class="share-dialog reach-dialog" aria-label="Where you’ve been"></dialog>
 {% endif %}

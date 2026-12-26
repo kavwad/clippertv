@@ -38,7 +38,7 @@ def _row_to_user(row) -> User:
 
     Expected columns: id, email, name, credentials_encrypted,
     needs_reauth, display_categories, created_at, updated_at,
-    last_fetched_at, fetch_failures, handle, news_from, news_seen
+    last_fetched_at, fetch_failures, handle, news_from, news_seen, catch_up_at
     """
     return User(
         id=row[0],
@@ -54,13 +54,14 @@ def _row_to_user(row) -> User:
         handle=row[10],
         news_from=_parse_optional_dt(row[11]),
         news_seen=_parse_list(row[12]) or [],
+        catch_up_at=_parse_optional_dt(row[13]),
     )
 
 
 _USER_COLUMNS = (
     "id, email, name, credentials_encrypted, needs_reauth,"
     " display_categories, created_at, updated_at, last_fetched_at, fetch_failures,"
-    " handle, news_from, news_seen"
+    " handle, news_from, news_seen, catch_up_at"
 )
 
 
@@ -104,12 +105,13 @@ def _row_to_share(row) -> ComparisonShare:
         status=row[4],
         created_at=_parse_dt(row[5]),
         via_handle=row[6],
+        told=bool(row[7]),
     )
 
 
 _SHARE_COLUMNS = (
     "id, inviter_user_id, invitee_email, invitee_user_id, status, created_at,"
-    " via_handle"
+    " via_handle, told"
 )
 
 InviteResult = Literal[
@@ -148,6 +150,14 @@ class Sharing:
     incoming: list[ShareView]
     outgoing: list[ShareView]
     links: list[ShareView]
+
+    def news_for(self, user: User) -> list[ShareView]:
+        """Links ``user`` asked for and doesn't know were accepted."""
+        return [
+            v
+            for v in self.links
+            if v.share.inviter_user_id == user.id and not v.share.told
+        ]
 
 
 def _width(columns: str) -> int:
@@ -478,6 +488,29 @@ class UserStore:
         )
         self.client.commit()
 
+    def start_catch_up(self, user_id: str, at: datetime) -> None:
+        """Note that a fetch of the days the user missed is starting (UTC)."""
+        self.client.execute(
+            "UPDATE users SET catch_up_at = ?, fetch_failures = 0 WHERE id = ?",
+            [at.strftime("%Y-%m-%d %H:%M:%S"), user_id],
+        )
+        self.client.commit()
+
+    def finish_catch_up(self, user_id: str) -> None:
+        """The missed days are in, and on the dashboard."""
+        self.client.execute(
+            "UPDATE users SET catch_up_at = NULL WHERE id = ?", [user_id]
+        )
+        self.client.commit()
+
+    def forget_last_fetch(self, user_id: str) -> None:
+        """Start over: a different Clipper account needs its whole history."""
+        self.client.execute(
+            "UPDATE users SET last_fetched_at = NULL, catch_up_at = NULL WHERE id = ?",
+            [user_id],
+        )
+        self.client.commit()
+
     def clear_fetch_failures(self, user_id: str) -> None:
         """Forget failed Clipper fetches: a new try is starting."""
         self.client.execute(
@@ -641,6 +674,14 @@ class UserStore:
         )
         self.client.commit()
 
+    def mark_uploaded(self, card_id: str, at: datetime) -> None:
+        """Count a bank card's rides as known up to ``at`` (UTC)."""
+        self.client.execute(
+            "UPDATE clipper_cards SET uploaded_at = ? WHERE id = ?",
+            [at.strftime("%Y-%m-%d %H:%M:%S"), card_id],
+        )
+        self.client.commit()
+
     def set_card_hidden(self, card_id: str, hidden: bool) -> None:
         """Hide a card from the dashboard, or show it again. Nothing is deleted."""
         self.client.execute(
@@ -718,7 +759,7 @@ class UserStore:
         # A share in the other direction: they invited us (or we're linked).
         result = self.client.execute(
             "SELECT s.id, s.inviter_user_id, s.invitee_email, s.invitee_user_id,"
-            " s.status, s.created_at, s.via_handle"
+            " s.status, s.created_at, s.via_handle, s.told"
             " FROM comparison_shares s JOIN users u ON u.id = s.inviter_user_id"
             " WHERE lower(u.email) = ? AND s.invitee_email = ?",
             [target, _normalize_email(inviter.email)],
@@ -762,6 +803,16 @@ class UserStore:
         )
         self.client.commit()
         return True
+
+    def mark_told(self, user: User, share_ids: list[str]) -> None:
+        """The user has seen that these people accepted their asks to race."""
+        for share_id in share_ids:
+            self.client.execute(
+                "UPDATE comparison_shares SET told = 1"
+                " WHERE id = ? AND inviter_user_id = ? AND status = 'accepted'",
+                [share_id, user.id],
+            )
+        self.client.commit()
 
     def remove_share(self, user: User, share_id: str) -> bool:
         """Cancel, decline or unlink a share. Either side may remove it."""

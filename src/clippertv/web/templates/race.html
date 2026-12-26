@@ -31,10 +31,9 @@
     <p class="text-muted">Then you'll both be in the Friends tab.</p>
     {% else %}
     <h2>You're racing {{ name }}</h2>
-    <p class="text-muted">See who's ahead in the Friends tab.</p>
     {% endif %}
-    {% if current_user.credentials_encrypted %}
-    <a class="button" href="/">Dashboard</a>
+    {% if current_user.credentials_encrypted or has_cards %}
+    {% if state == "linked" %}<a class="button" href="/#friends">See standings</a>{% else %}<a class="button" href="/">Dashboard</a>{% endif %}
     {% else %}
     <p class="text-muted">Now add your rides.</p>
     <a class="button" href="/">Connect Clipper</a>

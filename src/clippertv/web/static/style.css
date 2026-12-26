@@ -2376,6 +2376,36 @@ html:not(.can-share) .share-button {
     color: var(--clipper-dark);
 }
 
+/* What to do about it, on the spot. */
+.banner.has-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+}
+
+.banner small {
+    overflow-wrap: anywhere;
+    opacity: .8;
+}
+
+.banner-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.banner:not(.has-actions) > .banner-actions {
+    display: flex;
+    margin-top: 8px;
+}
+
+.banner .button-text {
+    color: inherit;
+}
+
 /* ---------- Empty / signed-out ---------- */
 
 .empty-state {
@@ -4243,6 +4273,60 @@ td.col-race {
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+}
+
+/* A name for the image, where it's missed. */
+.share-name {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+}
+
+.share-name input {
+    min-width: 0;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--ink);
+    /* 16px keeps iOS from zooming in on focus. */
+    font: 500 16px var(--font);
+}
+
+/* Back down to the table a rides filter was opened from. */
+.way-back {
+    margin-bottom: 10px;
+    color: var(--clipper);
+    font-size: .875rem;
+    font-weight: 600;
+}
+
+/* ---------- Your reach: what's left on a system ---------- */
+
+.reach-dialog .share-head {
+    position: sticky;
+    top: 0;
+    margin: -18px -20px 0;
+    padding: 18px 20px 10px;
+    background: var(--bg);
+}
+
+.reach-dialog .table-heading {
+    margin: 8px 0 0;
+}
+
+.reach-list {
+    margin: 0;
+    padding: 0;
+    columns: 2;
+    column-gap: 20px;
+    list-style: none;
+    font-size: .875rem;
+}
+
+.reach-list li {
+    padding: 4px 0;
+    break-inside: avoid;
 }
 
 /* ---------- News: firsts and records ---------- */

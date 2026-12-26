@@ -7,7 +7,8 @@
 <aside class="news{% if top.system and is_light_color(color) %} is-light{% endif %}" style="--news: {{ color }}" aria-label="What’s new">
     <span class="news-stub">{{ top.label }}</span>
     <div class="news-body">
-        <p class="news-title">{{ top.title }}</p>
+        {% set rides = dict(top.rides, **(totals_filter or {})) if "period" in top.rides else top.rides %}
+        <p class="news-title">{% if rides %}<button type="button" class="cell-link" data-rides="{{ rides|urlencode }}">{{ top.title }}</button>{% else %}{{ top.title }}{% endif %}</p>
         <p class="news-detail">{{ top.detail }}</p>
         {% if rest %}<p class="news-detail">Also {{ rest[:2]|map(attribute="brief")|join(" and ") }}</p>{% endif %}
     </div>
