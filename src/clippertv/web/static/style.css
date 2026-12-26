@@ -2816,7 +2816,7 @@ html:not(.can-share) .share-button {
     .tabs::-webkit-scrollbar { display: none; }
     .tab-btn { font-size: 15px; flex: none; padding-block: 11px; }
     .tab-btn::after { bottom: 5px; }
-    .tab-group { padding-top: 8px; overflow-y: clip; }
+    .tab-group { padding-top: 0; border-top: 0; overflow-y: clip; }
     #history { margin-left: auto; height: 38px; font-size: 13.5px; }
     .plot { height: 260px; }
 
