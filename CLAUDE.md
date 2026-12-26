@@ -145,6 +145,7 @@ Posters of a rider's own numbers (1080x1350 PNG), first phase of Wrapped (#41, #
 - `share.py` - `/partials/share` (the Share dialog's choices: five lines a year, plus the one its `key` asks for, and Lyft Bike last) and `/share.png?key=` (signed in, own rides only, never cached). The name on an image is the display name, never the email. The dashboard's share icons (`partials/_share.html`) open the dialog at a key via `data-share-image`; `data-share` is the race link's own button. `dashboard.js` fetches the image when it's picked, so the phone's share sheet can open on the tap
 - `static/` - `dashboard.js`, `style.css`, `vendor/` (Chart.js, htmx, served by the app, not a CDN). `static_files.py` caches `?v=` fingerprinted files for a year
 - `templates/` - Jinja2 templates with Chart.js and HTMX
+- `templates/partials/bay_svg.html` - The Bay illustration on the dashboard and sign-in page. Generated: edit `scripts/build_bay_scene.py`, run it, commit both. Stacked SVG layers, so what moves is slid by the compositor and not repainted; colors are the `--bay-*` variables in `style.css` (day and night). Every bus and train agency gets a turn on the viaduct (`PARADE`), in its chart color or its own livery
 
 ### Logging (`src/clippertv/logs.py`)
 One logger and **wide events** (the `logging-best-practices` skill in `.claude/skills/`): each
