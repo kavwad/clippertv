@@ -129,7 +129,7 @@ def test_one_friend_needs_no_among(store):
 
 def test_without_friends_there_is_an_invitation_and_no_places(store):
     page = _page(_rider(store, "Sam", {"2026-11": 4, "2026-12": 4}))
-    assert _words(page.select_one(".race-line")) == "Race a friend"
+    assert _words(page.select_one(".race-line")).startswith("Race your friends:")
     assert not page.select(".board, .col-race, .place")
     assert _firsts(page) == []
 
@@ -148,20 +148,24 @@ def test_the_dashboard_shares_the_race_link(store):
     sam = _rider(store, "Sam", {"2026-12": 4})
     page = _page(sam)
     assert page.select_one("#standings [data-invite]")
-    [(words, url)] = _invites(page).items()
-    assert words == "Race a friend"
-    assert url.endswith(f"/race/{sam.handle}")
+    # style.css shows Send or Copy, whichever applies.
+    assert set(_invites(page)) == {
+        "Send Copy race link",  # after "Race your friends:"
+        "Send Copy race link to friends",
+    }
+    for url in _invites(page).values():
+        assert url.endswith(f"/race/{sam.handle}")
 
     _link(store, sam, _rider(store, "Maya", {"2026-12": 6}))
     page = _page(sam)
-    assert _words(page.select_one("#standings [data-invite]")) == "Race another friend"
+    assert page.select_one("#standings [data-invite]")
     assert not page.select(".panorama [data-invite]")
 
 
 def test_with_the_race_link_off_invitations_open_settings(store):
     sam = _rider(store, "Sam", {"2026-12": 4})
     store.set_handle(sam.id, "")
-    assert _invites(_page(sam)) == {"Race a friend": None}
+    assert _invites(_page(sam)) == {"Turn on race link": None}
 
 
 def test_a_pending_request_shares_no_places(store):

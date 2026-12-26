@@ -29,14 +29,17 @@
     </div>
     {% endfor %}
     {% endif %}
+    {% if waiting_friends %}
+    <p class="text-muted fine-print waiting-friends">Waiting for their first rides: {{ waiting_friends|join(", ") }}.</p>
+    {% endif %}
     {% if has_friends %}
     <div class="race-invite">
-        {% call invite_link(race_url, "button button-small button-secondary") %}Race another friend{% endcall %}
+        {{ invite_link(race_url, "button button-small button-secondary") }}
     </div>
     {% else %}
     <div class="race-invite is-first">
         <p>See who rides more each month.</p>
-        {% call invite_link(race_url, "button") %}Race a friend{% endcall %}
+        {{ invite_link(race_url, "button") }}
     </div>
     {% endif %}
 </div>

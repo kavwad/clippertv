@@ -125,12 +125,12 @@
             navigator.clipboard.writeText(text).then(() => {
                 if (btn.dataset.copied) return; // still saying so
                 const words = btn.querySelector('u') ?? btn;
-                const label = words.textContent;
+                const label = [...words.childNodes];
                 btn.dataset.copied = '1';
                 btn.style.minWidth = `${btn.offsetWidth}px`;
                 words.textContent = done;
                 setTimeout(() => {
-                    words.textContent = label;
+                    words.replaceChildren(...label);
                     btn.style.minWidth = '';
                     delete btn.dataset.copied;
                 }, 1500);
