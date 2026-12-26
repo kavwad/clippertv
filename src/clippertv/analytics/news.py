@@ -36,6 +36,9 @@ MIN_MONTHS = 6  # months a busiest month has to beat
 MIN_MONTH, MIN_WEEK, MIN_DAY = 10, 10, 5
 MIN_STREAK = {"days": 7, "weeks": 6}
 
+PLACES = {"1st": "first", "2nd": "second", "3rd": "third", "4th": "fourth"}
+PLACES |= {"5th": "fifth", "6th": "sixth", "7th": "seventh", "8th": "eighth"}
+
 DayCounts = Sequence[tuple[date, int]]  # rides per day, oldest first
 
 
@@ -181,7 +184,8 @@ def _passed(p: Pass) -> News:
     if p.ahead:
         title = f"You passed {name}"
         month = f"{date.fromisoformat(f'{p.month}-01'):%B}"
-        detail = f"{p.place} in {month}, {p.lead} {rides} ahead"
+        place = PLACES.get(p.place, p.place)
+        detail = f"You’re in {place} place for {month}"
     else:
         title, detail = f"{name} passed you", f"{p.lead} {rides} to catch up"
     key = f"{_pass_prefix(p)}{p.day}"

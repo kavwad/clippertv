@@ -172,7 +172,7 @@ def test_passing_a_friend():
     [news] = _news(passes=[_passed()])
     assert (news.title, news.detail) == (
         "You passed Maya",
-        "2nd in December, 3 rides ahead",
+        "You’re in second place for December",
     )
     assert news.brief == "you passed Maya"
     [news] = _news(passes=[_passed(ahead=False, lead=1)])

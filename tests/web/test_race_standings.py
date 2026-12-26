@@ -234,7 +234,7 @@ def test_passing_a_friend_is_news_to_both(store):
     strip = _page(sam).select_one("#news .news")
     assert _words(strip.select_one(".news-title")) == "You passed Maya"
     detail = strip.select_one("[data-open-race=month]")
-    assert _words(detail) == "1st in December, 2 rides ahead"
+    assert _words(detail) == "You’re in first place for December"
     strip = _page(maya).select_one("#news .news")
     assert _words(strip.select_one(".news-title")) == "Sam passed you"
 
