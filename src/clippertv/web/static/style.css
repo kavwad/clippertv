@@ -601,7 +601,6 @@ h2 {
     aspect-ratio: 16 / 9;
 
     --bay-paper: var(--bg);
-    --bay-fog: #fffaf0;
     --bay-sun1: #fbb43d;
     --bay-sun2: #fa9131;
     --bay-sun3: #f77232;
@@ -610,7 +609,6 @@ h2 {
     --bay-hill1: #a9c6ad;
     --bay-hill2: #7fae9f;
     --bay-gate: #d9482b;
-    --bay-gate2: #a93320;
     --bay-city1: #6ba398;
     --bay-city1b: #508f88;
     --bay-city2: #3f838a;
@@ -638,31 +636,15 @@ h2 {
     --bay-foam: #faf6e9;
     --bay-white: #fff8e4;
     --bay-shade: #d8d3bd;
-    --bay-silver: #e4e9e6;
-    --bay-steel: #8da0a4;
     --bay-red: #e94225;
     --bay-navy: #103542;
     --bay-pane2: #173f4c;
     --bay-glass2: #4f8792;
     --bay-skin: #c98d62;
-    --bay-stone: #e6d3a6;
-    --bay-stone2: #b99a68;
-    --bay-rock: #3f7f7c;
-    --bay-rock2: #24595f;
-    --bay-rock3: #123a46;
-    --bay-leaf: #4b8a5e;
-    --bay-leaf2: #1f5c50;
-    --bay-bark: #4a3128;
-    --bay-poppy: #ff8a1f;
-    --bay-bike: #a8559a;
-    --bay-gold: #f0c471;
-    --bay-gold2: #c08f45;
-    --bay-dark: #103542;
     --bay-gull: #103844;
 }
 
 [data-theme="dark"] .bay-scene {
-    --bay-fog: #56788a;
     --bay-sun1: #fff0c2;
     --bay-sun2: #ffda90;
     --bay-sun3: #f6ab5d;
@@ -673,7 +655,6 @@ h2 {
     --bay-hill1: #2f5263;
     --bay-hill2: #274757;
     --bay-gate: #e0593a;
-    --bay-gate2: #a94330;
     --bay-city1: #3f6b7d;
     --bay-city1b: #335c6f;
     --bay-city2: #2f6374;
@@ -701,22 +682,8 @@ h2 {
     --bay-foam: #8fb4bd;
     --bay-white: #f3ead2;
     --bay-shade: #b3ae9d;
-    --bay-silver: #c9d3d4;
-    --bay-steel: #6f858c;
     --bay-pane2: #ffcf74;
     --bay-glass2: #fff3c2;
-    --bay-stone: #7d8a88;
-    --bay-stone2: #505f64;
-    --bay-rock: #2f5a68;
-    --bay-rock2: #1f4352;
-    --bay-rock3: #132e3b;
-    --bay-leaf: #2f6656;
-    --bay-leaf2: #1b463f;
-    --bay-bark: #2b2527;
-    --bay-poppy: #f08a35;
-    --bay-gold: #a99a68;
-    --bay-gold2: #6d6c50;
-    --bay-dark: #07161e;
     --bay-gull: #9abdc5;
 }
 
@@ -726,26 +693,6 @@ h2 {
     width: 100%;
     height: 100%;
     overflow: visible;
-}
-
-/* Traffic on the viaduct, out of sight at both ends behind the shores. */
-.bay-line {
-    position: absolute;
-    left: 4.4%;
-    right: 4.6%;
-    bottom: calc(100% * 58 / 450);
-    height: calc(100% * 48 / 450);
-    overflow: hidden;
-}
-
-.bay-parade {
-    position: absolute;
-    left: 0;
-    bottom: 0;
-    height: 100%;
-    /* Joins the line at a random spot each visit; stands still there for anyone
-       who asks for less motion. */
-    animation: bay-parade 110s linear var(--bay-start, 0s) infinite paused;
 }
 
 .bay-scene .night {
@@ -765,7 +712,6 @@ h2 {
 }
 
 .bay-layer-city,
-.bay-fog,
 .bay-gull-3 {
     translate: 0 calc(var(--bay-scroll, 0) * 2.2%);
 }
@@ -2974,7 +2920,7 @@ html:not(.can-share) .share-button {
 /* ---------- Motion & micro-interactions ---------- */
 
 @keyframes bay-ferry-bob {
-    from { transform: translateY(0.1%) rotate(-0.35deg); }
+    from { transform: translateY(0.2%) rotate(-0.4deg); }
     to { transform: translateY(-0.6%) rotate(0.5deg); }
 }
 
@@ -2991,11 +2937,6 @@ html:not(.can-share) .share-button {
 @keyframes bay-gull-drift {
     from { transform: translate(0, 0); }
     to { transform: translate(2.4%, -1.8%); }
-}
-
-@keyframes bay-parade {
-    from { transform: translateX(var(--bay-run)); }
-    to { transform: none; }
 }
 
 @keyframes bay-twinkle {
@@ -3060,21 +3001,15 @@ html:not(.can-share) .share-button {
     .bay-clouds {
         animation: bay-drift 14s ease-in-out infinite alternate;
     }
-    .bay-fog {
-        animation: bay-drift 19s ease-in-out infinite alternate;
-    }
     .bay-glint {
         animation: bay-drift 6.5s ease-in-out infinite alternate;
     }
-    .bay-far-ferries {
-        animation: bay-drift 40s ease-in-out infinite alternate;
-    }
     .bay-ferry {
-        transform-origin: 76% 78%;
+        transform-origin: 48% 91%;
         animation: bay-ferry-bob 5s ease-in-out infinite alternate;
     }
     .bay-wake {
-        transform-origin: 76% 78%;
+        transform-origin: 48% 91%;
         animation: bay-wake-shimmer 4.5s ease-in-out infinite alternate;
     }
     .bay-gull-1 {
@@ -3085,9 +3020,6 @@ html:not(.can-share) .share-button {
     }
     .bay-gull-3 {
         animation: bay-gull-drift 6.5s ease-in-out -4s infinite alternate;
-    }
-    .bay-parade {
-        animation-play-state: running;
     }
     [data-theme="dark"] .bay-stars use {
         transform-box: fill-box;
