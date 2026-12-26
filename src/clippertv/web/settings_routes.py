@@ -566,6 +566,7 @@ def _lyft_result(
     *,
     error: str | None = None,
     message: str | None = None,
+    updating: bool = False,
 ) -> HTMLResponse:
     cards = store.get_user_clipper_cards(user.id, include_hidden=True)
     return templates.TemplateResponse(
@@ -574,6 +575,7 @@ def _lyft_result(
         {
             "error": error,
             "message": message,
+            "updating": updating,
             "cards": cards,
             "lyft_rides": store.lyft_rides(user.id),
             **_tap_context(tap_address(db, user.id)),
@@ -631,16 +633,20 @@ def upload_lyft_download(
     if new:
         request_rebuild()
     return _lyft_result(
-        request, store, db, user, message=_lyft_message(len(unlocked), new)
+        request,
+        store,
+        db,
+        user,
+        message=_lyft_message(len(unlocked), new),
+        updating=bool(new),
     )
 
 
 def _lyft_message(seen: int, new: int) -> str:
-    head = f"{_plural(seen, 'bike ride')} in that download"
     if not new:
-        return f"{head}, all already here."
-    tail = "" if new == seen else f", {new} of them new"
-    return f"{head}{tail}. They'll show on your dashboard in a minute."
+        return f"Nothing new. {_already_here(seen)}"
+    added = f"Added {_plural(new, 'bike ride')}."
+    return f"{added} {_already_here(seen - new, rest=True)}".strip()
 
 
 # --- Contactless bank cards ---
@@ -667,6 +673,7 @@ def _upload_result(
     *,
     error: str | None = None,
     message: str | None = None,
+    updating: bool = False,
 ) -> HTMLResponse:
     cards = store.get_user_clipper_cards(user.id, include_hidden=True)
     return templates.TemplateResponse(
@@ -675,13 +682,10 @@ def _upload_result(
         {
             "error": error,
             "message": message,
+            "updating": updating,
             **_bank_context(cards, store.bank_card_rides(user.id)),
         },
     )
-
-
-def _short(day: datetime) -> str:
-    return f"{day:%b} {day.day}, {day.year}"
 
 
 @router.post("/bank-cards/upload", response_class=HTMLResponse)
@@ -721,11 +725,16 @@ def upload_bank_history(
             return Response("Card not found", status_code=404)
 
     stored = store_bank_rides(db, user.id, card.account_number, rides)
-    if stored.new or stored.updated or stored.moved:
+    changed = bool(stored.new or stored.updated or stored.moved)
+    if changed:
         request_rebuild()
 
     return _upload_result(
-        request, store, user, message=_upload_message(card.card_name, stored)
+        request,
+        store,
+        user,
+        message=_upload_message(card.card_name, stored),
+        updating=changed,
     )
 
 
@@ -733,31 +742,39 @@ def _plural(n: int, word: str) -> str:
     return f"{n} {word}{'' if n == 1 else 's'}"
 
 
+def _already_here(n: int, *, rest: bool = False) -> str:
+    """How many of a file's rides were stored before (``rest``: after others)."""
+    if not n:
+        return ""
+    if rest:
+        return f"The other {'one was' if n == 1 else f'{n} were'} already here."
+    return f"{'That ride was' if n == 1 else f'All {n} rides were'} already here."
+
+
 def _upload_message(card_name: str, stored: BankStoreResult) -> str:
     """What an upload did, in a sentence or two."""
     if not stored.seen:
         return f"That file has no rides. Saved as {card_name}'s latest upload."
-    head = f"{card_name}: {_plural(stored.seen, 'ride')}"
-    if stored.first and stored.last:
-        head += f" from {_short(stored.first)} to {_short(stored.last)}"
-    parts = [head + "."]
+    parts = []
+    if stored.new:
+        parts.append(f"Added {_plural(stored.new, 'ride')} to {card_name}.")
+    if stored.moved:
+        parts.append(
+            f"Moved {_plural(stored.moved, 'ride')} to {card_name}"
+            " from another of your bank cards."
+        )
+    if stored.updated:
+        parts.append(f"Corrected {_plural(stored.updated, 'ride')}.")
+    if stored.on_clipper_card:
+        parts.append(
+            f"Left out {_plural(stored.on_clipper_card, 'ride')}"
+            " already on your Clipper card."
+        )
     already = stored.seen - stored.new - stored.updated - stored.moved
     already -= stored.on_clipper_card
-    if stored.new:
-        tail = f", {already} previously imported" if already else ""
-        parts.append(f"{stored.new} new{tail}.")
+    if not parts:
+        parts.append("Nothing new.")
+        parts.append(_already_here(already))
     elif already:
-        parts.append("All were already here.")
-    if stored.updated:
-        parts.append(f"{stored.updated} corrected.")
-    if stored.moved:
-        parts.append(f"{stored.moved} moved here from another of your bank cards.")
-    if stored.on_clipper_card:
-        n = stored.on_clipper_card
-        parts.append(
-            f"{_plural(n, 'ride')} already on your Clipper card"
-            f" {'was' if n == 1 else 'were'} left out."
-        )
-    if stored.new or stored.updated or stored.moved:
-        parts.append("Your dashboard will show them in a minute or two.")
+        parts.append(_already_here(already, rest=True))
     return " ".join(parts)

@@ -13,10 +13,12 @@ from clippertv.data.migrate import migrate
 from clippertv.data.queries import QueryLayer
 from clippertv.data.user_store import UserStore
 from clippertv.derive.rebuild import rebuild
+from clippertv.ingest.bankcard import BankStoreResult
 from clippertv.web import auth as web_auth
 from clippertv.web.cf_access import HEADER_NAME, AccessVerifier
 from clippertv.web.deps import get_db, get_queries, get_user_store
 from clippertv.web.main import app
+from clippertv.web.settings_routes import _upload_message
 
 CSV = (
     '"END DATE/TIME","FARE","OPERATOR","START DATE/TIME","TRIP ID"\n'
@@ -65,14 +67,15 @@ def test_uploading_to_a_new_card_stores_its_rides(rebuild_soon, env):
 
     r = _upload(client, card_id="new", new_card_name="Visa 1234")
     assert r.status_code == 200
-    assert "Visa 1234: 2 rides from Dec 12, 2026 to Dec 12, 2026. 2 new." in r.text
+    assert "Added 2 rides to Visa 1234." in r.text
+    assert '<a href="/">Your dashboard</a> will update in a minute' in r.text
     rebuild_soon.assert_called_once()
     (card,) = store.get_user_clipper_cards(user.id)
     assert (card.kind, card.card_name) == ("bank", "Visa 1234")
 
     # The same file again adds nothing and needs no rebuild.
     r = _upload(client, card_id=card.id)
-    assert "All were already here." in r.text
+    assert "Nothing new. All 2 rides were already here." in r.text
     assert "in a minute" not in r.text
     assert rebuild_soon.call_count == 1
 
@@ -81,6 +84,28 @@ def test_uploading_to_a_new_card_stores_its_rides(rebuild_soon, env):
     r = client.get("/")
     assert r.status_code == 200
     assert "bank card rides for" not in r.text
+
+
+@pytest.mark.parametrize(
+    ("stored", "said"),
+    [
+        (BankStoreResult(seen=1, new=1), "Added 1 ride to Visa."),
+        (
+            BankStoreResult(seen=5, new=3),
+            "Added 3 rides to Visa. The other 2 were already here.",
+        ),
+        (BankStoreResult(seen=1), "Nothing new. That ride was already here."),
+        (
+            BankStoreResult(seen=4, new=1, moved=1, on_clipper_card=1),
+            "Added 1 ride to Visa. Moved 1 ride to Visa from another of your bank"
+            " cards. Left out 1 ride already on your Clipper card."
+            " The other one was already here.",
+        ),
+        (BankStoreResult(), "That file has no rides. Saved as Visa's latest upload."),
+    ],
+)
+def test_an_upload_says_what_it_did(stored, said):
+    assert _upload_message("Visa", stored) == said
 
 
 @patch("clippertv.web.settings_routes.request_rebuild")

@@ -120,8 +120,6 @@ class BankStoreResult:
     moved: int = 0
     # Rows already in the CSV of one of the rider's own Clipper cards.
     on_clipper_card: int = 0
-    first: datetime | None = None
-    last: datetime | None = None
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -239,9 +237,6 @@ def store_bank_rides(
         )
 
     result.new = len(new_rows)
-    starts = [latest[t].start_datetime for t in touched]
-    if starts:
-        result.first, result.last = min(starts), max(starts)
     return result
 
 
