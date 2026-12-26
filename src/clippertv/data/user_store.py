@@ -418,6 +418,13 @@ class UserStore:
         )
         self.client.commit()
 
+    def clear_fetch_failures(self, user_id: str) -> None:
+        """Forget failed Clipper fetches: a new try is starting."""
+        self.client.execute(
+            "UPDATE users SET fetch_failures = 0 WHERE id = ?", [user_id]
+        )
+        self.client.commit()
+
     def record_fetch_failure(self, user_id: str, *, flag_reauth_at: int | None) -> int:
         """Count a failed Clipper fetch; return how many have failed in a row.
 

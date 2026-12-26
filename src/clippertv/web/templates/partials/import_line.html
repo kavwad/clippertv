@@ -1,0 +1,9 @@
+{# A first import as a train running back through the years. dashboard.js
+   moves it along from where it was. #}
+<div class="import-line" style="--at: {{ import_line.at }}%" role="progressbar"
+     aria-label="Import progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ import_line.at }}">
+    {% for stop in import_line.stops %}
+    <span class="import-stop{% if stop.at <= import_line.at %} is-passed{% endif %}" style="--stop: {{ stop.at }}%">{{ stop.label }}</span>
+    {% endfor %}
+    {% include "partials/train_svg.html" %}
+</div>

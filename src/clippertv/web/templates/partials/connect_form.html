@@ -4,6 +4,8 @@
       hx-swap="innerHTML"
       hx-indicator="#connect-spinner"
       hx-disabled-elt="button[type='submit']"
+      hx-on::before-request="document.getElementById('connect-error').replaceChildren()"
+      hx-on::after-request="if (!event.detail.successful) document.getElementById('connect-error').innerHTML = '<div class=&quot;banner banner-error&quot; role=&quot;alert&quot;>That didn\'t go through. Please try again.</div>'"
       class="stack-form">
     {% if not user.name %}
     <label class="field" id="connect-name">
@@ -34,7 +36,7 @@
             {{ "Update" if clipper_email else "Connect Clipper" }}
         </button>
         <span id="connect-spinner" class="htmx-indicator text-muted">
-            Checking with Clipper...
+            Checking with Clipper, about 5 seconds...
         </span>
     </div>
 </form>

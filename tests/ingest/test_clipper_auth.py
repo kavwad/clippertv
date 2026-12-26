@@ -128,3 +128,12 @@ def test_validate_download_network_failure_is_unavailable(mock_login, mock_downl
         mock_download.side_effect = error
         with pytest.raises(ClipperUnavailable):
             validate_and_discover("user@example.com", "password")
+
+
+@patch("clippertv.ingest.clipper.download_csv")
+@patch("clippertv.ingest.clipper.login")
+def test_checking_only_the_login_downloads_nothing(mock_login, mock_download):
+    assert validate_and_discover("user@example.com", "password", False) == []
+    mock_download.assert_not_called()
+    mock_login.side_effect = ClipperAuthError("bad creds")
+    assert validate_and_discover("user@example.com", "wrong", False) is None

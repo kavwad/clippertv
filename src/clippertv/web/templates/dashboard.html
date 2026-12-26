@@ -5,6 +5,9 @@
 <script defer src="{{ static('vendor/chart-4.4.1.umd.min.js') }}"></script>
 {% endif %}
 <script defer src="{{ static('dashboard.js') }}"></script>
+{% if stats is none %}
+<script defer src="{{ static('settings.js') }}"></script>
+{% endif %}
 {% endblock %}
 
 {% block content %}

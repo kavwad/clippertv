@@ -1,0 +1,48 @@
+{# The dashboard before there are any rides: sign up, wait, or what went wrong. #}
+{% if not user.credentials_encrypted and not has_cards %}
+<div class="panorama is-welcome">
+    <h1>Welcome <em>aboard!</em></h1>
+    <div class="panorama-art">{% include "partials/bay_svg.html" %}</div>
+    <div class="welcome-body">
+        <p class="splash-lead">Connect Clipper to see your rides since January 2023. Your password is encrypted and used only to download them.</p>
+        {% include "partials/connect_form.html" %}
+    </div>
+</div>
+<section class="other-ways" aria-label="Other ways to add rides">
+    <a href="https://www.clippercard.com/register" target="_blank" rel="noopener"><strong>No clippercard.com login?</strong> Register your card</a>
+    <a href="/settings#bank-cards"><strong>Tap a bank card or phone?</strong> Upload those rides</a>
+    <a href="/settings#lyft-bike"><strong>Ride Lyft Bikes?</strong> Add those</a>
+</section>
+{% else %}
+<div class="panorama">
+    <h1>Welcome{% if user.name %}, <em>{{ user.name }}!</em>{% else %}!{% endif %}</h1>
+    <div class="panorama-art">{% include "partials/bay_svg.html" %}</div>
+</div>
+<div class="empty-state">
+    {% if import_state == "running" %}
+    <h2>Your rides are on their way</h2>
+    {% include "partials/import_line.html" %}
+    <p class="text-muted">The newest show up here first. You can close this page; we'll keep going.</p>
+    {% elif import_state == "stalled" and user.needs_reauth %}
+    <h2>Clipper turned down your password</h2>
+    <p class="text-muted">Update it and your rides start coming in.</p>
+    <a class="button" href="/settings#clipper-account">Update password</a>
+    {% elif import_state == "stalled" %}
+    <h2>Clipper isn't answering</h2>
+    <p class="text-muted">We'll try again tomorrow morning, or you can try now.</p>
+    <form method="post" action="/settings/clipper/retry"><button type="submit" class="button">Try again</button></form>
+    {% elif not user.credentials_encrypted %}
+    <h2>No rides yet</h2>
+    <p class="text-muted">Rides you upload or forward show up here in a minute or two.</p>
+    <a class="button" href="/settings">Settings</a>
+    {% elif has_cards %}
+    <h2>No rides yet</h2>
+    <p class="text-muted">New rides show up the morning after you take them.</p>
+    <a class="button" href="/settings">Settings</a>
+    {% else %}
+    <h2>No rides found</h2>
+    <p class="text-muted">Your Clipper account has no rides since January 2023. New ones show up the morning after you take them.</p>
+    <p class="text-muted">Tap a bank card or phone instead? <a href="/settings#bank-cards">Upload those rides</a>.</p>
+    {% endif %}
+</div>
+{% endif %}

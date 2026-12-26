@@ -561,7 +561,7 @@ function tabsPinned(tabGroup) {
 // tab, chart settings and ride filters all stay as they were.
 const LIVE_PARTS = [
     '#banners', '#import-status', '.empty-state',
-    '.panorama .eyebrow', '.panorama h1', '.panorama .totals', '.summary',
+    '#import-done', '.panorama .eyebrow', '.panorama h1', '.panorama .totals', '.summary',
     '#rides .rides-header', '#rides .ride-filters', '#rides .rides-total',
     '#rides .ride-passes', '#rides .ride-list',
     '#table-tabs', '#routes',
@@ -648,7 +648,16 @@ function swapPart(old, next) {
     keepState(old, next);
     next.classList.add('is-quiet');
     const height = old.offsetHeight;
+    const line = next.querySelector('.import-line');
+    const from = old.querySelector('.import-line')?.style.getPropertyValue('--at');
+    const to = line?.style.getPropertyValue('--at');
+    if (from) line?.style.setProperty('--at', from);
     old.replaceWith(next);
+    if (from && line) {
+        // The train runs on from where it was.
+        line.getBoundingClientRect();
+        line.style.setProperty('--at', to);
+    }
     if (next.matches('.banners')) easeHeight(next, height);
     next.querySelectorAll('.table-container').forEach((el, i) => {
         el.scrollLeft = scrolled[i] || 0;
@@ -695,6 +704,15 @@ async function getPage(url) {
     return new DOMParser().parseFromString(html, 'text/html');
 }
 
+// The import is over: say so where its progress was.
+function showImportDone() {
+    const status = document.getElementById('import-status');
+    const done = document.getElementById('import-done');
+    if (!status || !done || status.children.length) return;
+    status.classList.remove('is-quiet');
+    status.replaceChildren(done.content.cloneNode(true));
+}
+
 // Returns the new #freshness mark, or null to leave it for the next check.
 async function updateDashboard() {
     const page = await getPage('/');
@@ -712,6 +730,8 @@ async function updateDashboard() {
         if (rides) page.getElementById('rides').replaceWith(rides);
     }
 
+    const imported = document.getElementById('freshness').dataset.import === 'running'
+        && !mark.dataset.import;
     const content = document.getElementById('dashboard-content');
     const next = page.getElementById('dashboard-content');
     const differs = part => !document.querySelector(part) !== !page.querySelector(part);
@@ -731,11 +751,10 @@ async function updateDashboard() {
         htmx.process(content);
         if (window.Chart) loadCharts();
         animateHeroNumbers();
+        if (imported) showImportDone();
         return mark;
     }
 
-    const imported = document.getElementById('freshness').dataset.import === 'running'
-        && !mark.dataset.import;
     holdScroll(() => {
         // Filters changed while this was loading: the panel is newer than it.
         const parts = LIVE_PARTS.filter(part => !part.startsWith('#rides') || filtered === ridesUrl);
@@ -757,16 +776,7 @@ async function updateDashboard() {
                 swapPart(old, fresh);
             }
         }
-        // Say it's done where the progress was, rather than closing the gap.
-        const status = document.getElementById('import-status');
-        if (imported && status && !status.children.length) {
-            const done = Object.assign(document.createElement('div'), {
-                className: 'banner banner-info',
-                textContent: 'All your Clipper rides are in!',
-            });
-            done.setAttribute('role', 'status');
-            status.replaceChildren(done);
-        }
+        if (imported) showImportDone();
     });
 
     const data = document.getElementById('chart-data');

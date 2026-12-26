@@ -204,11 +204,11 @@ def test_a_bank_card_only_rider_is_pointed_to_uploads(env):
     assert "Rides you upload or forward show up here" in r.text
 
 
-def test_the_connect_form_points_bank_card_riders_below(env):
+def test_the_welcome_page_points_bank_card_riders_to_settings(env):
     store, _db = env
     user = store.create_user("a@example.com")
-    r = _client(user).get("/settings")
-    assert 'href="#bank-cards">Upload those rides</a>' in r.text
+    r = _client(user).get("/")
+    assert 'href="/settings#bank-cards"' in r.text
 
 
 def test_settings_lists_each_card_under_its_own_source(env):

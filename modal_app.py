@@ -267,7 +267,9 @@ def ingest(weekly: bool = False, only: str = "") -> dict[str, int]:
 @app.function(
     image=image,
     secrets=[clippertv_secret],
-    region="us",  # Clipper refused a non-US address; see ingest above.
+    # A new rider is watching, and most of the time goes to the database: each
+    # rebuild along the way took about a minute from "us" (Dec 2026).
+    region=DB_REGION,
     # ~48 thirty-day chunks, spaced ~2 s apart, plus Clipper's own retries.
     timeout=1800,
     # One import at a time: users connecting together queue up rather than

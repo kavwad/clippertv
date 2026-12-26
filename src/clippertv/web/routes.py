@@ -10,7 +10,7 @@ from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse
 
 from clippertv.analytics.categories import collapse_categories, kept_categories
 from clippertv.analytics.comparison import (
@@ -38,6 +38,7 @@ from clippertv.data.queries import Freshness, QueryLayer, RideFilter, to_yearly
 from clippertv.data.user_store import UserStore
 from clippertv.derive.modes import LYFT_BIKE
 from clippertv.ingest.bankcard import due_for_upload
+from clippertv.scheduler.service import HISTORY_START
 from clippertv.web.auth import all_cards, require_auth, visible_cards
 from clippertv.web.deps import get_queries, get_user_store
 from clippertv.web.rider_colors import rider_color
@@ -194,6 +195,12 @@ def _dashboard_context(
     stats_dict["through"] = _short_date(through) if through else None
     stats_dict["sources"] = _sources(cards, fresh, through)
     stats_dict["most_recent_month"] = recent_dt.strftime("%B")
+    if import_state(user):
+        before = f"{mtd.prev_start:%Y-%m}" if mtd else prev_period
+        if before and before <= all_periods[0]:
+            # A first import has only part of last month so far, or none of it.
+            stats_dict["previous"] = stats_dict["previous_short"] = None
+            stats_dict["trip_diff"] = stats_dict["cost_diff"] = None
     stats_dict["month_short"] = recent_dt.strftime("%b")
     stats_dict["most_recent_month_is_january"] = recent_dt.month == 1
 
@@ -225,6 +232,8 @@ def _dashboard_context(
         "streak": streak,
         "best_streak": best_streak,
         "months_ridden": len(all_periods),
+        "all_rides": sum(b.count for b in counted),
+        "first_month": datetime.strptime(all_periods[0], "%Y-%m").strftime("%B %Y"),
         "current_period": current_period,
         "color_map": config.transit_categories.color_map,
     }
@@ -240,11 +249,6 @@ def dashboard(
 ):
     """Render the main dashboard page."""
     shown = [c for c in cards if not c.hidden]
-    if not user.credentials_encrypted and not shown:
-        # Signed in at Cloudflare but has neither connected Clipper nor
-        # uploaded a bank card's trips. (Someone who disconnected Clipper
-        # keeps their cards and their dashboard.)
-        return RedirectResponse("/settings", status_code=303)
     accounts = [c.account_number for c in shown]
     fresh = ql.freshness(accounts)
     ql = ql.snapshot(fresh.rebuilt)
@@ -260,10 +264,26 @@ def dashboard(
     if ctx["import_state"]:
         back_to = ql.first_period(accounts)
         ctx["back_to"] = back_to
+        ctx["import_line"] = _import_line(back_to, _today())
         ctx["back_to_label"] = (
             datetime.strptime(back_to, "%Y-%m").strftime("%B %Y") if back_to else None
         )
     return templates.TemplateResponse(request, "dashboard.html", ctx)
+
+
+def _import_line(back_to: str | None, today: date) -> dict:
+    """How far back a first import has reached, as percent along the line
+    from today to the start of Clipper's history, with a stop per year."""
+    whole = (today - HISTORY_START).days
+
+    def at(day: date) -> int:
+        return max(0, min(100, round(100 * (today - day).days / whole)))
+
+    years = [y for y in range(today.year, HISTORY_START.year - 1, -1)]
+    return {
+        "at": at(date.fromisoformat(f"{back_to}-01")) if back_to else 0,
+        "stops": [{"label": y, "at": at(date(y, 1, 1))} for y in years],
+    }
 
 
 def _notices(user: User, cards: list[ClipperCard], store: UserStore) -> dict:

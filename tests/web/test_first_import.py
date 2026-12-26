@@ -1,6 +1,6 @@
 """Connecting Clipper starts the first import; the empty dashboard says so."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from unittest.mock import patch
 
 import libsql
@@ -18,6 +18,7 @@ from clippertv.web import auth as web_auth
 from clippertv.web.cf_access import HEADER_NAME, AccessVerifier
 from clippertv.web.deps import get_queries, get_user_store
 from clippertv.web.main import app
+from clippertv.web.routes import _import_line
 
 
 def test_request_first_import_is_a_no_op_off_modal():
@@ -87,10 +88,10 @@ def test_empty_dashboard_says_the_import_is_running(store):
     store.set_clipper_credentials(user.id, "c@example.com", "pw")
 
     page = _client(user).get("/").text
-    assert "Importing your rides" in page
+    assert "Your rides are on their way" in page
 
     store.record_fetch_success(user.id, datetime.now(UTC))
-    assert "Importing your rides" not in _client(user).get("/").text
+    assert "Your rides are on their way" not in _client(user).get("/").text
 
 
 @patch("clippertv.web.settings_routes.request_first_import")
@@ -123,7 +124,7 @@ def test_import_status_and_stalled_state(store):
     store.record_fetch_failure(user.id, flag_reauth_at=None)
     assert client.get("/api/freshness").json()["state"] == "stalled"
     page = client.get("/").text
-    assert "We weren't able to import your rides" in page
+    assert "Clipper isn't answering" in page
     assert 'data-import="stalled"' in page
 
     store.record_fetch_success(user.id, datetime.now(UTC))
@@ -136,7 +137,7 @@ def test_no_rides_found_mentions_bank_cards(store):
     store.record_fetch_success(user.id, datetime.now(UTC))
     page = _client(user).get("/").text
     assert "No rides found" in page
-    assert "tapping a bank card or phone wallet" in page
+    assert "Tap a bank card or phone instead?" in page
 
 
 def test_banner_while_older_rides_arrive(store):
@@ -155,8 +156,57 @@ def test_banner_while_older_rides_arrive(store):
 
     client = _client(user)
     page = client.get("/").text
-    assert "Still importing older rides" in page
-    assert "back to November 2026 so far" in page
+    assert "Older rides are rolling in: back to November 2026" in page
+    # Only part of last month is in so far, so nothing is compared with it.
+    assert "vs. Oct" not in page
     assert 'data-import="running" data-back-to="2026-11"' in page
     status = client.get("/api/freshness").json()
     assert (status["state"], status["back_to"]) == ("running", "2026-11")
+
+
+def test_a_new_rider_is_welcomed_with_the_connect_form(store):
+    user = store.create_user("a@example.com")
+    response = _client(user).get("/", follow_redirects=False)
+    assert response.status_code == 200
+    assert "Welcome" in response.text and "clipper_password" in response.text
+    assert "/settings#bank-cards" in response.text
+
+
+@patch("clippertv.web.settings_routes.request_first_import", return_value=True)
+def test_a_stalled_import_can_be_tried_again(start, store):
+    user = store.create_user("a@example.com")
+    store.set_clipper_credentials(user.id, "c@example.com", "pw")
+    client = _client(user)
+    # Under way already: nothing more to start.
+    client.post("/settings/clipper/retry")
+    start.assert_not_called()
+
+    store.record_fetch_failure(user.id, flag_reauth_at=None)
+    assert "Try again" in client.get("/").text
+    page = client.post("/settings/clipper/retry").text
+    start.assert_called_once_with(user.id)
+    assert "Your rides are on their way" in page
+
+    # If it can't be started, the page says so rather than waiting for it.
+    start.return_value = False
+    store.record_fetch_failure(user.id, flag_reauth_at=None)
+    assert "Try again" in client.post("/settings/clipper/retry").text
+
+
+@patch("clippertv.web.settings_routes.request_first_import", return_value=True)
+def test_a_refused_password_is_changed_not_retried(start, store):
+    user = store.create_user("a@example.com")
+    store.set_clipper_credentials(user.id, "c@example.com", "pw")
+    store.record_fetch_failure(user.id, flag_reauth_at=1)
+    page = _client(user).post("/settings/clipper/retry").text
+    start.assert_not_called()
+    assert "Update password" in page and "Try again" not in page
+
+
+def test_import_line_runs_from_today_to_2023():
+    today = date(2026, 12, 25)
+    assert _import_line(None, today)["at"] == 0
+    assert _import_line("2023-01", today)["at"] == 100
+    line = _import_line("2025-01", today)
+    assert line["at"] == 50
+    assert [s["label"] for s in line["stops"]] == [2026, 2025, 2024, 2023]
