@@ -26,10 +26,12 @@ from clippertv.analytics.news import latest_news
 from clippertv.analytics.routes import places, top_route
 from clippertv.analytics.routes import summarize as summarize_routes
 from clippertv.analytics.standings import (
+    CURRENT_DAYS,
     Racer,
     Standing,
     headline_period,
     live_month,
+    passes,
     standing,
 )
 from clippertv.analytics.streaks import headline_streaks
@@ -229,6 +231,11 @@ def dashboard_context(
     )
 
     routes = summarize_routes(route_rows)
+    # A first import's totals are only part of the picture: no places yet.
+    racing = [] if import_state(user) else people
+    race = _standings(
+        user, racing, ql, current_period, [b.period for b in counted], bike_only
+    )
     news = []
     if through and user.news_from and not import_state(user):
         months = Counter()
@@ -243,13 +250,9 @@ def dashboard_context(
             since=_local_date(user.news_from),
             through=through,
             seen=user.news_seen,
+            passes=race["passes"],
         )
 
-    # A first import's totals are only part of the picture: no places yet.
-    racing = [] if import_state(user) else people
-    race = _standings(
-        user, racing, ql, current_period, [b.period for b in counted], bike_only
-    )
     trips_chart = _activity_chart(monthly, as_of, value="count")
     trips_chart["firsts"] = [p for p, place in race["places"].items() if place.first]
 
@@ -619,7 +622,8 @@ def _standings(
 
     ``places`` has their standing in each of ``months`` and its year, where
     there is one. ``headline`` goes with ``current_period``'s ride count, and
-    ``boards`` are the month and year on the Friends tab. Transit is raced,
+    ``boards`` are the month and year on the Friends tab, and ``passes`` who
+    they changed places with this month. Transit is raced,
     or Lyft Bike (``lyft``) for a rider with nothing else, like the totals.
     """
     race: dict = {
@@ -628,6 +632,7 @@ def _standings(
         "headline": None,
         "year": None,
         "boards": [],
+        "passes": [],
     }
     today = _today()
     racers = (
@@ -653,6 +658,7 @@ def _standings(
     year = int(current_period[:4]) - current_period.endswith("-01")
     race["headline"] = headline
     race["year"] = race["places"].get(current_period[:4])
+    race["passes"] = passes(racers, today)
     race["boards"] = [b for b in (headline, place(str(year))) if b]
     return race
 
@@ -669,9 +675,11 @@ def _racers(
 
     A friend whose first import is still running isn't in it yet.
     """
-    rides = ql.monthly_rides_by_card(
-        sorted({c.account_number for _, cards in people for c in cards})
-    )
+    accounts = sorted({c.account_number for _, cards in people for c in cards})
+    rides = ql.monthly_rides_by_card(accounts)
+    # Someone current can still be in last month's race for its last days.
+    start = (today - timedelta(days=CURRENT_DAYS)).replace(day=1)
+    daily = ql.daily_rides_by_card(accounts, start)
     races = [_people_racing(people, lyft=kind) for kind in (False, True)]
     colors = _race_colors(*races)
     racers = []
@@ -680,6 +688,11 @@ def _racers(
             continue
         counts = _monthly_rides(rides, [c.account_number for c in cards])
         fetched = _fetched_day(person, cards)
+        days: Counter[date] = Counter()
+        for card in cards:
+            days.update(daily.get(card.account_number, {}))
+        # Neither what happened before they linked nor a friend's import is news.
+        began = [_local_date(t) for t in (person.linked_at, person.news_from) if t]
         racers.append(
             Racer(
                 name=name,
@@ -688,6 +701,9 @@ def _racers(
                 span=full_months(_ridden(counts), fetched, today),
                 fetched=fetched,
                 me=person.id == user.id,
+                id=person.id[:8],
+                days=days,
+                since=max(began, default=None),
             )
         )
     return racers

@@ -105,13 +105,14 @@ def _row_to_share(row) -> ComparisonShare:
         status=row[4],
         created_at=_parse_dt(row[5]),
         via_handle=row[6],
-        told=bool(row[7]),
+        accepted_at=_parse_optional_dt(row[7]),
+        told=bool(row[8]),
     )
 
 
 _SHARE_COLUMNS = (
     "id, inviter_user_id, invitee_email, invitee_user_id, status, created_at,"
-    " via_handle, told"
+    " via_handle, accepted_at, told"
 )
 
 InviteResult = Literal[
@@ -759,7 +760,7 @@ class UserStore:
         # A share in the other direction: they invited us (or we're linked).
         result = self.client.execute(
             "SELECT s.id, s.inviter_user_id, s.invitee_email, s.invitee_user_id,"
-            " s.status, s.created_at, s.via_handle, s.told"
+            " s.status, s.created_at, s.via_handle, s.accepted_at, s.told"
             " FROM comparison_shares s JOIN users u ON u.id = s.inviter_user_id"
             " WHERE lower(u.email) = ? AND s.invitee_email = ?",
             [target, _normalize_email(inviter.email)],
@@ -966,6 +967,7 @@ class UserStore:
             if asked and share.via_handle:
                 seen = friend.seen_by_asker(share.via_handle)
             theirs = [c for c in friends_cards if c.user_id == friend.id]
+            seen = seen.model_copy(update={"linked_at": share.accepted_at})
             racing[friend.id] = seen, theirs
         return [(person, theirs) for person, theirs in racing.values() if theirs]
 

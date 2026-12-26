@@ -9,8 +9,8 @@ sit out until theirs are.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
-from datetime import date
+from dataclasses import dataclass, field
+from datetime import date, timedelta
 
 from clippertv.analytics.comparison import Span
 
@@ -19,6 +19,10 @@ from clippertv.analytics.comparison import Span
 CURRENT_DAYS = 3
 # Until the data passes this day of a month, the last one's result shows.
 SETTLING_DAYS = 3
+# Passes: none in a month's first days, when places flip constantly, and later
+# only by a clear lead, so two people neck and neck don't trade them daily.
+QUIET_DAYS = 7
+CLEAR_LEAD = 2
 
 
 @dataclass(frozen=True)
@@ -31,6 +35,9 @@ class Racer:
     span: Span | None  # the complete months their data covers
     fetched: date | None  # when their rides were last brought in
     me: bool = False
+    id: str = ""  # tells two people's passes apart
+    days: Mapping[date, int] = field(default_factory=dict)  # rides, lately
+    since: date | None = None  # when they and the viewer started racing
 
     def is_current(self, today: date) -> bool:
         """Whether their rides are recent enough for the month under way."""
@@ -68,6 +75,63 @@ class Standing:
     def first(self) -> bool:
         """Whether the viewer is in first place, tied or not."""
         return self.place == "1st"
+
+
+@dataclass(frozen=True)
+class Pass:
+    """The viewer and a friend changing places in the month under way."""
+
+    month: str  # 'YYYY-MM'
+    friend: Racer
+    ahead: bool  # the viewer is the one ahead now
+    lead: int  # rides between them now
+    place: str  # the viewer's, now
+    day: date
+    before: date | None  # the last time they changed places before that
+
+
+def passes(racers: Sequence[Racer], today: date) -> list[Pass]:
+    """Who the viewer last passed, or was passed by, this month, newest first.
+
+    One for each friend at most, and only while it still holds. It's worked
+    out from the days rides were taken, not when they arrived.
+    """
+    me = _viewer(racers)
+    month = live_month(racers, today)
+    race = standing(racers, month, today) if month else None
+    if me is None or month is None or race is None:
+        return []
+    found = []
+    for friend in racers:
+        if friend.me or not friend.is_current(today):
+            continue
+        flips = _flips(me, friend, month)
+        lead = me.total(month) - friend.total(month)
+        if not flips or not lead or (friend.since and flips[-1][0] <= friend.since):
+            continue
+        day, ahead = flips[-1]
+        if ahead == (lead > 0):
+            before = flips[-2][0] if len(flips) > 1 else None
+            found.append(Pass(month, friend, ahead, abs(lead), race.place, day, before))
+    return sorted(found, key=lambda p: p.day, reverse=True)
+
+
+def _flips(me: Racer, friend: Racer, month: str) -> list[tuple[date, bool]]:
+    """Each day the lead changed hands, and whether the viewer took it."""
+    fetched = [r.fetched for r in (me, friend) if r.fetched]
+    day, gap = date.fromisoformat(f"{month}-01"), 0
+    leading: bool | None = None
+    flips = []
+    # Up to the last full day both people's rides cover.
+    while day < min(fetched) and f"{day:%Y-%m}" == month:
+        gap += me.days.get(day, 0) - friend.days.get(day, 0)
+        quiet = day.day <= QUIET_DAYS
+        if abs(gap) >= (1 if quiet else CLEAR_LEAD) and leading != (gap > 0):
+            if leading is not None and not quiet:
+                flips.append((day, gap > 0))
+            leading = gap > 0
+        day += timedelta(days=1)
+    return flips
 
 
 def live_month(racers: Sequence[Racer], today: date) -> str | None:

@@ -2,7 +2,12 @@
 
 from datetime import date
 
-from clippertv.analytics.standings import Racer, headline_period, standing
+from clippertv.analytics.standings import (
+    Racer,
+    headline_period,
+    passes,
+    standing,
+)
 
 TODAY = date(2026, 12, 25)
 
@@ -98,3 +103,69 @@ def test_places_past_the_teens():
     assert standing([me, *ahead], "2026-12", TODAY).place == "11th"
     more = [_racer(f"S{i}", {"2026-12": 200 + i}) for i in range(11)]
     assert standing([me, *ahead, *more], "2026-12", TODAY).place == "22nd"
+
+
+def _december(*rides: tuple[int, int]) -> dict[date, int]:
+    """Rides by day of December, from (day, rides)."""
+    return {date(2026, 12, day): n for day, n in rides}
+
+
+def _pass(mine, theirs, *, today=TODAY, since=None, fetched=None):
+    sam, maya = (
+        Racer(
+            name,
+            "#000000",
+            {"2026-12": sum(days.values())},
+            None,
+            fetched or today,
+            me=name == "Sam",
+            id=name,
+            days=days,
+            since=since if name == "Maya" else None,
+        )
+        for name, days in (("Sam", mine), ("Maya", theirs))
+    )
+    found = passes([sam, maya], today)
+    assert len(found) <= 1
+    return (found[0].ahead, found[0].day.day, found[0].lead) if found else None
+
+
+def test_passing_and_being_passed():
+    mine, theirs = _december((2, 1), (12, 6)), _december((3, 4))
+    assert _pass(mine, theirs) == (True, 12, 3)
+    assert _pass(theirs, mine) == (False, 12, 3)
+    # Always ahead: nobody was passed.
+    assert _pass(_december((2, 9)), theirs) is None
+
+
+def test_a_months_first_week_is_quiet():
+    mine, theirs = _december((2, 1), (6, 6)), _december((3, 4))
+    assert _pass(mine, theirs) is None
+    # The lead taken that week is the one to lose.
+    assert _pass(mine, _december((3, 4), (9, 9))) == (False, 9, 6)
+
+
+def test_a_pass_needs_a_clear_lead():
+    theirs = _december((3, 4))
+    assert _pass(_december((2, 1), (12, 4)), theirs) is None
+    assert _pass(_december((2, 1), (12, 4), (15, 1)), theirs) == (True, 15, 2)
+
+
+def test_a_pass_goes_once_it_no_longer_holds():
+    mine = _december((2, 1), (12, 5))
+    assert _pass(mine, _december((3, 4))) == (True, 12, 2)
+    assert _pass(mine, _december((3, 4), (20, 2))) is None  # tied
+    assert _pass(mine, _december((3, 4), (20, 3))) is None  # behind, by one
+    assert _pass(mine, _december((3, 4), (20, 4))) == (False, 20, 2)
+
+
+def test_passes_from_before_they_linked_are_not_news():
+    mine, theirs = _december((2, 1), (12, 6)), _december((3, 4))
+    assert _pass(mine, theirs, since=date(2026, 12, 12)) is None
+    assert _pass(mine, theirs, since=date(2026, 12, 11))
+
+
+def test_a_pass_waits_for_both_peoples_full_day():
+    mine, theirs = _december((2, 1), (25, 6)), _december((3, 4))
+    assert _pass(mine, theirs) is None
+    assert _pass(mine, theirs, today=date(2026, 12, 26)) == (True, 25, 3)
