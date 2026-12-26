@@ -1,10 +1,11 @@
 """Build the fonts the share images are drawn with (src/clippertv/share/fonts).
 
 The image renderer reads TTF files only, not the site's woff2, and needs one
-static file per weight. Also writes widths.json (advance widths in ems), which
-``share/draw.py`` uses to fit text. All three families are OFL.
+static file per weight. The recap page needs the mono one too, which goes in
+the site's static folder as woff2. Also writes widths.json (advance widths in
+ems), which ``share/draw.py`` uses to fit text. All three families are OFL.
 
-    uv run --with fonttools python scripts/build_share_fonts.py
+    uv run --with 'fonttools[woff]' python scripts/build_share_fonts.py
 """
 
 from __future__ import annotations
@@ -18,7 +19,9 @@ from fontTools import subset
 from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
 
-OUT = Path(__file__).resolve().parent.parent / "src/clippertv/share/fonts"
+ROOT = Path(__file__).resolve().parent.parent / "src/clippertv"
+OUT = ROOT / "share/fonts"
+WEB_MONO = ROOT / "web/static/jetbrains-mono-latin-700-normal.woff2"
 SOURCE = "https://raw.githubusercontent.com/google/fonts/main/ofl"
 LATIN = [*range(0x20, 0x180), *map(ord, "‘’“”–—…↔")]
 
@@ -52,6 +55,9 @@ def main() -> None:
             chr(code): round(font["hmtx"][glyph][0] / em, 4)
             for code, glyph in sorted(font.getBestCmap().items())
         }
+    mono = TTFont(OUT / "mono.ttf")
+    mono.flavor = "woff2"
+    mono.save(WEB_MONO)
     (OUT / "widths.json").write_text(json.dumps(widths, ensure_ascii=False) + "\n")
 
 

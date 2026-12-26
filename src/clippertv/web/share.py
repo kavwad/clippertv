@@ -15,7 +15,7 @@ from fastapi.responses import HTMLResponse, Response
 from clippertv.analytics.summary import covered_through
 from clippertv.config import LOCAL_TZ
 from clippertv.data.models import ClipperCard, User
-from clippertv.data.queries import QueryLayer
+from clippertv.data.queries import Freshness, QueryLayer
 from clippertv.derive.modes import LYFT_BIKE
 from clippertv.share.build import ShareData
 from clippertv.share.draw import to_png
@@ -25,6 +25,14 @@ from clippertv.web.templating import local_date, make_templates
 
 router = APIRouter()
 templates = make_templates()
+
+
+def last_day_covered(fresh: Freshness, latest: str | None) -> date:
+    """The last day a rider's data covers; ``latest`` is their newest ride's."""
+    newest = date.fromisoformat(latest) if latest else None
+    if fresh.as_of:
+        return covered_through(local_date(fresh.as_of), newest)
+    return newest or datetime.now(LOCAL_TZ).date()
 
 
 def share_data(
@@ -43,11 +51,7 @@ def share_data(
         # Totals and streaks are transit, as on the dashboard.
         latest = fresh.newest_transit_ride
         counted = [c.account_number for c in cards if c.kind != "lyft"]
-    newest = date.fromisoformat(latest) if latest else None
-    if fresh.as_of:
-        today = covered_through(local_date(fresh.as_of), newest)
-    else:
-        today = newest or datetime.now(LOCAL_TZ).date()
+    today = last_day_covered(fresh, latest)
 
     def rides_between(start: date, end: date) -> int:
         return ql.totals_by_group([(counted, start, end)])[0][0]

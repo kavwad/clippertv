@@ -1,0 +1,34 @@
+{# The season recap (web/recap.py): a card at a time, turned by recap.js. #}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#061319">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Previously on ClipperTV: {{ year }}</title>
+    <link rel="icon" href="{{ static('favicon.svg') }}" type="image/svg+xml">
+    <link rel="stylesheet" href="{{ static('recap.css') }}">
+    <script defer src="{{ static('recap.js') }}"></script>
+</head>
+<body>
+<main id="stage" data-year="{{ year }}">
+    <h1 class="visually-hidden">Your {{ year }} on ClipperTV</h1>
+    {% for card in cards %}
+    <section data-card="{{ card.id }}" aria-label="{{ card.title }}" style="--top: {{ card.art.top }}; --bottom: {{ card.art.bottom }}"
+        {%- if card.shareable %} data-share{% endif %}{% if card.art.dark %} data-dark{% endif %}{% if card.art.dark_foot %} data-dark-foot{% endif %}{% if loop.first %} class="on"{% endif %}>
+        <svg viewBox="0 0 1080 1920"><rect width="1080" height="1880" fill="{{ card.art.top }}"/>{{ card.art.body|safe }}</svg>
+    </section>
+    {% endfor %}
+    <button type="button" class="turn" id="back" aria-label="Back"></button>
+    <button type="button" class="turn" id="next" aria-label="Next"></button>
+    <div id="line" aria-hidden="true">{% for _ in cards %}<i></i>{% endfor %}</div>
+    <a id="close" href="/" aria-label="Close" title="Close"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></svg></a>
+    <div id="foot">
+        <span id="hint">Tap to start</span>
+        <button type="button" id="again" hidden>Start over</button>
+        <button type="button" id="share" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 15V3m-4.5 4.5L12 3l4.5 4.5M8 11H5v10h14V11h-3"/></svg><span>Share</span></button>
+    </div>
+</main>
+</body>
+</html>
