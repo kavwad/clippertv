@@ -69,12 +69,17 @@ def share_data(
 
 
 @router.get("/partials/share", response_class=HTMLResponse)
-def share_dialog(request: Request, data: ShareData = Depends(share_data)):
-    """What the rider can share, for the dashboard's share dialog."""
+def share_dialog(
+    request: Request,
+    key: str | None = Query(None, max_length=120),
+    data: ShareData = Depends(share_data),
+):
+    """What the rider can share, for the dashboard's share dialog. ``key`` is the
+    image it opens at, offered even when it's a line that wouldn't make the list."""
     return templates.TemplateResponse(
         request,
         "partials/share.html",
-        {"groups": data.groups(), "named": data.name is not None},
+        {"groups": data.groups(key), "named": data.name is not None},
     )
 
 

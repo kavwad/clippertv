@@ -89,6 +89,24 @@ def test_lines_on_offer_never_name_a_station_pair():
     assert "6" in _text(data.svg("line:2026:AC Transit:6"))
 
 
+def test_line_list_is_short_with_lyft_bike_last():
+    rows = [_row("AC Transit", "2026-01", 20 - n, route=str(n)) for n in range(1, 9)]
+    rows += [_row("Lyft Bike", f"{y}-01", 99) for y in (2025, 2026)]
+    rows.append(_row("BART", "2025-01", 1))
+    data, _ = _data(rows)
+
+    def keys(asked=None):
+        groups = data.groups(asked)
+        return [c.key for g in groups if g.kind == "line" for c in g.choices]
+
+    top = [f"line:2026:AC Transit:{n}" for n in range(1, 6)]
+    rest = ["line:2025:BART", "line:2026:Lyft Bike", "line:2025:Lyft Bike"]
+    assert keys() == top + rest
+    # The dashboard's icon for a line further down still opens at it.
+    assert keys("line:2026:AC Transit:8") == [*top, "line:2026:AC Transit:8", *rest]
+    assert keys("line:2026:AC Transit:2") == keys("nope") == top + rest
+
+
 def test_short_runs_are_not_offered_as_streaks():
     data, _ = _data(TWO_YEARS, [date(2026, 11, 2), date(2026, 11, 3)])
     assert "streak" not in [g.kind for g in data.groups()]
