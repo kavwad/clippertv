@@ -4,7 +4,7 @@
 <div class="tab-content" id="annual">
     <h3 class="table-heading heading-split"><span>Rides by mode</span>{% if yearly_trips.data %}{{ share_icon("rides:" ~ yearly_trips.data[0].period, "a year") }}{% endif %}</h3>
     <div class="table-container">
-        {{ render_table(yearly_trips) }}
+        {{ render_table(yearly_trips, race.places) }}
     </div>
 
     <h3 class="table-heading">Spending by mode</h3>
@@ -16,7 +16,7 @@
 <div class="tab-content" id="monthly">
     <h3 class="table-heading heading-split"><span>Rides by mode</span>{% if monthly_trips.data %}{{ share_icon("rides:" ~ monthly_trips.data[0].period, "a month") }}{% endif %}</h3>
     <div class="table-container">
-        {{ render_table(monthly_trips) }}
+        {{ render_table(monthly_trips, race.places) }}
     </div>
 
     <h3 class="table-heading">Spending by mode</h3>

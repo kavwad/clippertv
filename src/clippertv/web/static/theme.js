@@ -11,6 +11,9 @@ const appearance = (() => {
         document.querySelectorAll('[data-swatch]').forEach(el => {
             el.style.backgroundColor = seriesColor(el.dataset.swatch);
         });
+        document.querySelectorAll('[data-rider]').forEach(el => {
+            el.style.setProperty('--rider', seriesColor(el.dataset.rider));
+        });
     }
 
     function apply() {
@@ -43,5 +46,5 @@ const appearance = (() => {
         });
         updateSwatches();
     });
-    return { seriesColor };
+    return { seriesColor, updateSwatches };
 })();

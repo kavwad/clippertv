@@ -94,6 +94,40 @@ function destroyChart(name) {
     }
 }
 
+// "1st" over each month the rider won among friends, in the page's place tag
+// (.place in style.css). Months too narrow for the word get a bare flag.
+const firstFlags = {
+    id: 'firstFlags',
+    afterDatasetsDraw(chart, _args, { firsts }) {
+        if (!firsts?.length) return;
+        const { ctx, scales } = chart;
+        const pitch = scales.x.width / chart.data.labels.length;
+        const [width, height, size] = pitch >= 46 ? [32, 18, 15] : [21, 13, 11];
+        const worded = pitch >= width + 2;
+        for (const i of firsts) {
+            const bars = chart.getSortedVisibleDatasetMetas()
+                .filter(meta => meta.stack === 'transit' && chart.data.datasets[meta.index].data[i])
+                .map(meta => meta.data[i]);
+            if (!bars.length) continue;
+            const [w, h] = worded ? [width, height] : [bars[0].width, 5];
+            ctx.save();
+            ctx.translate(bars[0].x, Math.min(...bars.map(bar => bar.y)) - 4 - h / 2);
+            ctx.transform(1, 0, -.21, 1, 0, 0);
+            ctx.fillStyle = '#ffad2b';
+            ctx.fillRect(-w / 2, -h / 2, w, h);
+            if (worded) {
+                ctx.fillStyle = '#102f37';
+                ctx.font = `800 ${size}px "Barlow Condensed", sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'alphabetic';
+                const { actualBoundingBoxAscent: tall } = ctx.measureText('1ST');
+                ctx.fillText('1ST', 0, tall / 2);
+            }
+            ctx.restore();
+        }
+    }
+};
+
 // API labels are English abbreviated months followed by a four-digit year.
 function monthIndex(label) {
     const [month, year] = label.split(' ');
@@ -146,6 +180,7 @@ function loadCharts() {
             series.hidden = hiddenSeries.get(series.label)
                 ?? (series.stack === 'bike' && transit);
         });
+        const firsts = (source.firsts || []).map(p => periods.indexOf(p)).filter(i => i >= 0);
         const sideBar = datasets.some(series => series.stack === 'bike');
         const animation = matchMedia('(prefers-reduced-motion: reduce)').matches ? false : { duration: 320 };
 
@@ -156,8 +191,10 @@ function loadCharts() {
         charts.activity = new Chart(canvas, {
             type: 'bar',
             data: { labels, datasets },
+            plugins: [firstFlags],
             options: {
                 maintainAspectRatio: false,
+                layout: { padding: { top: firsts.length ? 22 : 0 } },
                 animation: quiet ? false : animation,
                 datasets: { bar: { borderRadius: 2, maxBarThickness: 42, categoryPercentage: sideBar ? .82 : .71, barPercentage: sideBar ? 1 : .9 } },
                 interaction: { mode: 'index', intersect: false },
@@ -177,6 +214,7 @@ function loadCharts() {
                     event.native.target.style.cursor = active.length ? 'pointer' : 'default';
                 },
                 plugins: {
+                    firstFlags: { firsts },
                     legend: {
                         position: 'bottom', align: 'center',
                         onClick(event, item, legend) {
@@ -202,6 +240,7 @@ function loadCharts() {
                                     + format(transit.reduce((sum, item) => sum + item.raw, 0))];
                                 const chart = items[0].chart;
                                 const index = items[0].dataIndex;
+                                if (firsts.includes(index)) lines.push('1st among friends');
                                 chart.data.datasets.forEach((set, k) => {
                                     const value = set.data[index];
                                     if (set.stack === 'bike' && value && chart.isDatasetVisible(k)) {
@@ -544,6 +583,37 @@ document.body.addEventListener('click', function(event) {
     if (pinned) scrollBy({ top: tabsOffset(tabGroup), behavior: 'instant' });
 });
 
+// The Friends tab's standings, for the month or the year.
+function showBoard(key) {
+    const boards = [...document.querySelectorAll('[data-board-for]')];
+    if (!boards.some(board => board.dataset.boardFor === key)) return;
+    boards.forEach(board => { board.hidden = board.dataset.boardFor !== key; });
+    document.querySelectorAll('[data-board]').forEach(btn => {
+        btn.setAttribute('aria-pressed', String(btn.dataset.board === key));
+    });
+}
+
+document.body.addEventListener('click', event => {
+    const btn = event.target.closest('[data-board]');
+    if (btn) {
+        showBoard(btn.dataset.board);
+        return;
+    }
+    // A place elsewhere on the page opens the standings it comes from.
+    const link = event.target.closest('[data-open-race]');
+    if (!link) return;
+    const tabGroup = document.getElementById('dataTabs');
+    showBoard(link.dataset.openRace);
+    switchTab(tabGroup.id, 'comparison');
+    // The chart is still loading: keep room for it, or the page is too short
+    // to scroll the tabs to the top.
+    tabGroup.style.minHeight = '100vh';
+    loadComparisonChart();
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    tabGroup.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+    tabGroup.querySelector('[data-tab="comparison"]').focus({ preventScroll: true });
+});
+
 // How far the tabs' own place in the page is from the top of the screen.
 function tabsOffset(tabGroup) {
     return tabGroup.getBoundingClientRect().top + tabGroup.clientTop
@@ -564,7 +634,7 @@ const LIVE_PARTS = [
     '#import-done', '.panorama .eyebrow', '.panorama h1', '.panorama .totals', '.summary',
     '#rides .rides-header', '#rides .ride-filters', '#rides .rides-total',
     '#rides .ride-passes', '#rides .ride-list',
-    '#table-tabs', '#routes',
+    '#table-tabs', '#routes', '#standings',
 ];
 // Each part as the server last sent it, before clicks and scripts changed it.
 const sentParts = new Map();
@@ -609,6 +679,15 @@ function keepState(from, to) {
     pairs('.tab-content').forEach(([a, b]) => {
         b.classList.toggle('active', a.classList.contains('active'));
     });
+    const board = from.querySelector('[data-board][aria-pressed="true"]')?.dataset.board;
+    if (board && to.querySelector(`[data-board="${board}"]`)) {
+        to.querySelectorAll('[data-board]').forEach(btn => {
+            btn.setAttribute('aria-pressed', String(btn.dataset.board === board));
+        });
+        to.querySelectorAll('[data-board-for]').forEach(el => {
+            el.hidden = el.dataset.boardFor !== board;
+        });
+    }
     pairs('details').forEach(([a, b]) => { b.open = a.open; });
     pairs('.ride').forEach(([a, b]) => {
         if (!a.classList.contains('is-open') || a.textContent !== b.textContent) return;
@@ -653,6 +732,7 @@ function swapPart(old, next) {
     const to = line?.style.getPropertyValue('--at');
     if (from) line?.style.setProperty('--at', from);
     old.replaceWith(next);
+    appearance.updateSwatches();
     if (from && line) {
         // The train runs on from where it was.
         line.getBoundingClientRect();
@@ -745,6 +825,7 @@ async function updateDashboard() {
         }
         Object.keys(charts).forEach(destroyChart);
         content.replaceChildren(...next.childNodes);
+        appearance.updateSwatches();
         ridesUrl = null;
         ridesExtended = false;
         rememberParts();
@@ -962,6 +1043,8 @@ if (window.Chart) {
     setUpCharts();
     loadCharts();
 }
+// Canvas text doesn't wait for a font the way the page does.
+document.fonts?.load('800 15px "Barlow Condensed"').then(() => charts.activity?.draw());
 animateHeroNumbers();
 bindScrollParallax();
 bindScrollReveals();

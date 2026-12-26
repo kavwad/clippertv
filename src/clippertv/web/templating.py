@@ -64,6 +64,11 @@ def short_date(iso_day: str) -> str:
     return f"{day:%b} {day.day}, {day.year}"
 
 
+def month_name(period: str) -> str:
+    """'2026-12' -> 'December'."""
+    return f"{date.fromisoformat(f'{period}-01'):%B}"
+
+
 _SHORT_AGENCY = {
     "San Francisco Bay Ferry": "SF Bay Ferry",
     "Golden Gate Transit": "Golden Gate",
@@ -117,6 +122,7 @@ def make_templates() -> Jinja2Templates:
     templates.env.globals["public_url"] = (  # ty: ignore[invalid-assignment]
         EnvConfig.APP_URL.rstrip("/")
     )
+    templates.env.globals["month_name"] = month_name  # ty: ignore[invalid-assignment]
     templates.env.globals["preview"] = EnvConfig.PREVIEW  # ty: ignore[invalid-assignment]
     templates.env.globals["config_color"] = (  # ty: ignore[invalid-assignment]
         config.transit_categories.get_color

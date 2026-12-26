@@ -1,9 +1,11 @@
-{% macro render_table(table_data) %}
+{# With ``places`` (standings by period), a Race column says where the rider came. #}
+{% macro render_table(table_data, places=None) %}
 <table>
     <thead>
         <tr>
             {% for col in table_data.columns %}
             <th>{{ col }}</th>
+            {% if loop.first and places %}<th class="col-race">Race</th>{% endif %}
             {% endfor %}
         </tr>
     </thead>
@@ -11,6 +13,10 @@
         {% for row in table_data.data %}
         <tr>
             <td>{{ row.label }}</td>
+            {% if places %}
+            {% set race = places.get(row.period) %}
+            <td class="col-race">{% if race %}<span{% if race.first %} class="place"{% endif %} title="{{ race.gap }}">{{ race.place }}</span>{% else %}-{% endif %}</td>
+            {% endif %}
             {% for col in table_data.columns[1:] %}
             {% set value = row[col] if row[col] is defined else '-' %}
             <td>{% if value != '-' and row.period %}<button type="button" class="cell-link" data-rides="{{ {'period': row.period, 'category': col}|urlencode }}" title="{{ col }} rides, {{ row.label }}">{{ value }}</button>{% else %}{{ value }}{% endif %}</td>

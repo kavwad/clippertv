@@ -22,6 +22,13 @@ from clippertv.analytics.comparison import (
 )
 from clippertv.analytics.routes import summarize as summarize_routes
 from clippertv.analytics.routes import top_route
+from clippertv.analytics.standings import (
+    Racer,
+    Standing,
+    headline_period,
+    live_month,
+    standing,
+)
 from clippertv.analytics.streaks import headline_streaks
 from clippertv.analytics.summary import (
     compare_totals,
@@ -57,9 +64,15 @@ def user_accounts(cards: list[ClipperCard] = Depends(visible_cards)) -> list[str
 
 
 def _dashboard_context(
-    user: User, cards: list[ClipperCard], ql: QueryLayer, fresh: Freshness
+    user: User,
+    cards: list[ClipperCard],
+    ql: QueryLayer,
+    fresh: Freshness,
+    people: list[tuple[User, list[ClipperCard]]],
 ) -> dict:
     """Build template context for the authenticated user.
+
+    ``people`` are the user and their friends, or nobody without friends.
 
     Everything the page shows is rendered into it, charts' data, the rides
     panel and the tables included, so it loads in one request. Each query
@@ -209,14 +222,21 @@ def _dashboard_context(
         through or _iso_date(recent_date) or datetime.now(LOCAL_TZ).date(),
     )
 
+    race = _standings(
+        user, people, ql, current_period, [b.period for b in counted], bike_only
+    )
+    trips_chart = _activity_chart(monthly, as_of, value="count")
+    trips_chart["firsts"] = [p for p, place in race["places"].items() if place.first]
+
     return {
         **base,
         **panel_context(user, cards, ql, buckets=raw_monthly),
         **_table_context(user, raw_monthly),
         "charts": {
-            "trips": _activity_chart(monthly, as_of, value="count"),
+            "trips": trips_chart,
             "costs": _activity_chart(monthly, as_of, value="fare"),
         },
+        "race": race,
         "stats": stats_dict,
         # Someone with only Lyft Bike rides gets "Name's rides", not "transit".
         "bike_only": bike_only,
@@ -252,7 +272,11 @@ def dashboard(
     accounts = [c.account_number for c in shown]
     fresh = ql.freshness(accounts)
     ql = ql.snapshot(fresh.rebuilt)
-    ctx = _dashboard_context(user, shown, ql, fresh)
+    # A first import's totals are only part of the picture: no places yet.
+    people = (
+        [] if import_state(user) else store.get_comparison_cards(user.id, alone=False)
+    )
+    ctx = _dashboard_context(user, shown, ql, fresh, people)
     ctx["user"] = user
     if ctx["stats"] is None:
         # Hidden cards count: "no rides found" is only for an account without.
@@ -406,11 +430,112 @@ def get_comparison_data(
     if (transit.viewer_rode or bike.viewer_rode) and not (transit.own or bike.own):
         # Their first month isn't over: there is nothing to compare yet.
         return {"labels": [], "datasets": [], "bike": {"labels": [], "datasets": []}}
-    colors: dict[str, str] = {}
+    colors = _race_colors(transit.counts, bike.counts)
     return {
         **_race_chart(transit, viewer_window(transit.own, bike.own), colors),
         "bike": _race_chart(bike, viewer_window(bike.own, transit.own), colors),
     }
+
+
+def _race_colors(*races: Iterable[str]) -> dict[str, str]:
+    """A color for everyone in these races, the same one in each."""
+    names = dict.fromkeys(name for race in races for name in race)
+    return {name: rider_color(i) for i, name in enumerate(names)}
+
+
+def _standings(
+    user: User,
+    people: list[tuple[User, list[ClipperCard]]],
+    ql: QueryLayer,
+    current_period: str,
+    months: Iterable[str],
+    lyft: bool,
+) -> dict:
+    """Where the rider stands among friends, for each spot that says so.
+
+    ``places`` has their standing in each of ``months`` and its year, where
+    there is one. ``headline`` goes with ``current_period``'s ride count, and
+    ``boards`` are the month and year on the Friends tab. Transit is raced,
+    or Lyft Bike (``lyft``) for a rider with nothing else, like the totals.
+    """
+    race: dict = {
+        "friends": len(people) > 1,
+        "places": {},
+        "headline": None,
+        "year": None,
+        "boards": [],
+    }
+    today = _today()
+    racers = _racers(user, people, ql, lyft=lyft, today=today) if people else []
+    if len(racers) < 2:
+        return race
+
+    def place(period: str) -> Standing | None:
+        return standing(racers, period, today)
+
+    headline = place(headline_period(racers, current_period, today))
+    under_way = live_month(racers, today)
+    for month in sorted(set(months)):
+        # Too early to call: the headline still has last month's result.
+        early = month == under_way != headline_period(racers, month, today)
+        if not early and (found := place(month)):
+            race["places"][month] = found
+    for year in sorted({m[:4] for m in months}):
+        if found := place(year):
+            race["places"][year] = found
+    # In January this year is the same race as this month: show last year's.
+    year = int(current_period[:4]) - current_period.endswith("-01")
+    race["headline"] = headline
+    race["year"] = race["places"].get(current_period[:4])
+    race["boards"] = [b for b in (headline, place(str(year))) if b]
+    return race
+
+
+def _racers(
+    user: User,
+    people: list[tuple[User, list[ClipperCard]]],
+    ql: QueryLayer,
+    *,
+    lyft: bool,
+    today: date,
+) -> list[Racer]:
+    """Everyone in one race (see ``_race``), the viewer first if they're in it.
+
+    A friend whose first import is still running isn't in it yet.
+    """
+    rides = ql.monthly_rides_by_card(
+        sorted({c.account_number for _, cards in people for c in cards})
+    )
+    races = [_people_racing(people, lyft=kind) for kind in (False, True)]
+    colors = _race_colors(*races)
+    racers = []
+    for name, (person, cards) in races[lyft].items():
+        if import_state(person):
+            continue
+        counts = _monthly_rides(rides, [c.account_number for c in cards])
+        fetched = _fetched_day(person, cards)
+        racers.append(
+            Racer(
+                name=name,
+                color=colors[name],
+                rides=dict(counts),
+                span=full_months(_ridden(counts), fetched, today),
+                fetched=fetched,
+                me=person.id == user.id,
+            )
+        )
+    return racers
+
+
+def _people_racing(
+    people: list[tuple[User, list[ClipperCard]]], *, lyft: bool
+) -> dict[str, tuple[User, list[ClipperCard]]]:
+    """By chart label, the people with cards for this race, and those cards."""
+    racing: dict[str, tuple[User, list[ClipperCard]]] = {}
+    for person, cards in people:
+        if kept := [c for c in cards if (c.kind == "lyft") == lyft]:
+            racing[_rider_label(person, racing)] = person, kept
+    return racing
 
 
 @dataclasses.dataclass(frozen=True)
@@ -435,18 +560,14 @@ def _race(
     Transit and Lyft Bike are raced apart: only transit cards count, or with
     ``lyft`` only Lyft Bike ones.
     """
-    people = [
-        (person, kept)
-        for person, cards in people
-        if (kept := [c for c in cards if (c.kind == "lyft") == lyft])
-    ]
+    racing = _people_racing(people, lyft=lyft)
     today = _today()
     counts: dict[str, list[tuple[str, int]]] = {}
     spans: dict[str, Span] = {}
     # Alone, transit compares the rider's own cards (one Lyft Bike card each).
     # A card's line ends with its last ride: it may have been replaced.
-    if not lyft and [u.id for u, _ in people] == [user.id]:
-        [(_, cards)] = people
+    if not lyft and [u.id for u, _ in racing.values()] == [user.id]:
+        [(_, cards)] = racing.values()
         card_accounts: dict[str, list[str]] = defaultdict(list)
         for card in cards:
             card_accounts[card.card_name].append(card.account_number)
@@ -459,8 +580,7 @@ def _race(
         return _Race(counts, spans if own else {}, own, bool(every))
 
     own, viewer_rode = None, False
-    for rider_user, cards in people:
-        label = _rider_label(rider_user, counts)
+    for label, (rider_user, cards) in racing.items():
         counts[label] = _monthly_rides(rides, [c.account_number for c in cards])
         ridden = _ridden(counts[label])
         span = full_months(ridden, _fetched_day(rider_user, cards), today)
@@ -501,11 +621,11 @@ def _fetched_day(user: User, cards: list[ClipperCard]) -> date | None:
 
 
 def _race_chart(race: _Race, window: Span | None, colors: dict[str, str]) -> dict:
-    """One race's labels and datasets for Chart.js; ``colors`` is shared."""
+    """One race's labels and datasets for Chart.js."""
     periods, series = align_riders(race.counts, race.spans, window)
     datasets = []
     for name, data in series.items():
-        color = colors.setdefault(name, rider_color(len(colors)))
+        color = colors[name]
         datasets.append(
             {
                 "label": name,

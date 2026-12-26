@@ -1,0 +1,32 @@
+{# Friends tab: everyone's place this month and this year. #}
+{% from "partials/_race.html" import place_tag %}
+<div id="standings">
+    {% if race.boards %}
+    <div class="standings-head">
+        <h3 class="table-heading">Standings</h3>
+        <div class="metrics" role="group" aria-label="Standings for">
+            {% for b in race.boards %}
+            {% set key = "year" if b.period|length == 4 else "month" %}
+            <button type="button" data-board="{{ key }}" aria-pressed="{{ "true" if loop.first else "false" }}">{{ b.period if key == "year" else month_name(b.period) }}</button>
+            {% endfor %}
+        </div>
+    </div>
+    {% for b in race.boards %}
+    <div class="board" data-board-for="{{ "year" if b.period|length == 4 else "month" }}"{% if not loop.first %} hidden{% endif %}>
+        <ol class="lanes">
+            {% for row in b.rows %}
+            <li class="lane{% if row.me %} is-me{% endif %}" data-rider="{{ row.color }}" style="--rider: {{ row.color }}; --at: {{ row.share|round(4) }}">
+                <span class="lane-place">{% if row.me %}{{ place_tag(row) }}{% else %}{{ row.place }}{% endif %}</span>
+                <span class="lane-name" title="{{ row.name }}">{{ row.name }}</span>
+                <span class="lane-track" aria-hidden="true"><i></i></span>
+                <span class="lane-count">{{ "{:,}".format(row.rides) }}<span class="visually-hidden"> {{ "ride" if row.rides == 1 else "rides" }}</span></span>
+            </li>
+            {% endfor %}
+        </ol>
+        {% if b.sitting_out %}
+        <p class="text-muted fine-print">Sitting out until their rides are up to date: {{ b.sitting_out|join(", ") }}.</p>
+        {% endif %}
+    </div>
+    {% endfor %}
+    {% endif %}
+</div>

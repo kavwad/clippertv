@@ -794,15 +794,19 @@ class UserStore:
         return views
 
     def get_comparison_cards(
-        self, user_id: str
+        self, user_id: str, *, alone: bool = True
     ) -> list[tuple[User, list[ClipperCard]]]:
         """The viewer plus users linked with them, each with their cards.
 
         The viewer comes first, then linked users in the order they linked.
         Users without cards are omitted, and hidden cards are left out. Nobody
-        else is ever included. Three round trips, however many friends.
+        else is ever included. Three round trips, however many friends. With
+        ``alone`` False, someone with no friends gets [] after the first.
         """
-        linked = {user_id: None, **dict(self._linked_users(user_id))}
+        friends = dict(self._linked_users(user_id))
+        if not friends and not alone:
+            return []
+        linked = {user_id: None, **friends}
         users = self._users_by("id", linked)
         marks = ", ".join("?" * len(linked))
         rows = self.client.execute(
