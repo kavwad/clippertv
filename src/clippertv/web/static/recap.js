@@ -17,7 +17,6 @@ let settled;
 function show(index) {
     at = Math.min(cards.length - 1, Math.max(0, index));
     const card = cards[at];
-    const last = at === cards.length - 1;
     cards.forEach(c => c.classList.toggle('on', c === card));
     stops.forEach((stop, i) => {
         stop.className = i === at ? 'now' : i > at ? 'ahead' : '';
@@ -25,9 +24,7 @@ function show(index) {
     byId('line').style.setProperty('--at', `${at / (cards.length - 1) * 100}%`);
     stage.classList.toggle('dark', 'dark' in card.dataset);
     stage.classList.toggle('dark-foot', 'darkFoot' in card.dataset);
-    byId('again').hidden = !last;
-    byId('hint').textContent = at === 0 ? 'Tap to start'
-        : last || 'share' in card.dataset ? '' : 'Just for you';
+    byId('onward').classList.toggle('gone', at > 0);
     history.replaceState(null, '', at ? '#' + card.dataset.card : location.pathname);
 
     clearTimeout(settled);
@@ -86,13 +83,12 @@ share.addEventListener('click', async () => {
     navigator.share(sending).catch(error => {
         // They closed it, or the image took too long and the tap no longer
         // counts: it's in hand now, so the next one works.
-        if (error.name === 'NotAllowedError') ready(id, 'Ready. Share');
+        if (error.name === 'NotAllowedError') ready(id, 'Share');
     });
 });
 
 byId('next').addEventListener('click', () => show(at + 1));
 byId('back').addEventListener('click', () => show(at - 1));
-byId('again').addEventListener('click', () => show(0));
 addEventListener('keydown', event => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === 'ArrowRight') show(at + 1);

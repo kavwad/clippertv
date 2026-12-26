@@ -46,8 +46,13 @@ body {
     background: #061319;
 }
 
+/* Each family is one weight. Asked for bolder, a browser fakes it, and Safari's
+   fake is wider too: words then run past what share/draw.py measured. */
 text {
+    font-weight: 400;
+    font-synthesis: none;
     font-variant-ligatures: none;
+    text-rendering: geometricPrecision;
 }
 
 text[font-family="Share Text"] {
@@ -257,10 +262,18 @@ section svg {
     margin-left: auto;
 }
 
-#foot #again {
-    padding: 0;
-    background: none;
-    color: inherit;
+/* On the opening card: there's more this way. */
+#onward {
+    width: 30px;
+    height: 30px;
+    margin-left: auto;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+}
+
+#onward.gone {
+    display: none;
 }
 
 #share:disabled {

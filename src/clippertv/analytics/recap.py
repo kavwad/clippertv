@@ -456,9 +456,7 @@ def transit_type(
         )
     if score < 1:
         return regular
-    note: tuple[str, ...] = (f"That’s {lit:,} of your {total:,} rides.",)
-    if lit == total:
-        note = ("Every single one.",)
+    note: tuple[str, ...] = ()
     if sign == "OWL":
         last = max(rides, key=lambda r: ((r.ts.hour - 4) % 24, r.ts.minute))
         note = _when("latest", last)

@@ -32,6 +32,7 @@ from clippertv.share.cards import (
     lay_track,
     numbered_stop,
     owner,
+    wrap,
 )
 from clippertv.share.draw import (
     CREAM,
@@ -450,6 +451,12 @@ def _top_color(top: Top) -> str:
     )
 
 
+def _two_lines(name: str, size: float, room: float) -> tuple[list[str], float]:
+    """A line's name on one line or two, with no dash left at the break."""
+    lines, size = wrap(name, size, room)
+    return [line.removeprefix("- ").removesuffix(" -") for line in lines], size
+
+
 def _line(r: Recap) -> Card:
     top = r.top
     background = poster_color(_top_color(top))
@@ -461,10 +468,10 @@ def _line(r: Recap) -> Card:
     head = (top.code or top.system).upper()
     room = IN - _wide(number, number_size) - 50
     size = _fit(head, 640 if top.code else 330, room)
-    if not top.code and size < 170:
+    if size < 170:
         # A long name gets the full width, under the number.
         size = _fit(head, 330, IN)
-        y = 640 + size * CAP
+        y = 600 + size * CAP
     else:
         y = max(260 + size * CAP, 480)
     body = [
@@ -485,10 +492,26 @@ def _line(r: Recap) -> Card:
         ),
     ]
     if top.code:
-        body.append(_an(2, _words(M, y + 84, f"{top.system} {top.code}", 46, soft)))
+        body.append(_an(2, _words(M, y + 84, top.system, 46, soft)))
         if top.name:
-            name = top.name.upper()
-            body.append(_an(2, _big(M - 2, y + 182, name, _fit(name, 104, IN), ink)))
+            lines, name_size = _two_lines(top.name.upper(), 104, IN)
+            if len(lines) > 1:  # and clear of the track
+                name_size = min(name_size, 84, (912 - y) / 1.6)
+            body.append(
+                _an(
+                    2,
+                    "".join(
+                        _big(
+                            M - 2,
+                            y + 108 + (i + 1) * name_size * 0.9 - name_size * 0.2,
+                            line,
+                            name_size,
+                            ink,
+                        )
+                        for i, line in enumerate(lines)
+                    ),
+                )
+            )
     track = WHITE if light else CREAM
     laid = lay_track(top.rides, 1080, 1600)
     body.append(
@@ -561,7 +584,7 @@ def _systems(r: Recap) -> Card:
                 tile_x + 20,
                 y + high - 24,
                 name,
-                _fit(name, 44, wide - 40),
+                _fit(name, 44, wide - 48),
                 readable_on(color) if on else "#6f7f79",
             )
         )
@@ -656,9 +679,6 @@ def _miles(r: Recap) -> Card:
             )
         name = next(iter(ferries)).upper() if len(ferries) == 1 else "FERRIES"
         body.append(_an(5, miles(1640, name, sum(ferries.values()), CREAM)))
-    names = [op for op, _ in trains] + (["ferries"] if ferries else [])
-    note = f"Counts {_and(names)}, where Clipper knows both ends of a ride."
-    body.append(_words(M, 1704, note, 31, CREAM))
     return _card(SKY, "".join(body), GOLD_FOOT, WATER)
 
 
@@ -753,7 +773,9 @@ def _bill(r: Recap) -> Card:
             ' stroke-dasharray="12 10"/>'
         )
 
-    dates = f"January 1 to {_day(r.through)}, {r.year}"
+    dates = str(r.year)
+    if r.through < date(r.year, 12, 31):
+        dates = f"January 1 to {_day(r.through)}, {r.year}"
     paper = [
         _big(W / 2, 140, "CLIPPERTV", 96, INK, anchor="middle"),
         label(
@@ -863,58 +885,30 @@ def _race(r: Recap) -> Card:
     if not any(row.me for row in lanes):
         lanes = [*lanes[:-1], next(row for row in race.rows if row.me)]
     most = max(row.rides for row in race.rows) or 1
-    small = len(lanes) > 4
-    pitch = 700 / (len(lanes) - 1) if small else 205
-    dot = 46 if small else 58
-    start, finish = M + 10, R - 70
+    pitch = min(190, 800 / (len(lanes) - 1))
+    # A name and a count, each to its margin, over a line as long as the count.
+    start, finish = M + 8, R - 8
     for i, row in enumerate(lanes):
-        y = 900 + i * pitch - (40 if small else 0)
-        end = start + dot + (finish - start - dot) * row.rides / most
+        y = 850 + i * pitch
+        end = start + (finish - start) * row.rides / most
         # Gold is the rider's own.
         theirs = MINT if row.color == RIVAL_GOLD else row.color
-        color = GOLD if row.me else theirs
+        color, ink = (GOLD, GOLD) if row.me else (theirs, CREAM)
+        rides = f"{row.rides:,}"
+        room = IN - _wide(rides, 64) - 40
         name = "YOU" if row.me else row.name.upper()
-        name_size = _fit(name, 54 if small else 74, IN - 100)
+        rail = f'<path d="M{start} {y + 36:.0f}H'
+        ends = 'stroke-width="16" stroke-linecap="round"/>'
         body.append(
             _an(
                 2 + i * 0.6,
-                _big(M, y - dot - 8, name, name_size, GOLD if row.me else CREAM),
+                _big(M - 2, y, name, _fit(name, 64, room), ink)
+                + _big(R, y, rides, 64, ink, anchor="end"),
             )
-            + f'<path d="M{start} {y:.0f}H{finish}" stroke="#1d3d4b" stroke-width="20"'
-            ' stroke-linecap="round"/><path class="draw slow" pathLength="1"'
-            f' d="M{start} {y:.0f}H{end:.0f}" stroke="{color}"'
-            ' stroke-width="20" stroke-linecap="round"/>'
+            + f'{rail}{finish}" stroke="#1d4a50" {ends}'
+            + rail.replace("<path", '<path class="draw slow" pathLength="1"')
+            + f'{end:.0f}" stroke="{color}" {ends}'
         )
-        rides = f"{row.rides:,}"
-        body.append(
-            _an(
-                6 + i * 0.4,
-                f'<circle cx="{end:.0f}" cy="{y:.0f}" r="{dot}" fill="{color}"'
-                f' stroke="{TEAL}" stroke-width="10"/>'
-                + _big(
-                    end,
-                    y + dot * 0.33,
-                    rides,
-                    _fit(rides, dot * 0.93, dot * 1.5),
-                    readable_on(color),
-                    anchor="middle",
-                ),
-                "pop",
-            )
-        )
-    body.append(
-        _an(
-            9,
-            _words(
-                M,
-                1690,
-                f"Everyone starts from zero in {r.year + 1}.",
-                42,
-                CREAM,
-                font="bold",
-            ),
-        )
-    )
     return _card(TEAL, "".join(body), DARK_FOOT)
 
 
@@ -941,6 +935,21 @@ def _result(r: Recap) -> str:
         if race.live
         else (f"You beat {rival.name} by {by}.")
     )
+
+
+def _tile_name(top: Top, room: float) -> tuple[list[str], float]:
+    """A line's name for the summary's tile: on one line or two, without its
+    last stops if it lists too many, or else whose line it is."""
+    stops = (top.name or top.system).upper().split(" - ")
+    while stops:
+        name = " - ".join(stops)
+        if (size := _fit(name, 60, room)) >= 40:
+            return [name], size
+        lines, size = _two_lines(name, 44, room)
+        if size >= 32:
+            return lines, size
+        stops.pop()
+    return wrap(top.system.upper(), 44, room)
 
 
 def _end(r: Recap) -> Card:
@@ -981,24 +990,18 @@ def _end(r: Recap) -> Card:
     tile = (
         f'<rect x="{M}" y="{y}" width="{wide}" height="{high}" rx="14" fill="{color}"/>'
     )
-    if top.code:
-        code_size = _fit(top.code, 104, 170)
-        name = (top.name or top.system).upper()
-        name_x = M + 26 + _wide(top.code, code_size) + 24
-        room = M + wide - 24 - name_x
-        name_size = _fit(name, 60, room)
-        middle = y + high / 2
-        tile += _big(M + 26, middle + code_size * CAP / 2, top.code, code_size, ink)
-        if name_size < 30:
-            # Too long for the tile: whose line it is says more.
-            name = top.system.upper()
-            name_size = _fit(name, 60, room)
-        if name_size >= 24:
-            tile += _big(name_x, middle + name_size * CAP / 2, name, name_size, ink)
+    middle = y + high / 2
+    if top.code and _wide(top.code, 104) <= 200:
+        tile += _big(M + 26, middle + 52 * CAP, top.code, 104, ink)
+        name_x = M + 26 + _wide(top.code, 104) + 24
+        lines, size = _tile_name(top, M + wide - 28 - name_x)
+        for i, line in enumerate(lines):
+            drop = (i - (len(lines) - 1) / 2) * size * 0.95
+            tile += _big(name_x, middle + drop + size * CAP / 2, line, size, ink)
     else:
-        name = top.system.upper()
-        size = _fit(name, 100, wide - 52)
-        tile += _big(M + 26, y + high / 2 + size * CAP / 2, name, size, ink)
+        name = (top.code or top.system).upper()
+        size = _fit(name, 100, wide - 56)
+        tile += _big(M + 26, middle + size * CAP / 2, name, size, ink)
     caption = "most-ridden line" if top.code else "most ridden"
     body.append(_an(4, tile + label(M, y + high + 46, caption, 38, INK, font="text")))
     body.append(

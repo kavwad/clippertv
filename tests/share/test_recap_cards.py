@@ -21,8 +21,9 @@ from clippertv.analytics.routes import clipper_systems
 from clippertv.analytics.standings import Row, Standing
 from clippertv.analytics.transfers import TransferSavings
 from clippertv.share import recap_cards
-from clippertv.share.draw import to_png
+from clippertv.share.draw import text_width, to_png
 from clippertv.share.recap_cards import draw_card
+from clippertv.stations.lines import read_lines
 from clippertv.web.rider_colors import rider_color
 from tests.share.test_cards import LONG_NAME, _boxes
 
@@ -159,3 +160,18 @@ def test_drawings_dont_share_ids():
     for card in CARDS:
         for found in set(re.findall(r'\bid="([^"]+)"', draw_card(BUSY, card).body)):
             assert seen.setdefault(found, card) == card, found
+
+
+def test_every_line_name_stays_on_its_tile_and_clear_of_the_track():
+    for line in read_lines():
+        top = Top(line.operator, line.operator, line.code, line.name, 47)
+        recap = dataclasses.replace(QUIET, top=top)
+        svg = draw_card(recap, "line").svg()
+        _clear(svg)
+        words = [b for b in _boxes(svg) if not b[0].isdigit()]
+        assert all(b[4] < 1040 for b in words if b[4] < 1700), line
+
+        lines, size = recap_cards._tile_name(top, 260)
+        assert len(lines) <= 2 and size >= 24, line
+        assert all(text_width(w, "display", size) <= 260 for w in lines), line
+        _clear(draw_card(recap, "end").svg())
