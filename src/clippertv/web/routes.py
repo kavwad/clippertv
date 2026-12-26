@@ -8,9 +8,11 @@ import json
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse
+from pydantic import Field
 
 from clippertv.analytics.categories import collapse_categories, kept_categories
 from clippertv.analytics.comparison import (
@@ -20,6 +22,7 @@ from clippertv.analytics.comparison import (
     months_between,
     viewer_window,
 )
+from clippertv.analytics.news import latest_news
 from clippertv.analytics.routes import summarize as summarize_routes
 from clippertv.analytics.routes import top_route
 from clippertv.analytics.standings import (
@@ -218,10 +221,28 @@ def dashboard_context(
     stats_dict["month_short"] = recent_dt.strftime("%b")
     stats_dict["most_recent_month_is_january"] = recent_dt.month == 1
 
+    days = ql.rides_by_day(counted_accounts)
     streak, best_streak = headline_streaks(
-        ql.ride_days(counted_accounts),
+        [day for day, _ in days],
         through or _iso_date(recent_date) or datetime.now(LOCAL_TZ).date(),
     )
+
+    routes = summarize_routes(route_rows)
+    news = []
+    if through and user.news_from and not import_state(user):
+        months = Counter()
+        for b in counted:
+            months[b.period] += b.count
+        news = latest_news(
+            counted_rows,
+            days=days,
+            months=months,
+            reach=routes.collections if routes else [],
+            systems=(routes.systems, routes.systems_total) if routes else (0, 0),
+            since=_local_date(user.news_from),
+            through=through,
+            seen=user.news_seen,
+        )
 
     # A first import's totals are only part of the picture: no places yet.
     racing = [] if import_state(user) else people
@@ -250,7 +271,8 @@ def dashboard_context(
         "saved_year": year_saved,
         "yearly_trip_total": yearly_trip_total,
         "yearly_cost_total": yearly_cost_total,
-        "routes": summarize_routes(route_rows),
+        "routes": routes,
+        "news": news,
         "top_route": top_route(counted_rows, current_period),
         "streak": streak,
         "best_streak": best_streak,
@@ -389,6 +411,18 @@ def get_freshness(
         "back_to": ql.first_period(accounts) if state else None,
         "banners": _notices_key(user, _notices(cards, sharing)),
     }
+
+
+@router.post("/news/seen", response_class=HTMLResponse)
+def dismiss_news(
+    request: Request,
+    user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
+    keys: list[Annotated[str, Field(max_length=120)]] = Form(..., max_length=50),
+):
+    """Close the news strip; what it showed isn't shown again."""
+    store.dismiss_news(user, keys)
+    return templates.TemplateResponse(request, "partials/news.html", {"news": []})
 
 
 @router.get("/api/trips")

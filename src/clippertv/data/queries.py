@@ -470,7 +470,11 @@ class QueryLayer:
         return [tuple(r) for r in rows]
 
     def ride_days(self, account_numbers: list[str]) -> list[date]:
-        """The days with a boarding, oldest first.
+        """The days with a boarding, oldest first (see ``rides_by_day``)."""
+        return [day for day, _ in self.rides_by_day(account_numbers)]
+
+    def rides_by_day(self, account_numbers: list[str]) -> list[tuple[date, int]]:
+        """Boardings per day that had any, oldest first.
 
         Hand-entered rides are left out: many carry a placeholder date (the
         first of the month) rather than the day they were taken.
@@ -480,13 +484,13 @@ class QueryLayer:
         ph = _placeholders(len(account_numbers))
         rows = self.conn.execute(
             f"""
-            SELECT DISTINCT SUBSTR(ts, 1, 10) FROM boardings
+            SELECT SUBSTR(ts, 1, 10), COUNT(*) FROM boardings
             WHERE account_number IN ({ph}) AND source != 'manual'
-            ORDER BY 1
+            GROUP BY 1 ORDER BY 1
             """,
             account_numbers,
         ).fetchall()
-        return [date.fromisoformat(r[0]) for r in rows]
+        return [(date.fromisoformat(r[0]), int(r[1])) for r in rows]
 
     def purchases(
         self, account_numbers: list[str], start: date, end: date
@@ -552,7 +556,7 @@ _REMEMBERED = (
     "ride_totals",
     "ride_stops",
     "route_counts",
-    "ride_days",
+    "rides_by_day",
     "purchases",
 )
 

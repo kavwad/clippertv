@@ -700,7 +700,7 @@ function tabsPinned(tabGroup) {
 // in only the parts that came back different, so the scroll position, open
 // tab, chart settings and ride filters all stay as they were.
 const LIVE_PARTS = [
-    '#banners', '#import-status', '.empty-state',
+    '#banners', '#import-status', '#news', '.empty-state',
     '#import-done', '.panorama .eyebrow', '.panorama h1', '.panorama .totals', '.summary',
     '#rides .rides-header', '#rides .ride-filters', '#rides .rides-total',
     '#rides .ride-passes', '#rides .ride-list',

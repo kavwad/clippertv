@@ -30,6 +30,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 
 from clippertv.analytics.categories import kept_categories
+from clippertv.analytics.news import ride_tags
 from clippertv.analytics.routes import station_name, trip_name
 from clippertv.analytics.transfers import discounted_transfer
 from clippertv.config import LOCAL_TZ, config
@@ -302,7 +303,7 @@ def rides_partial(
     ql = ql.snapshot(ql.rebuilt())
     if cursor:
         page = _page(user, cards, ql, filters, cursor, MORE_ROWS)
-        ctx = _list(page, filters, last_day=day)
+        ctx = _list(page, ql, filters, last_day=day)
         return templates.TemplateResponse(request, "partials/ride_items.html", ctx)
     ctx = panel_context(user, cards, ql, filters)
     return templates.TemplateResponse(request, "partials/rides.html", ctx)
@@ -325,14 +326,18 @@ def panel_context(
     page = _page(user, cards, ql, filters, None, TABLE_ROWS)
     if not filters.any:
         page = _recent(page)
-    ctx = _list(page, filters, last_day=None)
+    ctx = _list(page, ql, filters, last_day=None)
     ctx.update(_panel(page, ql, filters, buckets))
     return ctx
 
 
-def _list(page: Page, filters: Filters, *, last_day: str | None) -> dict:
+def _list(
+    page: Page, ql: QueryLayer, filters: Filters, *, last_day: str | None
+) -> dict:
     """One page of the ride list and the link to the next."""
-    items = _items(page, last_day=last_day)
+    # Firsts among all the rider's rides, whatever the list is filtered to.
+    tags = ride_tags(ql.route_counts(list(page.cards)))
+    items = _items(page, tags, last_day=last_day)
     return {
         "items": items,
         "more_url": (
@@ -532,7 +537,13 @@ def _fare(r: Ride) -> tuple[str, str | None, str | None]:
     return f"${r.fare:,.2f}", None, None
 
 
-def _items(page: Page, *, last_day: str | None, today: date | None = None) -> list:
+def _items(
+    page: Page,
+    tags: dict[tuple[str, datetime], str],
+    *,
+    last_day: str | None,
+    today: date | None = None,
+) -> list:
     """Rows for the template: one per ride, each saying if it starts a day."""
     today = today or datetime.now(LOCAL_TZ).date()
     non_bike_cards = [a for a in page.cards if not a.startswith(BIKE_ACCOUNT_PREFIX)]
@@ -582,6 +593,9 @@ def _items(page: Page, *, last_day: str | None, today: date | None = None) -> li
                 "fare": fare,
                 "note": note,
                 "short_note": short_note,
+                "first": (
+                    tags.get((r.operator, r.ts)) if r.source != "manual" else None
+                ),
                 "is_xfer": is_xfer,
                 "transfer": r.transfer,
                 "card": card,

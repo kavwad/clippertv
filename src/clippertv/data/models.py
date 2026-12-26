@@ -35,6 +35,12 @@ class User(BaseModel):
         default=0, description="Clipper fetches that have failed in a row"
     )
     handle: str | None = Field(None, description="Name in their /race/ link")
+    news_from: datetime | None = Field(
+        None, description="When their first import finished; later rides can be news"
+    )
+    news_seen: list[str] = Field(
+        default_factory=list, description="Keys of the news they've dismissed"
+    )
 
     model_config = ConfigDict(from_attributes=True)
 

@@ -1,0 +1,23 @@
+{# The rider's biggest news since they last closed this (analytics/news.py), with
+   the next two named under it. Closing it closes all of it. #}
+<div id="news" class="banners">
+{%- if news %}
+{% set top, rest = news[0], news[1:] %}
+{% set color = agency_color(top.system) if top.system else "#d94626" %}
+<aside class="news{% if top.system and is_light_color(color) %} is-light{% endif %}" style="--news: {{ color }}" aria-label="What’s new">
+    <span class="news-stub">{{ top.label }}</span>
+    <div class="news-body">
+        <p class="news-title">{{ top.title }}</p>
+        <p class="news-detail">{{ top.detail }}</p>
+        {% if rest %}<p class="news-detail">Also {{ rest[:2]|map(attribute="brief")|join(" and ") }}</p>{% endif %}
+    </div>
+    <div class="news-actions">
+        {% if top.share %}{{ share_icon(top.share, "this") }}{% endif %}
+        <form hx-post="/news/seen" hx-target="#news" hx-swap="outerHTML">
+            {% for n in news %}<input type="hidden" name="keys" value="{{ n.key }}">{% endfor %}
+            <button type="submit" class="news-close" aria-label="Dismiss" title="Dismiss"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+        </form>
+    </div>
+</aside>
+{% endif -%}
+</div>

@@ -137,7 +137,7 @@ def trip_name(a: str, b: str) -> str:
     return f"{station_name(a)} ↔ {station_name(b)}"
 
 
-def _key(op: str, route: str | None, start: str | None, end: str | None):
+def route_key(op: str, route: str | None, start: str | None, end: str | None):
     """A route's identity, or None when the ride doesn't say."""
     if op in PAIR_SYSTEMS:
         if start and end and start != end:
@@ -174,7 +174,7 @@ def summarize(rows: Iterable[tuple]) -> RouteSummary | None:
                 if op in STATION_SYSTEMS:
                     key = (op, sid)
                     at_station[key] = at_station.get(key, 0) + rides
-        key = _key(op, route, start, end)
+        key = route_key(op, route, start, end)
         if key is None:
             continue
         totals[key] = totals.get(key, 0) + rides
