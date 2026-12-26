@@ -3921,7 +3921,7 @@ html:not(.can-share) .share-button {
     position: absolute;
     z-index: 2;
     top: 6px;
-    right: clamp(0px, calc(var(--at) - 29px), calc(100% - 58px));
+    right: clamp(0px, calc(var(--at) - 42px), calc(100% - 84px));
     line-height: 0;
 }
 
@@ -4013,6 +4013,6 @@ html:not(.can-share) .share-button {
 }
 
 @keyframes train-pass {
-    from { transform: translateX(60px); }
-    to { transform: translateX(calc(-100% - 60px)); }
+    from { transform: translateX(86px); }
+    to { transform: translateX(calc(-100% - 86px)); }
 }
