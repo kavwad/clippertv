@@ -640,6 +640,9 @@ h2 {
     --bay-shade: #d8d3bd;
     --bay-red: #e94225;
     --bay-navy: #103542;
+    --bay-ferry-green: #55a03f;
+    --bay-ferry-sky: #4aa5d3;
+    --bay-ferry-blue: #2b4bb0;
     --bay-pane2: #173f4c;
     --bay-glass2: #4f8792;
     --bay-skin: #c98d62;
@@ -686,6 +689,9 @@ h2 {
     --bay-foam: #8fb4bd;
     --bay-white: #a9b7bb;
     --bay-shade: #87969c;
+    --bay-ferry-green: #3f8443;
+    --bay-ferry-sky: #3a86b4;
+    --bay-ferry-blue: #2a4699;
     --bay-pane2: #ffd88a;
     --bay-glass2: #fff3c2;
     --bay-gull: #9abdc5;
@@ -3016,11 +3022,11 @@ html:not(.can-share) .share-button {
         animation: bay-shimmer 6.5s ease-in-out infinite alternate;
     }
     .bay-ferry {
-        transform-origin: 34% 87%;
+        transform-origin: 34% 86%;
         animation: bay-ferry-bob 5s ease-in-out infinite alternate;
     }
     .bay-wake {
-        transform-origin: 34% 87%;
+        transform-origin: 34% 86%;
         animation: bay-wake-shimmer 4.5s ease-in-out infinite alternate;
     }
     .bay-gull-1 {

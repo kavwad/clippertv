@@ -1030,87 +1030,87 @@ def person(x: float, y: float, coat: str) -> str:
 
 
 def ferry() -> str:
-    """A passenger catamaran, bow to the left (scene() turns it), floating at y = 0."""
+    """One of San Francisco Bay Ferry's Hydrus-class catamarans from the side, bow to
+    the right, floating at y = 0: white, with green, sky and royal blue sweeping up
+    toward the bow, dark bands of glass, and a wheelhouse whose windows lean out."""
     a = Art()
-    # The far hull, seen past the near one, and the shadow between them.
-    a.fill("navy", "M-9-23L22-23 30 3H16Q1-5-9-23z")
-    a.fill("deck", "M4-23H8L30 3H24z")
-    # Near hull.
-    a.fill("white", "M4-25H250V-7H14z")
-    a.fill("navy", "M11.5-9Q18 1 34 4H244L250-3V-9z")
-    a.fill("red", "M6.4-17.6H250V-9H11.8z")
-    a.fill("white", "M60-9L74-17.6H80L66-9zM84-9L98-17.6H101L87-9z")
-    # Bow rail and bulwark.
-    a.fill("white", "M-9-23L-5-30H42V-23z")
-    a.fill("shade", rect(-6, -24.4, 256, 1.6))
-    a.line("navy", 0.9, "M-3-30V-38H34M5-38V-30M13-38V-30M21-38V-30M-3-34H34")
-    # Main cabin.
-    a.fill("white", "M28-25L44-52H240V-25z")
-    a.fill("pane2", "M38.4-29L49.4-47.6H57V-29z")
-    a.fill("glass2", "M43-37L49.4-47.6H53L45-34z")
-    panes = [62 + i * 14.4 for i in range(11)]
-    a.fill("pane2", *(rect(x, -47, 12, 15) for x in panes))
-    a.fill("glass2", *(poly((x + 1, -46), (x + 7, -46), (x + 1, -37)) for x in panes))
-    a.fill("shade", rect(222, -49, 12, 24))
-    a.fill("navy", rect(223.6, -47, 8.8, 22))
-    # Upper deck, set back, open at the stern.
-    a.fill("red", "M36-55.6H248V-51.6H33.6z")
-    a.fill("white", "M62-55.6L74-75H176V-55.6z")
-    a.fill(
-        "pane2",
-        "M69.4-58.6L77.4-71.6H84V-58.6z",
-        *(rect(88 + i * 14.4, -71.6, 12, 11.6) for i in range(6)),
+    # Railings and life rafts on the open foredeck, behind the bulwark.
+    a.line("shade", 1, "M200-37H244M200-31.4H244M213-37V-24M223-37V-24M233-37V-24")
+    a.fill("white", "M214-41.4h14q2 0 2 2v4.4q0 2-2 2h-14q-2 0-2-2v-4.4q0-2 2-2z")
+    a.line("shade", 0.9, "M217-41.4v8.4M225-41.4v8.4")
+    # Hull, main cabin and upper cabin in one white shape; the roof slopes to the bow.
+    body = (
+        "M1-21L3-21 10-47H22L34-68Q36-71 41-71H150L198-56Q202-55 202-52L200-48"
+        "Q207-44 211-38 215-32 215-25H233Q234-38 243-37 253-34 257-24L250 0H2z"
+    )
+    a.raw(f'<clipPath id="bay-hull"><path d="{body}"/></clipPath>')
+    a.fill("white", body)
+    # The sweep of color, laid over hull and cabins alike.
+    a.raw(
+        '<g clip-path="url(#bay-hull)">'
+        '<path fill="var(--bay-ferry-green)" d="M52 0Q104-14 152-68L178-62Q150-20 98 0z"/>'
+        '<path fill="var(--bay-ferry-sky)" d="M94 0Q146-18 176-63L206-52 204-46Q172-34 134 0z"/>'
+        '<path fill="var(--bay-ferry-blue)" d="M130 0Q162-34 206-49L262-49V0z"/>'
+        '<path fill="var(--bay-white)" d="M146-72L204-56V-52L176-60 146-66z"/>'
+        "</g>"
+    )
+    # Waterline, and the rub rail that steps up toward the bow.
+    a.fill("navy", "M2-3.6H251.2L249 4H6Q2 2 2-3.6z")
+    a.line("shade", 1.6, "M0-20.6H172L180-25.4H256.6")
+    # Glass: the upper deck's tapers to a point, the main deck's runs to the bow.
+    a.fill("pane2", "M37-52.6Q44-65.4 60-65.6H124Q138-65 147-59.6 136-53 122-52.6z")
+    a.fill("pane2", "M22-41.6H184Q197-41 206-34.4 203-32 197-32H26Q22-32 22-36z")
+    a.line(
+        "navy",
+        0.8,
+        "".join(f"M{x}-65.4V-52.8" for x in range(54, 130, 10)),
+        "".join(f"M{x}-41.4V-32.2" for x in range(40, 190, 11)),
     )
     a.fill(
         "glass2",
-        *(
-            poly((89 + i * 14.4, -70.6), (95 + i * 14.4, -70.6), (89 + i * 14.4, -64))
-            for i in range(6)
-        ),
+        *(poly((x, -64.6), (x + 5, -64.6), (x, -57)) for x in range(65, 120, 20)),
+        *(poly((x, -40.8), (x + 5, -40.8), (x, -34)) for x in range(52, 180, 22)),
     )
+    # Boarding doors.
+    for x in (30, 116):
+        a.fill("shade", rect(x - 1.2, -43.6, 12.4, 22.4))
+        a.fill("navy", rect(x, -42.4, 10, 21.2))
+    # The stern: open decks, a rail, passengers, and an exhaust hood.
     a.raw(
         "".join(
-            person(x, -55.6, c)
-            for x, c in [
-                (184, "#f0a73a"),
-                (196, "#2b7f86"),
-                (201, "#d9482b"),
-                (214, "#f3e3bd"),
-                (228, "#9b4f8c"),
-                (233, "#1d5663"),
-            ]
+            person(x, -47, coat)
+            for x, coat in ((13.5, "#d9482b"), (18, "#f0a73a"), (25, "#2b7f86"))
         )
     )
+    a.line("shade", 0.9, "M9.6-53H28M9.6-50H28M10-53V-47M16-53V-47M22-53V-47")
+    a.fill("shade", "M38-71V-80Q38-86 45-86H50V-71z")
+    a.fill("white", "M38-79Q38-86 45-86H53V-81H46V-79z")
+    a.fill("white", rect(29, -72.4, 126, 2.6))
+    a.fill("white", rect(62, -76.4, 11, 4.6), rect(77, -76.4, 11, 4.6))
     a.line(
-        "navy",
-        0.9,
-        "M178-63H246V-55.6M178-59.4H246"
-        + "".join(f"M{x}-63V-55.6" for x in range(186, 246, 10)),
+        "shade", 0.9, "M65.6-76.4V-71.8M69.4-76.4V-71.8M80.6-76.4V-71.8M84.4-76.4V-71.8"
     )
-    # Roof, life rafts, wheelhouse, exhausts, mast.
-    a.fill("red", "M66-78.4H186V-74.6H64z")
-    a.fill("white", *(f"M{x}-78.4v-3.4q0-2 2-2h7q2 0 2 2v3.4z" for x in (132, 146)))
-    a.line("shade", 0.8, "M137.5-84V-78.4M151.5-84V-78.4")
-    a.fill("white", "M74-78.4L84-95H118V-78.4z")
+    # Wheelhouse: the glass leans out over the deck below.
+    a.fill("white", "M100-72L104-91H164L156-70.6z")
     a.fill(
-        "pane2", "M79.6-82L86-92.4H93V-82zM95-92.4H104V-82H95zM106-92.4H115V-82H106z"
+        "pane2",
+        "M107.4-77.6L109.6-88H119V-77.6z",
+        "M121-77.6V-88H133V-77.6z",
+        "M135-77.6V-88H147L146-77.6z",
+        "M148-77.6L149-88H160.4L156.4-77.6z",
     )
-    a.fill("glass2", "M82.6-85L86-91.4H89L84-83zM96-91.4H100L96-86z")
-    a.fill("red", "M80-98H122V-94.6H78z")
-    a.fill("red", "M162-78.4L166-93H178V-78.4z")
-    a.fill("navy", "M165.4-91L166.4-96H179V-91z")
-    a.line("navy", 1.4, "M106-98V-118M100-110H112")
-    a.line("navy", 2.2, "M100-106H112")
-    a.fill("navy", dot(97, -101, 2.6))
-    a.fill("gate", "M106.6-118L117-115.4 106.6-112.6z")
-    a.line("navy", 1, "M247-55.6V-76")
-    a.fill("gate", "M246.4-76L233-74 235-71.6 233-69 246.4-67z")
-    # Life rings.
-    for x in (208, 216):
-        a.line("gate", 1.5, f"M{x - 2.2}-39a2.2 2.2 0 1 0 4.4 0 2.2 2.2 0 1 0-4.4 0z")
+    a.fill("glass2", "M110.4-87H115L109-80zM122-87H128L122-80zM136-87H142L136-80z")
+    a.fill("white", "M99-94.4H168L165.6-90.4H101z")
+    a.line("shade", 0.9, "M101-90.2H165.4")
+    # Mast, radar and searchlights.
+    a.line("shade", 2.4, "M128-94.4V-113")
+    a.line("shade", 1.3, "M121-112H135M123.6-106H132.4M136-98.4H148M142-98.4V-94.4")
+    a.fill("navy", dot(108, -97.4, 2.4), dot(160, -97.4, 2.4))
+    a.fill("gate", "M128-119L137-116.6 128-114.2z")
+    a.line("shade", 0.9, "M128-112V-119")
     lamps = Art()
-    lamps.fill("red", dot(82, -99, 1.4))
-    lamps.fill("star", dot(106, -119, 1.6))
+    lamps.fill("star", dot(128, -119.6, 1.6))
+    lamps.fill("red", dot(101, -96, 1.4))
     a.raw(night(lamps))
     return str(a)
 
@@ -1148,7 +1148,8 @@ def scene() -> str:
         '<path id="bay-star" d="M0-8 1.5-1.5 7 0 1.5 1.5 0 8-1.5 1.5-7 0-1.5-1.5z"/>'
         "</defs>"
     )
-    boat = 'transform="translate(374 394) scale(-.86 .86)"'
+    boat = 'transform="translate(159 389) scale(.86)"'
+    trail = 'transform="translate(374 389) scale(-.86 .86)"'
     gulls = [
         layer("bay-gull-1", gull(238, 62, 0.92, -8)),
         layer("bay-gull-2", gull(302, 40, 0.62, 10) + gull(312, 74, 0.42, 2)),
@@ -1165,7 +1166,7 @@ def scene() -> str:
         layer("bay-glint", glint()),
         layer("bay-layer-bridge", bridge()),
         layer("bay-layer-bridge", bay_lights()),
-        layer("bay-wake", f"<g {boat}>{wake()}</g>"),
+        layer("bay-wake", f"<g {trail}>{wake()}</g>"),
         layer("bay-ferry", f"<g {boat}>{ferry()}</g>"),
     ]
     return "\n".join(
