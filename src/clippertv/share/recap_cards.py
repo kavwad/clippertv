@@ -679,6 +679,8 @@ def _miles(r: Recap) -> Card:
             )
         name = next(iter(ferries)).upper() if len(ferries) == 1 else "FERRIES"
         body.append(_an(5, miles(1640, name, sum(ferries.values()), CREAM)))
+    counted = _and([*(op for op, _ in trains), *ferries])
+    body.append(_words(M, 1704, f"Calculated for {counted}", 31, CREAM))
     return _card(SKY, "".join(body), GOLD_FOOT, WATER)
 
 

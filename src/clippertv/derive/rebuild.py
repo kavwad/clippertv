@@ -279,7 +279,9 @@ def _rebuild(db: Database) -> tuple[Built, int]:
     ends = [
         (b.station_id, b.end_station_id)
         if b.station_id or b.end_station_id
-        else resolver.pair(b.operator, b.location, b.end_location, b.route)
+        else resolver.pair(
+            b.operator, b.location, b.end_location, b.route, b.fare, b.ts.date()
+        )
         for b in built.boardings
     ]
     with db.transaction():
