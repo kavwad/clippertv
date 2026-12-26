@@ -91,7 +91,8 @@ def test_every_spot_agrees(store):
 
     assert _words(page.select_one(".race-line")) == "2nd among friends, 2 behind Maya"
     year = page.select("[data-open-race=year]")
-    assert [_words(link) for link in year] == ["2nd", "4 behind Maya"]
+    assert [_words(link) for link in year] == ["2nd"]
+    assert year[0]["aria-label"] == "2nd in 2026, 4 behind Maya"
     boards = {
         b["data-board-for"]: [
             re.sub(r" rides?$", "", _words(li)) for li in b.select("li")

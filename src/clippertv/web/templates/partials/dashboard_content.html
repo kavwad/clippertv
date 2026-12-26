@@ -139,9 +139,9 @@
         <span class="ledger-label"><span>{{ stats.year }} to date</span>{{ share_icon("rides:" ~ stats.year, "your " ~ stats.year) }}</span>
         <div class="ledger-main">
             <span class="ledger-value">{{ "{:,}".format(yearly_trip_total) }} <small>rides</small></span>
-            {% if race.year %}{% call race_link("year", race.year.place ~ " in " ~ stats.year) %}{{ place_tag(race.year) }}{% endcall %}{% endif %}
+            {% if race.year %}{% call race_link("year", race.year.place ~ " in " ~ stats.year ~ ", " ~ race.year.gap) %}{{ place_tag(race.year) }}{% endcall %}{% endif %}
         </div>
-        <span class="ledger-sub ledger-meta"><span>${{ "{:,}".format(yearly_cost_total) }} spent</span>{% if race.year %}{% call race_link("year", race.year.gap ~ " in " ~ stats.year) %}<u>{{ race.year.gap }}</u>{% endcall %}{% endif %}{% if saved_year.saved >= 1 %}<span>${{ "{:,.0f}".format(saved_year.saved) }} saved</span>{% endif %}</span>
+        <span class="ledger-sub ledger-meta"><span>${{ "{:,}".format(yearly_cost_total) }} spent</span>{% if saved_year.saved >= 1 %}<span>${{ "{:,.0f}".format(saved_year.saved) }} saved</span>{% endif %}</span>
         {% if bike_year %}<span class="ledger-sub">Plus {{ "{:,}".format(bike_year[0]) }} Lyft Bike {{ "ride" if bike_year[0] == 1 else "rides" }}</span>{% endif %}
     </div>
     {% endif %}
