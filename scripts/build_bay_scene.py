@@ -1055,7 +1055,7 @@ def ferry() -> str:
         "</g>"
     )
     # Waterline, and the rub rail that steps up toward the bow.
-    a.fill("navy", "M2-3.6H251.2L249 4H6Q2 2 2-3.6z")
+    a.fill("navy", "M2-3.6H251.2L248 9H7Q2 6 2-3.6z")
     a.line("shade", 1.6, "M0-20.6H172L180-25.4H256.6")
     # Glass: the upper deck's tapers to a point, the main deck's runs to the bow.
     a.fill("pane2", "M37-52.6Q44-65.4 60-65.6H124Q138-65 147-59.6 136-53 122-52.6z")
@@ -1166,8 +1166,9 @@ def scene() -> str:
         layer("bay-glint", glint()),
         layer("bay-layer-bridge", bridge()),
         layer("bay-layer-bridge", bay_lights()),
-        layer("bay-wake", f"<g {trail}>{wake()}</g>"),
+        # The wake is in front, so the hull dips into it as the ferry bobs.
         layer("bay-ferry", f"<g {boat}>{ferry()}</g>"),
+        layer("bay-wake", f"<g {trail}>{wake()}</g>"),
     ]
     return "\n".join(
         [

@@ -2930,13 +2930,13 @@ html:not(.can-share) .share-button {
 /* ---------- Motion & micro-interactions ---------- */
 
 @keyframes bay-ferry-bob {
-    from { transform: translateY(0.2%) rotate(-0.4deg); }
-    to { transform: translateY(-0.6%) rotate(0.5deg); }
+    from { transform: translateY(0.7%) rotate(-0.9deg); }
+    to { transform: translateY(-1.2%) rotate(1.1deg); }
 }
 
 @keyframes bay-wake-shimmer {
-    from { transform: scaleX(0.985); opacity: 0.8; }
-    to { transform: scaleX(1.015); opacity: 1; }
+    from { transform: scaleX(0.985); }
+    to { transform: scaleX(1.015); }
 }
 
 /* In and out from under the sun, so the reflection stays lined up with it. */
@@ -3023,7 +3023,7 @@ html:not(.can-share) .share-button {
     }
     .bay-ferry {
         transform-origin: 34% 86%;
-        animation: bay-ferry-bob 5s ease-in-out infinite alternate;
+        animation: bay-ferry-bob 4s ease-in-out infinite alternate;
     }
     .bay-wake {
         transform-origin: 34% 86%;
