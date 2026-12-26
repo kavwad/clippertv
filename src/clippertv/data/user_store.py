@@ -61,7 +61,7 @@ def _row_to_user(row) -> User:
 _USER_COLUMNS = (
     "id, email, name, credentials_encrypted, needs_reauth,"
     " display_categories, created_at, updated_at, last_fetched_at, fetch_failures,"
-    " handle, news_from, news_seen, NULL"
+    " handle, news_from, news_seen, catch_up_at"
 )
 
 
@@ -112,7 +112,7 @@ def _row_to_share(row) -> ComparisonShare:
 
 _SHARE_COLUMNS = (
     "id, inviter_user_id, invitee_email, invitee_user_id, status, created_at,"
-    " via_handle, accepted_at, 1"
+    " via_handle, accepted_at, told"
 )
 
 InviteResult = Literal[
