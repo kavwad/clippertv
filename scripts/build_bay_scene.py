@@ -16,6 +16,7 @@ from pathlib import Path
 
 OUT = Path(__file__).parent.parent / "src/clippertv/web/templates/partials/bay_svg.html"
 SHORE = 272.0
+SUN_X, SUN_Y, SUN_R = 470.0, 165.0, 148.0  # the sun by day, the moon by night
 
 Point = tuple[float, float]
 
@@ -111,7 +112,7 @@ def sky() -> str:
     small = []
     while len(small) < 30:
         x, y = rng.uniform(8, 795), rng.uniform(8, 170)
-        if math.hypot(x - 470, y - 168) > 168:
+        if math.hypot(x - SUN_X, y - SUN_Y) > SUN_R + 20:
             small.append(dot(x, y, rng.choice([0.8, 1, 1, 1.4, 1.9])))
     stars.fill("star", *small)
     a.raw(f'<g class="night bay-stars" fill="var(--bay-star)">{stars}</g>')
@@ -531,11 +532,11 @@ def telegraph_hill(a: Art) -> None:
     # Coit Tower: a fluted shaft, tall arches around the lookout, and a smaller
     # ring of them set back on top.
     c = 640.0
-    a.fill("cream", rect(c - 5.4, 170, 10.8, 42), rect(c - 6.2, 160.4, 12.4, 10.4))
-    a.fill("tan", rect(c + 1.6, 170, 3.8, 42), rect(c + 2, 160.4, 4.2, 10.4))
-    a.line("tan", 0.6, *(f"M{num(c + dx)} 173V212" for dx in (-3.4, -1.4, 0.4)))
+    a.fill("stone", rect(c - 5.4, 170, 10.8, 42), rect(c - 6.2, 160.4, 12.4, 10.4))
+    a.fill("stone2", rect(c + 1.6, 170, 3.8, 42), rect(c + 2, 160.4, 4.2, 10.4))
+    a.line("stone2", 0.6, *(f"M{num(c + dx)} 173V212" for dx in (-3.4, -1.4, 0.4)))
     a.line("rust", 0.5, f"M{num(c + 3.4)} 173V212")
-    a.fill("tan", rect(c - 6.2, 170.2, 12.4, 1.2))
+    a.fill("stone2", rect(c - 6.2, 170.2, 12.4, 1.2))
     a.fill(
         "city5",
         *(
@@ -543,10 +544,10 @@ def telegraph_hill(a: Art) -> None:
             for dx in (-4.6, -2.3, 0, 2.3, 4.6)
         ),
     )
-    a.fill("cream", rect(c - 4.2, 155.6, 8.4, 4), rect(c - 6.8, 159.4, 13.6, 1.4))
-    a.fill("tan", rect(c + 1.4, 155.6, 2.8, 4), rect(c + 2, 159.4, 4.8, 1.4))
+    a.fill("stone", rect(c - 4.2, 155.6, 8.4, 4), rect(c - 6.8, 159.4, 13.6, 1.4))
+    a.fill("stone2", rect(c + 1.4, 155.6, 2.8, 4), rect(c + 2, 159.4, 4.8, 1.4))
     a.fill("city5", *(rect(c + dx - 0.5, 157, 1, 2.2) for dx in (-2.7, -0.9, 0.9, 2.7)))
-    a.fill("cream", rect(c - 4.6, 154.8, 9.2, 1))
+    a.fill("stone", rect(c - 4.6, 154.8, 9.2, 1))
     # Eucalyptus and pine around its feet.
     a.fill(
         "city5",
@@ -991,22 +992,30 @@ def water() -> str:
 
 
 def glint() -> str:
-    """The sun's path on the water: slivers that widen as they come closer."""
+    """The sun on the water, straight below it: as wide as it is where it meets the
+    horizon, its bands upside down, breaking into slivers as they come closer."""
     a = Art()
     rng = random.Random(9)
-    y = 275.0
-    while y < 400:
-        t = (y - 275) / 125
-        for _ in range(2):
-            w = rng.uniform(30, 74) * (1 + 0.5 * t)
-            x = 452 + rng.uniform(-46, 46) * (0.7 + 0.6 * t) - w / 2
-            a.fill(
-                "glint" if rng.random() < 0.7 else "sun3",
-                shard(
-                    x, y + rng.uniform(-1, 1), w, 1.6 + 1.6 * t, rng.uniform(0.3, 0.7)
-                ),
-            )
-        y += 3.6 + 1.6 * t
+    horizon = math.sqrt(SUN_R**2 - (SHORE - SUN_Y) ** 2)
+    y = 275.5
+    while y < 402:
+        t = (y - 275.5) / 126.5
+        half = horizon * (1.12 + 0.16 * t)
+        # A long sliver near the middle of every row, and a shorter one out to each
+        # side, so the light is solid at the center and ragged at the edges.
+        slivers = [(rng.uniform(-0.26, 0.26), rng.uniform(0.6, 1.15))]
+        for side in (-1, 1):
+            w = rng.uniform(0.3, 0.66)
+            slivers.append((side * (rng.uniform(0.74, 1.06) - w / 2), w))
+        for middle, share in slivers:
+            band = "sun3" if t + rng.uniform(-0.15, 0.15) < 0.2 else "glint"
+            if band == "glint" and rng.random() < 0.25:
+                band = "sun2"
+            w = share * half
+            x = SUN_X + middle * half - w / 2
+            lean = rng.uniform(0.3, 0.7)
+            a.fill(band, shard(x, y + rng.uniform(-1.4, 1.4), w, 1.9 + 1.7 * t, lean))
+        y += 3.9 + 1.9 * t
     return str(a)
 
 

@@ -619,6 +619,8 @@ h2 {
     --bay-mullion: rgb(190 224 208 / 30%);
     --bay-cream: #ffe6b3;
     --bay-tan: #e3b878;
+    --bay-stone: #ffe6b3;
+    --bay-stone2: #e3b878;
     --bay-blush: #f0a882;
     --bay-sage: #b4cfae;
     --bay-rust: #bc542d;
@@ -663,12 +665,14 @@ h2 {
     --bay-city5: #0c2936;
     --bay-glass: #6fa3a8;
     --bay-mullion: rgb(140 190 200 / 16%);
-    --bay-cream: #e9cf9f;
-    --bay-tan: #b08d60;
-    --bay-blush: #b9785f;
-    --bay-sage: #7f9d8c;
-    --bay-rust: #94452b;
-    --bay-pane: #ffd27a;
+    --bay-cream: #86705f;
+    --bay-tan: #5f4e4b;
+    --bay-stone: #e9cf9f;
+    --bay-stone2: #b08d60;
+    --bay-blush: #7d5852;
+    --bay-sage: #4d6b6b;
+    --bay-rust: #8a3f2b;
+    --bay-pane: #ffdd8f;
     --bay-face: #fff6d8;
     --bay-palm: #1d5350;
     --bay-bridge: #5b8f98;
@@ -680,9 +684,9 @@ h2 {
     --bay-water3: #12384a;
     --bay-glint: #ffc670;
     --bay-foam: #8fb4bd;
-    --bay-white: #f3ead2;
-    --bay-shade: #b3ae9d;
-    --bay-pane2: #ffcf74;
+    --bay-white: #a9b7bb;
+    --bay-shade: #87969c;
+    --bay-pane2: #ffd88a;
     --bay-glass2: #fff3c2;
     --bay-gull: #9abdc5;
 }
@@ -2929,6 +2933,12 @@ html:not(.can-share) .share-button {
     to { transform: scaleX(1.015); opacity: 1; }
 }
 
+/* In and out from under the sun, so the reflection stays lined up with it. */
+@keyframes bay-shimmer {
+    from { transform: scaleX(0.97); }
+    to { transform: scaleX(1.04); }
+}
+
 @keyframes bay-drift {
     from { transform: translateX(-1%); }
     to { transform: translateX(1%); }
@@ -3002,7 +3012,8 @@ html:not(.can-share) .share-button {
         animation: bay-drift 14s ease-in-out infinite alternate;
     }
     .bay-glint {
-        animation: bay-drift 6.5s ease-in-out infinite alternate;
+        transform-origin: 58.75% 60%;
+        animation: bay-shimmer 6.5s ease-in-out infinite alternate;
     }
     .bay-ferry {
         transform-origin: 34% 87%;
