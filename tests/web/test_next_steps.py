@@ -75,7 +75,7 @@ def test_several_asks_are_answered_one_at_a_time(env, rider):  # noqa: F811
     # Neither has rides, so the Friends tab says what it's waiting for.
     standings = _words(_page(client).select_one("#standings"))
     assert "Waiting for their first rides: Bob, Cam." in standings
-    assert "Race another friend" in standings
+    assert "See who rides more" not in standings
 
 
 def test_declining_from_the_banner(env, rider):  # noqa: F811

@@ -9,8 +9,9 @@
 {%- endmacro %}
 
 {# Shares the rider's race link, or copies it where there's no share sheet
-   (base.html). With the link off, it goes to Settings to turn it on. #}
+   (base.html), and says which. With the link off, it goes to Settings to turn
+   it on. #}
 {% macro invite_link(url, class) -%}
-{% if url %}<button type="button" class="{{ class }}" data-invite="{{ url }}">{{ caller() }}</button>
-{%- else %}<a class="{{ class }}" href="/settings#friends">{{ caller() }}</a>{% endif %}
+{% if url %}<button type="button" class="{{ class }} invite-link" data-invite="{{ url }}"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 15V3m-4.5 4.5L12 3l4.5 4.5M8 11H5v10h14V11h-3"/></svg><u><span class="if-share">Send</span><span class="if-copy">Copy</span> race link</u></button>
+{%- else %}<a class="{{ class }} invite-link" href="/settings#friends"><u>Turn on race link</u></a>{% endif %}
 {%- endmacro %}
