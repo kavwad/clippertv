@@ -134,6 +134,36 @@ def test_without_friends_there_is_an_invitation_and_no_places(store):
     assert _firsts(page) == []
 
 
+def _invites(page) -> dict[str, str | None]:
+    """Each invitation's words and the link it shares (None: goes to Settings)."""
+    found = page.select("[data-invite], #dashboard-content a[href='/settings#friends']")
+    return {
+        _words(link): link.get("data-invite")
+        for link in found
+        if _words(link) != "Settings"
+    }
+
+
+def test_the_dashboard_shares_the_race_link(store):
+    sam = _rider(store, "Sam", {"2026-12": 4})
+    page = _page(sam)
+    assert page.select_one("#standings [data-invite]")
+    [(words, url)] = _invites(page).items()
+    assert words == "Race a friend"
+    assert url.endswith(f"/race/{sam.handle}")
+
+    _link(store, sam, _rider(store, "Maya", {"2026-12": 6}))
+    page = _page(sam)
+    assert _words(page.select_one("#standings [data-invite]")) == "Race another friend"
+    assert not page.select(".panorama [data-invite]")
+
+
+def test_with_the_race_link_off_invitations_open_settings(store):
+    sam = _rider(store, "Sam", {"2026-12": 4})
+    store.set_handle(sam.id, "")
+    assert _invites(_page(sam)) == {"Race a friend": None}
+
+
 def test_a_pending_request_shares_no_places(store):
     sam = _rider(store, "Sam", {"2026-12": 4})
     maya = _rider(store, "Maya", {"2026-12": 6})

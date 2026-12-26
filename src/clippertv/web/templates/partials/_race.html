@@ -7,3 +7,10 @@
 {% macro race_link(board, label) -%}
 <button type="button" class="race-link" data-open-race="{{ board }}" aria-label="{{ label }}">{{ caller() }}</button>
 {%- endmacro %}
+
+{# Shares the rider's race link, or copies it where there's no share sheet
+   (base.html). With the link off, it goes to Settings to turn it on. #}
+{% macro invite_link(url, class) -%}
+{% if url %}<button type="button" class="{{ class }}" data-invite="{{ url }}">{{ caller() }}</button>
+{%- else %}<a class="{{ class }}" href="/settings#friends">{{ caller() }}</a>{% endif %}
+{%- endmacro %}

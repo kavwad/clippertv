@@ -52,6 +52,7 @@ from clippertv.ingest.bankcard import due_for_upload
 from clippertv.scheduler.service import HISTORY_START
 from clippertv.web.auth import all_cards, require_auth, visible_cards
 from clippertv.web.deps import get_queries, get_user_store
+from clippertv.web.race_routes import race_url
 from clippertv.web.rider_colors import rider_color
 from clippertv.web.rides import panel_context
 from clippertv.web.templating import local_date as _local_date
@@ -261,6 +262,8 @@ def dashboard_context(
             "costs": _activity_chart(monthly, as_of, value="fare"),
         },
         "race": race,
+        "has_friends": len(people) > 1,
+        "race_url": race_url(user.handle) if user.handle else None,
         "stats": stats_dict,
         # Someone with only Lyft Bike rides gets "Name's rides", not "transit".
         "bike_only": bike_only,

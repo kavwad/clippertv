@@ -1,5 +1,5 @@
 {% from "partials/_share.html" import share_icon %}
-{% from "partials/_race.html" import place_tag, race_link %}
+{% from "partials/_race.html" import invite_link, place_tag, race_link %}
 <div id="freshness" hidden data-version="{{ version }}" data-pending="{{ 1 if pending else '' }}" data-import="{{ import_state or '' }}" data-back-to="{{ back_to or '' }}" data-banners="{{ banners }}"></div>
 {% if stats is none %}
 {% include "partials/welcome.html" %}
@@ -42,7 +42,7 @@
         <p><strong>All aboard!</strong> {{ "{:,}".format(all_rides) }} {{ "ride" if all_rides == 1 else "rides" }} since {{ first_month }}.</p>
         <div class="import-done-actions">
             <button type="button" class="button button-small" data-share-image="rides:all">Share</button>
-            <a class="button button-small button-secondary" href="/settings#friends">Race a friend</a>
+            {% call invite_link(race_url, "button button-small button-secondary") %}Race a friend{% endcall %}
         </div>
     </div>
 </template>
@@ -70,7 +70,7 @@
         {% elif not race.friends and not import_state %}
         <div class="totals-race">
             <dt class="visually-hidden">Race</dt>
-            <dd class="race-line"><a class="race-link" href="/settings#friends"><u>Race a friend</u></a></dd>
+            <dd class="race-line">{% call invite_link(race_url, "race-link") %}<u>Race a friend</u>{% endcall %}</dd>
         </div>
         {% endif %}
         {% if bike_month %}
@@ -200,7 +200,7 @@
             <canvas aria-label="Lyft Bike rides per month, you and your friends"></canvas>
         </div>
         <p class="text-muted" id="race-empty" hidden>No full months to compare yet.</p>
-        <p class="text-muted fine-print">Add friends in <a href="/settings#compare">Settings</a>. Only ride counts are shared with friends.</p>
+        <p class="text-muted fine-print">Only ride counts are shared with friends. Manage friends in <a href="/settings#friends">Settings</a>.</p>
     </div>
 </section>
 <dialog id="share" class="share-dialog" aria-label="Share an image"></dialog>
