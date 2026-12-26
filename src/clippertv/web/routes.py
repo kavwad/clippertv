@@ -383,6 +383,9 @@ def _notices(user: User, cards: list[ClipperCard], sharing: Sharing) -> dict:
             "due": [
                 {"id": c.id, "name": c.card_name} for c in due_for_upload(cards, now)
             ],
+            # Nothing else they'd ride on: no rides on it means no rides.
+            "only_card": all(c.kind == "lyft" or c.card_name in names for c in cards)
+            and len(names) == 1,
             "cards": " and ".join(
                 [", ".join(names[:-1]), names[-1]] if len(names) > 1 else names
             ),

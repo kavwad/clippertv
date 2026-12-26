@@ -66,18 +66,6 @@ def test_declining_from_the_banner(env, rider):  # noqa: F811
     assert not store.get_incoming_invites(rider) and not store.get_links(rider)
 
 
-def test_an_email_invite_offers_the_link_to_send(env, rider):  # noqa: F811
-    store = env[0]
-    client = _client(rider)
-    reply = client.post("/settings/sharing/invite", data={"email": "z@example.com"})
-    banner = BeautifulSoup(reply.text, "html.parser").select_one(".banner")
-    assert banner.select_one("[data-copy]")["data-copy"].endswith(rider.handle)
-    store.set_handle(rider.id, "")
-    reply = client.post("/settings/sharing/invite", data={"email": "y@example.com"})
-    banner = BeautifulSoup(reply.text, "html.parser").select_one(".banner")
-    assert "let them know" in banner.text and not banner.select("[data-copy]")
-
-
 def test_the_race_page_knows_a_rider_without_clipper_has_rides(env, rider):  # noqa: F811
     store = env[0]
     bank = store.create_user("bank@example.com")
@@ -184,11 +172,18 @@ def test_no_rides_last_month_closes_the_upload_nudge(env, rider):  # noqa: F811
     client = _client(rider)
     _client(other).post(f"/bank-cards/{visa.id}/no-rides")
     buttons = _page(client).select("#banners [hx-post^='/bank-cards/']")
-    assert len(buttons) == 2 and "on Visa" in _words(buttons[0])
+    assert len(buttons) == 2 and _words(buttons[0]).startswith("I didn’t use Visa in")
     left = client.post(buttons[0]["hx-post"]).text
     assert "rides for Phone!" in left
     client.post(buttons[1]["hx-post"])
     assert "bank card rides for" not in client.get("/").text
+
+    # With nothing else to ride on, that's no transit at all.
+    bank_only = store.create_user("bank@example.com")
+    store.create_bank_card(bank_only.id, "Visa")
+    banner = _page(_client(bank_only)).select_one("#banners")
+    assert banner.select_one("a.button")["href"] == "/settings#bank-cards"
+    assert "I didn’t ride transit in" in _words(banner)
 
 
 # --- Numbers that open their rides ---

@@ -2256,12 +2256,6 @@ tbody tr:hover td {
     margin-top: 1.25rem;
 }
 
-.share-invite-form .input {
-    flex: 1 1 16rem;
-    width: auto;
-    max-width: 26rem;
-}
-
 /* "clippertv.app/race/" and the name, read as one box. */
 .race-link-field {
     display: flex;
@@ -2361,7 +2355,7 @@ html:not(.can-share) .share-button {
     color: var(--warn-ink);
 }
 
-.banner-warn a {
+.banner-warn a:not(.button) {
     color: inherit;
     text-decoration: underline;
 }
@@ -2404,6 +2398,7 @@ html:not(.can-share) .share-button {
 
 .banner .button-text {
     color: inherit;
+    padding-inline: 4px;
 }
 
 /* ---------- Empty / signed-out ---------- */

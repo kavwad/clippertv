@@ -1,16 +1,4 @@
 <div id="sharing"{% if oob %} hx-swap-oob="true"{% endif %}>
-    {% if share_message %}
-    <div class="banner banner-info{% if send_link %} has-actions{% endif %}">
-        <span>{{ share_message }}</span>
-        {% if send_link %}
-        <span class="banner-actions">
-            <button type="button" class="button button-small share-button" data-share="{{ race_url }}">Share link</button>
-            <button type="button" class="button button-small button-secondary" data-copy="{{ race_url }}">Copy link</button>
-        </span>
-        {% endif %}
-    </div>
-    {% endif %}
-
     {% if incoming %}
     <h3 class="subhead">Wants to race you</h3>
     {% for view in incoming %}
@@ -95,13 +83,4 @@
     </div>
     {% endfor %}
     {% endif %}
-
-    <h3 class="subhead">Invite by email</h3>
-    <form class="share-invite-form"
-          hx-post="/settings/sharing/invite"
-          hx-target="#sharing" hx-swap="outerHTML">
-        <input type="email" name="email" class="input"
-               placeholder="Friend's ClipperTV email" required>
-        <button type="submit" class="button button-secondary">Invite</button>
-    </form>
 </div>

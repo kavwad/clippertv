@@ -7,7 +7,6 @@ import zipfile
 from datetime import UTC, datetime
 from typing import Annotated
 
-from email_validator import EmailNotValidError, validate_email
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
@@ -127,44 +126,25 @@ def settings_page(
     )
 
 
-def _sharing_context(user: User, sharing: Sharing, message: str | None = None) -> dict:
+def _sharing_context(user: User, sharing: Sharing) -> dict:
     return {
         "race_url": race_url(user.handle) if user.handle else None,
         "race_prefix": race_url("").split("://")[-1],
         "incoming": sharing.incoming,
         "outgoing": sharing.outgoing,
         "links": sharing.links,
-        "share_message": message,
     }
 
 
-def _render_sharing(
-    request: Request,
-    store: UserStore,
-    user: User,
-    message: str | None = None,
-    *,
-    send_link: bool = False,
-):
+def _render_sharing(request: Request, store: UserStore, user: User):
     return templates.TemplateResponse(
         request,
         "partials/sharing.html",
         {
             "user": user,
-            **_sharing_context(user, store.get_sharing(user), message),
-            "send_link": send_link,
+            **_sharing_context(user, store.get_sharing(user)),
         },
     )
-
-
-_INVITE_MESSAGES = {
-    "invited": "Invited! We don't send emails, so let them know to sign in.",
-    "invited_link": "Invited! We don't send emails, so send them your link:",
-    "accepted": "They'd already asked you, so you're now racing.",
-    "already_invited": "You've already invited that address.",
-    "already_linked": "You're already racing them.",
-    "self": "That's your own address.",
-}
 
 
 @router.post("/name", response_class=HTMLResponse)
@@ -248,26 +228,6 @@ def turn_race_link_on(
     return _render_sharing(request, store, store.get_user_by_id(user.id) or user)
 
 
-@router.post("/sharing/invite", response_class=HTMLResponse)
-def invite(
-    request: Request,
-    user: User = Depends(require_auth),
-    store: UserStore = Depends(get_user_store),
-    email: str = Form(...),
-):
-    """Invite someone by email to a mutual comparison link."""
-    try:
-        valid = validate_email(email, check_deliverability=False).normalized
-    except EmailNotValidError:
-        return _render_sharing(request, store, user, "That doesn't look like an email.")
-    result = store.invite_to_compare(user, valid)
-    if result == "invited" and user.handle:
-        return _render_sharing(
-            request, store, user, _INVITE_MESSAGES["invited_link"], send_link=True
-        )
-    return _render_sharing(request, store, user, _INVITE_MESSAGES[result])
-
-
 @router.post("/sharing/{share_id}/accept", response_class=HTMLResponse)
 def accept(
     request: Request,
@@ -275,7 +235,7 @@ def accept(
     user: User = Depends(require_auth),
     store: UserStore = Depends(get_user_store),
 ):
-    """Accept an incoming invite."""
+    """Accept a friend's request to race."""
     store.accept_invite(user, share_id)
     return _render_sharing(request, store, user)
 

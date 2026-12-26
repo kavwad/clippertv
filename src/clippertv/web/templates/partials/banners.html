@@ -8,12 +8,12 @@
 </div>
 {% endif %}
 {%- if bank_nudge %}
-<div class="banner banner-warn">
-    Upload your {{ bank_nudge.month }} bank card rides for {{ bank_nudge.cards }}!
-    <a href="/settings#bank-cards">Download them from Clipper and upload them in Settings</a>.
+<div class="banner banner-warn has-actions">
+    <span>Upload your {{ bank_nudge.month }} bank card rides for {{ bank_nudge.cards }}!</span>
     <span class="banner-actions">
+        <a class="button button-small" href="/settings#bank-cards">Upload rides</a>
         {% for card in bank_nudge.due %}
-        <button type="button" class="button button-small button-secondary" hx-post="/bank-cards/{{ card.id }}/no-rides" hx-target="#banners" hx-swap="outerHTML">No rides in {{ bank_nudge.month }}{% if bank_nudge.due|length > 1 %} on {{ card.name }}{% endif %}</button>
+        <button type="button" class="button-text" hx-post="/bank-cards/{{ card.id }}/no-rides" hx-target="#banners" hx-swap="outerHTML">I didn’t {% if bank_nudge.only_card %}ride transit{% else %}use {{ card.name }}{% endif %} in {{ bank_nudge.month }}</button>
         {% endfor %}
     </span>
 </div>
