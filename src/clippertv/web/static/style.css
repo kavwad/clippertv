@@ -1627,6 +1627,38 @@ h2 {
     text-underline-offset: 3px;
 }
 
+/* With a badge inside, only the words are underlined. */
+.cell-link u {
+    text-decoration: none;
+}
+
+/* No hover on a touchscreen to show what opens something, so it's always
+   underlined: one line under the number and its words, with no gap. */
+@media (hover: none) {
+    .cell-link:not(:has(> u)),
+    .cell-link > u {
+        text-decoration: underline dotted color-mix(in srgb, var(--muted) 55%, transparent);
+        text-decoration-thickness: 1px; /* the same under big and small text */
+        text-underline-offset: 3px;
+    }
+
+    .totals .cell-link {
+        text-underline-offset: 5px; /* clear of the dollar sign */
+    }
+
+    .totals .cell-link b {
+        margin-right: 0;
+    }
+
+    .cell-link.highlight-toggle {
+        display: inline;
+    }
+
+    .cell-link.cov-label {
+        padding-bottom: 3px;
+    }
+}
+
 .cell-link.badge-btn {
     display: inline-flex;
     align-items: center;

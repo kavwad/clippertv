@@ -29,7 +29,7 @@
                 {% if routes.top_station_id %}
                 <button type="button" class="cell-link highlight-link" data-rides="{{ {'station': routes.top_station_id}|urlencode }}" title="Rides at {{ st_name }}">
                     <span class="agency-badge{% if is_light_color(_st_col) %} is-light{% endif %}" style="--agency: {{ _st_col }}" title="{{ st_system }}">{{ agency_label(st_system) }}</span>
-                    <strong>{{ st_name }}</strong>
+                    <u><strong>{{ st_name }}</strong></u>
                     <span class="highlight-stat">{{ "{:,}".format(st_taps) }} rides</span>
                 </button>
                 {% else %}
