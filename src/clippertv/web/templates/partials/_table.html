@@ -1,6 +1,16 @@
+{# Rows past the first few start hidden (row-more); this button shows more. #}
+{% macro load_more(table_id, count) %}
+{% if count > table_rows %}
+<div class="more-bar">
+    <button type="button" class="button button-secondary button-small button-more" data-show-more="{{ table_id }}" data-step="{{ more_rows }}">Load more</button>
+</div>
+{% endif %}
+{% endmacro %}
+
 {# With ``places`` (standings by period), a Race column says where the rider came. #}
-{% macro render_table(table_data, places=None) %}
-<table>
+{% macro render_table(table_id, table_data, places=None) %}
+<div class="table-container">
+<table id="{{ table_id }}">
     <thead>
         <tr>
             {% for col in table_data.columns %}
@@ -11,7 +21,7 @@
     </thead>
     <tbody>
         {% for row in table_data.data %}
-        <tr>
+        <tr{% if loop.index > table_rows %} class="row-more"{% endif %}>
             <td>{{ row.label }}</td>
             {% if places %}
             {% set race = places.get(row.period) %}
@@ -25,4 +35,6 @@
         {% endfor %}
     </tbody>
 </table>
+</div>
+{{ load_more(table_id, table_data.data|length) }}
 {% endmacro %}

@@ -3,24 +3,16 @@
 
 <div class="tab-content" id="annual">
     <h3 class="table-heading heading-split"><span>Rides by mode</span>{% if yearly_trips.data %}{{ share_icon("rides:" ~ yearly_trips.data[0].period, "a year") }}{% endif %}</h3>
-    <div class="table-container">
-        {{ render_table(yearly_trips, race.places) }}
-    </div>
+    {{ render_table("yearly-trips", yearly_trips, race.places) }}
 
     <h3 class="table-heading">Spending by mode</h3>
-    <div class="table-container">
-        {{ render_table(yearly_costs) }}
-    </div>
+    {{ render_table("yearly-costs", yearly_costs) }}
 </div>
 
 <div class="tab-content" id="monthly">
     <h3 class="table-heading heading-split"><span>Rides by mode</span>{% if monthly_trips.data %}{{ share_icon("rides:" ~ monthly_trips.data[0].period, "a month") }}{% endif %}</h3>
-    <div class="table-container">
-        {{ render_table(monthly_trips, race.places) }}
-    </div>
+    {{ render_table("monthly-trips", monthly_trips, race.places) }}
 
     <h3 class="table-heading">Spending by mode</h3>
-    <div class="table-container">
-        {{ render_table(monthly_costs) }}
-    </div>
+    {{ render_table("monthly-costs", monthly_costs) }}
 </div>
