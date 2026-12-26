@@ -390,8 +390,12 @@ def retry_first_import(
     store: UserStore = Depends(get_user_store),
     limiter: LoginLimiter = Depends(get_login_limiter),
 ):
-    """Start a first import that Clipper failed again, without waiting a day."""
-    if import_state(user) == "stalled" and limiter.allow(user.id):
+    """Start a first import that Clipper failed again, without waiting a day.
+
+    Not with a password Clipper has refused: that one needs changing first.
+    """
+    stalled = import_state(user) == "stalled" and not user.needs_reauth
+    if stalled and limiter.allow(user.id):
         # Marked first: the page then follows it, and a second press does nothing.
         store.clear_fetch_failures(user.id)
         if not request_first_import(user.id):

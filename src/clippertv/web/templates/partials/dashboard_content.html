@@ -26,7 +26,8 @@
     Older rides are rolling in{% if back_to_label %}: back to {{ back_to_label }}{% endif %}
     {% include "partials/import_line.html" %}
 </div>
-{% elif import_state == "stalled" %}
+{# With a refused password, partials/banners.html asks for a new one. #}
+{% elif import_state == "stalled" and not user.needs_reauth %}
 <div class="banner banner-warn" role="status">
     Clipper stopped answering{% if back_to_label %} at {{ back_to_label }}{% endif %}. We'll pick it up again tomorrow morning, or you can
     <form method="post" action="/settings/clipper/retry" class="inline-form"><button type="submit">try now</button></form>.

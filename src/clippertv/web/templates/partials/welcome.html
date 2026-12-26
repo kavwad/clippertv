@@ -23,6 +23,10 @@
     <h2>Your rides are on their way</h2>
     {% include "partials/import_line.html" %}
     <p class="text-muted">The newest show up here first. You can close this page; we'll keep going.</p>
+    {% elif import_state == "stalled" and user.needs_reauth %}
+    <h2>Clipper turned down your password</h2>
+    <p class="text-muted">Update it and your rides start coming in.</p>
+    <a class="button" href="/settings#clipper-account">Update password</a>
     {% elif import_state == "stalled" %}
     <h2>Clipper isn't answering</h2>
     <p class="text-muted">We'll try again tomorrow morning, or you can try now.</p>

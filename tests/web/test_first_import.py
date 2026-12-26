@@ -193,6 +193,16 @@ def test_a_stalled_import_can_be_tried_again(start, store):
     assert "Try again" in client.post("/settings/clipper/retry").text
 
 
+@patch("clippertv.web.settings_routes.request_first_import", return_value=True)
+def test_a_refused_password_is_changed_not_retried(start, store):
+    user = store.create_user("a@example.com")
+    store.set_clipper_credentials(user.id, "c@example.com", "pw")
+    store.record_fetch_failure(user.id, flag_reauth_at=1)
+    page = _client(user).post("/settings/clipper/retry").text
+    start.assert_not_called()
+    assert "Update password" in page and "Try again" not in page
+
+
 def test_import_line_runs_from_today_to_2023():
     today = date(2026, 12, 25)
     assert _import_line(None, today)["at"] == 0
