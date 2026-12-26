@@ -4250,10 +4250,6 @@ table:not(.show-all):not(.only-new) .row-more,
 }
 
 .race-invite {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 14px;
     margin-top: 16px;
 }
 
@@ -4296,7 +4292,6 @@ html:not(.can-share) .if-share {
 .race-invite.is-first {
     display: flex;
     flex-direction: column;
-    flex-wrap: nowrap;
     align-items: flex-start;
     gap: 14px;
     margin-top: 0;

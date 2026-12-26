@@ -35,11 +35,10 @@
     {% if has_friends %}
     <div class="race-invite">
         {{ invite_link(race_url, "button button-small button-secondary") }}
-        <p class="text-muted fine-print">For one friend or a whole group chat.</p>
     </div>
     {% else %}
     <div class="race-invite is-first">
-        <p>See who rides more each month. Send your link to a friend or a whole group chat.</p>
+        <p>See who rides more each month.</p>
         {{ invite_link(race_url, "button") }}
     </div>
     {% endif %}
