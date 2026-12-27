@@ -373,7 +373,7 @@ def test_headline_shows_transfer_savings(store):
     _ingest(store, "300", rides, fetched="2026-12-01 16:00:00")
     html = _client(user).get("/").text
     assert "Transfer savings" in html
-    assert '<span class="ledger-value is-ok">$3</span>' in html
+    assert '<span class="ledger-value is-ok" data-count="third">$3</span>' in html
     assert "<span>1 free</span></span>" in html
     assert "<span>0 reduced</span>" not in html
     assert "journey" not in html.lower().split("<section")[0]
