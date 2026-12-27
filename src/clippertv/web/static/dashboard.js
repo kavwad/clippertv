@@ -135,7 +135,7 @@ function monthIndex(label) {
 }
 
 function loadCharts() {
-    // Friends is the first tab for a rider with no routes yet.
+    // Race is the tab the page opens on.
     if (document.querySelector('#comparison.tab-content.active')) {
         loadComparisonChart();
     }
@@ -301,7 +301,7 @@ function loadCharts() {
     selectMetric(metric);
 }
 
-// Friends: a transit race, and under it a smaller Lyft Bike race when anyone
+// Race: a transit race, and under it a smaller Lyft Bike race when anyone
 // in it rides Lyft Bike. A chart with nothing to compare stays hidden.
 function loadComparisonChart() {
     const panel = document.getElementById('comparison');
@@ -331,9 +331,9 @@ function loadComparisonChart() {
             if (error instanceof SignedOut) {
                 const link = Object.assign(document.createElement('a'),
                     { href: '/login', textContent: 'Sign in again' });
-                empty.replaceChildren(link, ' to see your friends.');
+                empty.replaceChildren(link, ' to see the race.');
             } else {
-                empty.textContent = 'Friends didn’t load. Open the tab again to retry.';
+                empty.textContent = 'The race didn’t load. Open the tab again to retry.';
             }
             empty.hidden = false;
         });
@@ -744,7 +744,7 @@ document.body.addEventListener('click', function(event) {
     if (pinned) scrollBy({ top: tabsOffset(tabGroup), behavior: 'instant' });
 });
 
-// The Friends tab's standings, for the month or the year.
+// The Race tab's standings, for the month or the year.
 function showBoard(key) {
     const boards = [...document.querySelectorAll('[data-board-for]')];
     if (!boards.some(board => board.dataset.boardFor === key)) return;
@@ -1070,7 +1070,7 @@ async function updateDashboard(stale = () => false) {
         refreshActivity?.(JSON.parse(newData.textContent));
     }
     watchLoadMore();
-    // Friends loads when its tab opens; have it load again.
+    // Race loads when its tab opens; have it load again.
     const friends = document.getElementById('comparison');
     if (friends?.dataset.loaded) {
         delete friends.dataset.loaded;

@@ -35,7 +35,7 @@ def _race(size: int, me: int) -> Standing:
     rows = [
         Row(
             "Maximiliana" if i != me else "You",
-            rider_color(i),
+            rider_color(0 if i == me else i + (i < me)),
             12_345 - 1000 * i,
             f"{i + 1}{('st', 'nd', 'rd')[i] if i < 3 else 'th'}",
             1.0,

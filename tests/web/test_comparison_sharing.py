@@ -20,6 +20,7 @@ from clippertv.web.auth_routes import SYSTEMS
 from clippertv.web.cf_access import HEADER_NAME, AccessVerifier
 from clippertv.web.deps import get_db, get_queries, get_user_store
 from clippertv.web.main import app
+from clippertv.web.rider_colors import OWN
 
 
 @pytest.fixture
@@ -144,6 +145,25 @@ def test_lyft_bike_is_its_own_race(store, people):
     bike = data["bike"]["datasets"]
     assert [d["label"] for d in bike] == ["Alice", "Carol"]
     assert [d["borderColor"] for d in bike] == [color["Alice"], color["Carol"]]
+
+
+def test_everyone_sees_themselves_in_gold(store, people):
+    alice, bob, carol = people
+    for user in (alice, bob):
+        store.invite_to_compare(user, carol.email)
+        [invite] = store.get_incoming_invites(carol)
+        store.accept_invite(carol, invite.share.id)
+    # Bob rides only Lyft Bike, so he isn't in the transit race his friend is.
+    store.client.execute("DELETE FROM clipper_cards WHERE account_number = '222'")
+    _bike_rides(store, bob, ["2026-01"])
+    for user, race in ((alice, "transit"), (carol, "transit"), (bob, "bike")):
+        data = _client(store, user).get("/api/comparison").json()
+        lines = (data["bike"] if race == "bike" else data)["datasets"]
+        assert lines[0]["label"] == user.public_label
+        assert lines[0]["borderColor"] == OWN
+        everyone = data["datasets"] + data["bike"]["datasets"]
+        gold = {d["label"] for d in everyone if d["borderColor"] == OWN}
+        assert gold == {user.public_label}
 
 
 def test_no_lyft_bike_no_bike_race(store, people):
