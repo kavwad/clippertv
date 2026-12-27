@@ -84,9 +84,12 @@ def _labels(client) -> list[str]:
     return [d["label"] for d in resp.json()["datasets"]]
 
 
-def test_unlinked_user_sees_only_own_cards(store, people):
+def test_without_friends_nothing_is_compared(store, people):
     alice, _, _ = people
-    assert _labels(_client(store, alice)) == ["Card 1"]
+    _bike_rides(store, alice, ["2026-01"])
+    nothing = {"labels": [], "datasets": []}
+    data = _client(store, alice).get("/api/comparison").json()
+    assert data == {**nothing, "bike": nothing, "friends": False}
 
 
 def test_more_friends_take_no_more_queries(store, people, monkeypatch):
@@ -128,20 +131,15 @@ def test_lyft_bike_is_its_own_race(store, people):
     alice, bob, carol = people
     _bike_rides(store, alice, ["2026-01"])
     client = _client(store, alice)
-    data = client.get("/api/comparison").json()
-    # Transit leaves Lyft Bike out; alone, the bike race is just the rider.
-    assert _labels(client) == ["Card 1"]
-    assert data["datasets"][0]["data"] == [1, 1]
-    assert [d["label"] for d in data["bike"]["datasets"]] == ["Alice"]
-
-    # Linked, the bike race has only the people who ride Lyft Bike, and each
-    # person keeps their transit color.
+    # The bike race has only the people who ride Lyft Bike, and each person
+    # keeps their transit color.
     for friend in (bob, carol):
         store.invite_to_compare(alice, friend.email)
         [invite] = store.get_incoming_invites(friend)
         store.accept_invite(friend, invite.share.id)
     _bike_rides(store, carol, ["2026-02"])
     data = client.get("/api/comparison").json()
+    assert data["datasets"][0]["data"] == [1, 1]  # transit leaves the bike out
     color = {d["label"]: d["borderColor"] for d in data["datasets"]}
     bike = data["bike"]["datasets"]
     assert [d["label"] for d in bike] == ["Alice", "Carol"]
@@ -149,7 +147,10 @@ def test_lyft_bike_is_its_own_race(store, people):
 
 
 def test_no_lyft_bike_no_bike_race(store, people):
-    alice, _, _ = people
+    alice, bob, _ = people
+    store.invite_to_compare(alice, bob.email)
+    [invite] = store.get_incoming_invites(bob)
+    store.accept_invite(bob, invite.share.id)
     bike = _client(store, alice).get("/api/comparison").json()["bike"]
     assert bike == {"labels": [], "datasets": []}
 
@@ -159,7 +160,7 @@ def test_invite_accept_then_both_see_each_other(store, people):
     alice_client, bob_client = _client(store, alice), _client(store, bob)
 
     store.invite_to_compare(alice, bob.email)
-    assert _labels(bob_client) == ["Card 1"]  # pending shares nothing
+    assert _labels(bob_client) == []  # pending shares nothing
 
     [invite] = store.get_incoming_invites(bob)
     resp = bob_client.post(f"/settings/sharing/{invite.share.id}/accept")
@@ -167,7 +168,7 @@ def test_invite_accept_then_both_see_each_other(store, people):
 
     assert _labels(alice_client) == ["Alice", "Bob"]
     assert _labels(bob_client) == ["Bob", "Alice"]
-    assert _labels(_client(store, carol)) == ["Card 1"]
+    assert _labels(_client(store, carol)) == []
 
 
 def test_friends_are_compared_over_the_viewers_months_only(store, people):

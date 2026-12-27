@@ -599,14 +599,18 @@ def get_comparison_data(
     Compares monthly ride totals between the authenticated user and the
     people they've linked with (mutual, accepted shares only), one line per
     person summing all of that person's cards. The viewer is listed first.
-    With no links yet, falls back to comparing the viewer's own cards, one
-    line per card name. Transit is the top level; Lyft Bike is a race of its
-    own under ``bike``, and a person keeps their color in both.
+    Transit is the top level; Lyft Bike is a race of its own under ``bike``,
+    and a person keeps their color in both. With no friend who has cards there
+    is nobody to compare with: no lines, and ``friends`` is false.
 
     Only complete months the viewer's own data covers are compared, and a line
     is null, not zero, outside what that person's data covers.
     """
     people = store.get_comparison_cards(user, cards)
+    friends = any(person.id != user.id for person, _ in people)
+    nothing = {"labels": [], "datasets": []}
+    if not friends:
+        return {**nothing, "bike": nothing, "friends": False}
     rides = ql.monthly_rides_by_card(
         sorted({c.account_number for _, cards in people for c in cards})
     )
@@ -614,11 +618,12 @@ def get_comparison_data(
     bike = _race(user, people, rides, lyft=True)
     if (transit.viewer_rode or bike.viewer_rode) and not (transit.own or bike.own):
         # Their first month isn't over: there is nothing to compare yet.
-        return {"labels": [], "datasets": [], "bike": {"labels": [], "datasets": []}}
+        return {**nothing, "bike": nothing, "friends": True}
     colors = _race_colors(transit.counts, bike.counts)
     return {
         **_race_chart(transit, viewer_window(transit.own, bike.own), colors),
         "bike": _race_chart(bike, viewer_window(bike.own, transit.own), colors),
+        "friends": True,
     }
 
 
@@ -764,21 +769,6 @@ def _race(
     today = _today()
     counts: dict[str, list[tuple[str, int]]] = {}
     spans: dict[str, Span] = {}
-    # Alone, transit compares the rider's own cards (one Lyft Bike card each).
-    # A card's line ends with its last ride: it may have been replaced.
-    if not lyft and [u.id for u, _ in racing.values()] == [user.id]:
-        [(_, cards)] = racing.values()
-        card_accounts: dict[str, list[str]] = defaultdict(list)
-        for card in cards:
-            card_accounts[card.card_name].append(card.account_number)
-        for name, accounts in card_accounts.items():
-            counts[name] = _monthly_rides(rides, accounts)
-            if ridden := _ridden(counts[name]):
-                spans[name] = ridden[0], ridden[-1]
-        every = [month for months in counts.values() for month in _ridden(months)]
-        own = full_months(every, _fetched_day(user, cards), today)
-        return _Race(counts, spans if own else {}, own, bool(every))
-
     own, viewer_rode = None, False
     for label, (rider_user, cards) in racing.items():
         counts[label] = _monthly_rides(rides, [c.account_number for c in cards])
