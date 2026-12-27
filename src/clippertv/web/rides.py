@@ -21,6 +21,7 @@ With no filters those are recent rides: only the last two days that had any.
 
 from __future__ import annotations
 
+from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
@@ -120,11 +121,9 @@ def period_span(period: str) -> tuple[date, date]:
             year = int(period)
             return date(year, 1, 1), date(year + 1, 1, 1)
         start = date.fromisoformat(f"{period}-01")
-    except ValueError:
+        return start, (start + timedelta(days=32)).replace(day=1)
+    except (ValueError, OverflowError):  # the last days there are, in 9999
         raise HTTPException(400, "period must be a year, month, week or day") from None
-    if start.month == 12:
-        return start, date(start.year + 1, 1, 1)
-    return start, date(start.year, start.month + 1, 1)
 
 
 def _period_label(period: str) -> str:
@@ -406,16 +405,39 @@ def _panel(
 
     count, fares = ql.ride_totals(page.accounts, page.where)
     ctx["total"] = {"count": count, "fares": fares}
-    if filters.period and not filters.location and not filters.station:
-        start, end = period_span(filters.period)
-        ctx["passes"] = [
+    # A pass isn't for one stop, line or system's rides.
+    whole = replace(filters, period=None, category=None, card=None)
+    if not whole.any and (filters.period or filters.category == ALL_TRANSIT):
+        start, end = (
+            period_span(filters.period) if filters.period else (date.min, date.max)
+        )
+        bought = [
             p
             for p in ql.purchases(page.accounts, start, end)
             if _purchase_in(p, filters.category, page.where.exclude_modes)
             # Spend, but nothing a rider thinks of as ride history.
             and p.product != BIKE_RESERVATION
         ]
+        ctx["passes"] = _pass_lines(bought, each=bool(filters.period))
     return ctx
+
+
+def _pass_lines(bought: list[Purchase], *, each: bool) -> list[tuple[str, str, float]]:
+    """Passes and adjustments as (name, note, dollars): ``each`` with its day, or
+    for a whole history one line per kind."""
+    names = [
+        p.product or ("Pass" if p.kind == "pass" else "Adjustment") for p in bought
+    ]
+    if each:
+        return [
+            (name, f"{p.ts:%b} {p.ts.day}", p.amount)
+            for name, p in zip(names, bought, strict=True)
+        ]
+    count = Counter(names)
+    total: dict[str, float] = defaultdict(float)
+    for name, p in zip(names, bought, strict=True):
+        total[name] += p.amount
+    return [(name, f"× {count[name]}", amount) for name, amount in total.items()]
 
 
 _MONTHS = [(f"{m:02d}", date(2000, m, 1).strftime("%B")) for m in range(1, 13)]

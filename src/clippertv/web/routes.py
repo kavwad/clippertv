@@ -257,13 +257,14 @@ def dashboard_context(
         others=[a for a in counted_accounts if a not in bank_days],
         bank_days=bank_days,
         counted=counted,
-        shown=counted_monthly,
         bikes=bikes,
         rows=counted_rows,
         stats=stats_dict,
         race=race,
         period=current_period,
         until=mtd.end if mtd else next_month,
+        covered=through,
+        everything=LYFT_BIKE if bike_only else ALL_TRANSIT,
         importing=bool(import_state(user)),
     )
 
@@ -1015,32 +1016,38 @@ def _top_views(
     others: list[str],
     bank_days: dict[str, date],
     counted: list[AggregateBucket],
-    shown: list[AggregateBucket],
     bikes: list[AggregateBucket],
     rows: list[tuple],
     stats: dict,
     race: dict,
     period: str,
     until: date,
+    covered: date | None,
+    everything: str,
     importing: bool,
 ) -> list[dict]:
     """The top of the dashboard for the month, the year and all time.
 
-    ``counted`` are the buckets the totals count, ``shown`` the same with the
-    rider's own categories. January's year is the one that just ended, as on
-    the Race tab: this one would only repeat the month. ``others`` are the
-    accounts the totals count besides the bank cards, whose rides are known up to
-    their last upload (``bank_days``).
+    ``counted`` are the buckets the totals count. January's year is the one
+    that just ended, as on the Race tab: this one would only repeat the month.
+    ``others`` are the accounts the totals count besides the bank cards, whose
+    rides are known up to their last upload (``bank_days``). The month counts
+    up to ``until``; the year goes on to ``covered``, the last day the data
+    covers, which for someone who has stopped riding is months later.
+    ``everything`` is the category that lists all the rides counted.
     """
     first = min(b.period for b in counted if b.count or b.total_fare)
     january = period.endswith("-01")
     year = str(int(period[:4]) - january)
     year_start = date(int(year), 1, 1)
-    year_end = date(int(year) + 1, 1, 1) if january else until
+    next_year = date(int(year) + 1, 1, 1)
+    year_end = next_year if january else until
+    if covered:
+        year_end = min(max(year_end, covered + timedelta(days=1)), next_year)
     rides = ql.rides(accounts, RideFilter(end=until), limit=1_000_000)
 
     def view(key: str, label: str, prefix: str, start: date, end: date) -> dict:
-        mine = [b for b in shown if b.period.startswith(prefix)]
+        mine = [b for b in counted if b.period.startswith(prefix)]
         by_mode: Counter[str] = Counter()
         for b in mine:
             by_mode[b.category] += b.count
@@ -1050,8 +1057,11 @@ def _top_views(
             "label": label,
             # The rides list's filter: nothing for all time.
             "period": {"period": prefix} if prefix else {},
+            # The rides behind its totals. Unfiltered, the list is only the
+            # latest few.
+            "all": {"period": prefix} if prefix else {"category": everything},
             "share": f"rides:{prefix or ALL_TIME}",
-            "so_far": end == until and prefix != "" and stats["so_far"],
+            "so_far": stats["so_far"] if key == "month" else False,
             "rides": sum(b.count for b in mine),
             "spent": round(sum(b.total_fare for b in mine)),
             "mode": mode,
@@ -1085,6 +1095,7 @@ def _top_views(
     views = [month]
     if first <= f"{year}-12" and first != period:
         this = view("year", year, year, year_start, year_end)
+        this["so_far"] = covered is not None and year_end < next_year
         this["race"] = race["places"].get(year)
         last_year = str(int(year) - 1)
         if first <= f"{last_year}-01" and not importing:

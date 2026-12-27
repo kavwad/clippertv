@@ -336,6 +336,51 @@ def _(w: World) -> User:
     return user
 
 
+@scenario(
+    "one-color",
+    "Only BART has its own color in the charts; the rest are Other",
+    shows=("Most ridden Muni Bus",),
+    hides=("Other",),
+)
+def _(w: World) -> User:
+    user = _regular(w)
+    w.store.update_display_categories(user.id, ["BART"])
+    return user
+
+
+@scenario(
+    "many-systems",
+    "Eleven systems on two cards, and no name, just a long email address",
+    shows=("rides",),
+)
+def _(w: World) -> User:
+    user = w.rider("a.very.long.email.address.for.testing")
+    w.store.update_user_name(user.id, "")
+    w.store.discover_and_sync_cards(user.id, [f"card-{user.id}", "card-second"])
+    places = {
+        "BART": ("Fruitvale", "Embarcadero (BART)"),
+        "Caltrain": ("Palo Alto", "4th and King"),
+        "SF Bay Ferry": ("Harbor Bay", "SF Ferry Building"),
+        "SMART": ("San Rafael", "Larkspur"),
+    }
+    buses = {"AC Transit": "51B", "SamTrans": "292", "VTA": "22", "WestCAT": "JX"}
+    buses |= {"Golden Gate Transit": "101", "Marin Transit": "17", "Muni": HAIGHT}
+    first, last = date(2025, 1, 3), date(2026, 12, 26)
+    for n, (op, (start, end)) in enumerate(places.items()):
+        w.rides(user, first, last, 5 + n, op=op, start=start, end=end, at="07:30")
+    for n, (op, line) in enumerate(buses.items()):
+        w.rides(user, first, last, 6 + 3 * n, op=op, start=line, at=f"{9 + n:02d}:00")
+    return user
+
+
+@scenario("all-hidden", "Every card hidden", views=(), page=("Your card is hidden",))
+def _(w: World) -> User:
+    user = _regular(w)
+    for card in w.store.get_user_clipper_cards(user.id):
+        w.store.set_card_hidden(card.id, True)
+    return user
+
+
 # --- When they look ---
 
 
@@ -393,6 +438,7 @@ def _(w: World) -> User:
     "stopped-riding",
     "Last ride in August, still fetched daily",
     views=("August", "2026", "All time"),
+    shows=("43 vs. 2025",),  # up to yesterday, not up to August
     hides=("so far this", "$0 spent"),
 )
 def _(w: World) -> User:
@@ -409,6 +455,18 @@ def _(w: World) -> User:
 def _(w: World) -> User:
     user = w.rider()
     w.rides(user, date(2025, 2, 1), date(2025, 10, 20), 3)
+    return user
+
+
+@scenario(
+    "back-after-a-break",
+    "Rode in 2024, then not until this month: no full month to chart",
+    shows=("12 vs. 2025",),
+)
+def _(w: World) -> User:
+    user = w.rider()
+    w.rides(user, date(2024, 1, 2), date(2024, 5, 20), 2)
+    w.rides(user, date(2026, 12, 3), date(2026, 12, 26), 2)
     return user
 
 

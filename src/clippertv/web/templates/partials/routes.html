@@ -8,11 +8,16 @@
             <dt><span>New in {{ routes.latest_year }}</span></dt>
             {% set new_count = routes.new_routes|length %}
             <dd class="highlight-primary">
+                {% if new_count %}
                 <button type="button" class="cell-link highlight-toggle" data-show-new="routes-table" aria-pressed="false" title="{{ routes.new_routes|map(attribute='label')|join(', ') }}">
                     <strong class="highlight-num">{{ new_count }}</strong>
                     <span class="highlight-unit">{{ "route" if new_count == 1 else "routes" }}</span>
                     <span class="highlight-active-tag" aria-hidden="true">Filtered ×</span>
                 </button>
+                {% else %}
+                <strong class="highlight-num">0</strong>
+                <span class="highlight-unit">routes</span>
+                {% endif %}
             </dd>
         </div>
         {% set s = routes.newest %}

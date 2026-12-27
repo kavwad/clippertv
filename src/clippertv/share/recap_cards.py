@@ -988,7 +988,9 @@ def _end(r: Recap) -> Card:
     if len(numbers) < 4 and r.lines > 1:
         numbers.append((r.lines, "different lines"))
     if len(numbers) < 4 and r.days:
-        numbers.append((max(r.days.values()), "rides in a day, at most"))
+        most = max(r.days.values())
+        unit = "ride" if most == 1 else "rides"
+        numbers.append((most, f"{unit} in a day, at most"))
     second = M + 470
     colors = (TEAL, RED, RED, TEAL)
     body = [

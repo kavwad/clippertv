@@ -185,6 +185,14 @@ function loadCharts() {
         const animation = matchMedia('(prefers-reduced-motion: reduce)').matches ? false : { duration: 320 };
 
         destroyChart('activity');
+        if (!datasets.length) {
+            // Back after a long break: their new rides are in a month that isn't over.
+            status.textContent = months ? `Nothing in the last ${months} full months.` : 'Nothing yet.';
+            status.className = 'text-muted';
+            status.hidden = false;
+            canvas.hidden = true;
+            return;
+        }
         status.hidden = true;
         canvas.hidden = false;
         canvas.setAttribute('aria-label', (money ? 'Spending' : 'Rides') + ' by month and transit service');

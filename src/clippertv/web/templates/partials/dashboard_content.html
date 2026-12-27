@@ -70,14 +70,14 @@
     {% set so_far = view.so_far and view.spent < 1000 and view.rides < 1000 %}
     <dl class="totals" {{ for_view(view) }}>
         <div>
-            <dt><button type="button" class="cell-link" data-rides="{{ dict(totals_filter, **view.period)|urlencode }}" title="{{ view.label }}’s rides"><b{% if loop.first %} data-countup{% endif %}>{{ "{:,}".format(view.rides) }}</b> {{ "ride" if view.rides == 1 else "rides" }}{% if so_far %} so far{% endif %}</button>{{ share_icon(view.share, "your rides, " ~ view.label) }}</dt>
+            <dt><button type="button" class="cell-link" data-rides="{{ dict(totals_filter, **view.all)|urlencode }}" title="{{ view.label }}’s rides"><b{% if loop.first %} data-countup{% endif %}>{{ "{:,}".format(view.rides) }}</b> {{ "ride" if view.rides == 1 else "rides" }}{% if so_far %} so far{% endif %}</button>{{ share_icon(view.share, "your rides, " ~ view.label) }}</dt>
             {{ delta(view, view.ride_diff) }}
             {% if view.race %}
             <dd class="totals-note race-line">{% call race_link(view.key, view.race.place ~ ", " ~ view.race.gap) %}{{ place_tag(view.race) }}<span><u>{{ view.race.gap }}</u></span>{% endcall %}</dd>
             {% endif %}
         </div>
         <div>
-            <dt><button type="button" class="cell-link" data-rides="{{ dict(totals_filter, **view.period)|urlencode }}" title="{{ view.label }}’s rides and passes"><b{% if loop.first %} data-countup{% endif %}>${{ "{:,}".format(view.spent) }}</b> spent{% if so_far %} so far{% endif %}</button></dt>
+            <dt><button type="button" class="cell-link" data-rides="{{ dict(totals_filter, **view.all)|urlencode }}" title="{{ view.label }}’s rides and passes"><b{% if loop.first %} data-countup{% endif %}>${{ "{:,}".format(view.spent) }}</b> spent{% if so_far %} so far{% endif %}</button></dt>
             {% if not view.since %}{{ delta(view, view.cost_diff, "$") }}{% endif %}
             {% if bike_recent and view.saved.saved >= 1 %}
             <dd class="totals-note">${{ "{:,.0f}".format(view.saved.saved) }} saved on transfers</dd>

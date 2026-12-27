@@ -107,6 +107,9 @@ def test_api_rides_filters(rider):
     at = client.get("/api/rides", params={"location": "16th St Mission"}).json()
     assert len(at["rides"]) == 2
     assert client.get("/api/rides", params={"period": "Nov"}).status_code == 400
+    # The last days there are: nothing comes after them.
+    for period in ("9999-12", "week:9999-12-31"):
+        assert client.get("/api/rides", params={"period": period}).status_code == 400
     assert client.get("/api/rides", params={"card": "999"}).status_code == 404
 
 
