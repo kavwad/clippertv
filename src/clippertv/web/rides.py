@@ -182,9 +182,7 @@ def _page(
     modes: list[str] = []
     exclude: list[str] = []
     if filters.category == OTHER:
-        exclude = kept_categories(
-            ql.monthly_by_category(list(names)), keep=user.display_categories
-        )
+        exclude = kept_categories(ql.monthly_by_category(list(names)))
     elif filters.category == ALL_TRANSIT:
         exclude = [LYFT_BIKE]
     elif filters.category:

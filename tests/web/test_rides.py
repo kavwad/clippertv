@@ -1,10 +1,13 @@
 """The rides feed, tappable totals and the month-to-date headline."""
 
+from functools import partial
+
 import libsql
 import pytest
 from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 
+from clippertv.analytics.categories import kept_categories
 from clippertv.auth.crypto import CredentialEncryption
 from clippertv.data.db import Database
 from clippertv.data.migrate import migrate
@@ -113,8 +116,11 @@ def test_api_rides_filters(rider):
     assert client.get("/api/rides", params={"card": "999"}).status_code == 404
 
 
-def test_other_is_every_mode_the_charts_fold_away(store, rider):
-    store.update_display_categories(rider.id, ["BART"])
+def test_other_is_every_mode_the_charts_fold_away(rider, monkeypatch):
+    from clippertv.web import rides as rides_module
+
+    keep_one = partial(kept_categories, max_categories=1)
+    monkeypatch.setattr(rides_module, "kept_categories", keep_one)
     rides = (
         _client(rider).get("/api/rides", params={"category": "Other"}).json()["rides"]
     )
