@@ -96,6 +96,7 @@
                     <li>Lyft emails you a download link, usually within a few days.</li>
                     <li>Open the zip and upload only <code>lyft_bike_scooters.csv</code>.</li>
                 </ol>
+                <p class="text-muted">Only Bay Area rides show up on your dashboard.</p>
                 <div id="lyft-upload-result"></div>
                 <form hx-post="/settings/lyft/upload"
                       hx-encoding="multipart/form-data"
@@ -115,6 +116,32 @@
                     </div>
                 </form>
             </details>
+            {% set since = user.bike_member_since %}
+            <form hx-post="/settings/lyft/membership"
+                  hx-target="#lyft-membership-status"
+                  hx-swap="innerHTML"
+                  hx-disabled-elt="button[type='submit']"
+                  class="stack-form">
+                <label class="field">
+                    <span class="field-label">Are you a Lyft Bike member?</span>
+                    <select name="membership" class="input"
+                            onchange="document.getElementById('member-since').hidden = this.value !== 'since'">
+                        <option value="always">Yes, for all my rides</option>
+                        <option value="since"{% if since and since != "never" %} selected{% endif %}>Yes, since a certain date</option>
+                        <option value="never"{% if since == "never" %} selected{% endif %}>No</option>
+                    </select>
+                    <span class="field-help">We use this to estimate the price of rides without a receipt.</span>
+                </label>
+                <label class="field" id="member-since"{% if not since or since == "never" %} hidden{% endif %}>
+                    <span class="field-label">Member since</span>
+                    <input type="date" name="since" class="input"
+                           value="{{ since if since and since != 'never' else '' }}">
+                </label>
+                <div class="form-actions">
+                    <button type="submit" class="button button-secondary">Save</button>
+                    <span class="save-status" id="lyft-membership-status" role="status"></span>
+                </div>
+            </form>
         </div>
     </details>
 </section>

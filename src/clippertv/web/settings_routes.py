@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import io
 import zipfile
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from clippertv.config import LOCAL_TZ, EnvConfig
 from clippertv.data.db import Database, read_all
-from clippertv.data.models import ClipperCard, User
+from clippertv.data.models import NEVER_MEMBER, ClipperCard, User
 from clippertv.data.user_store import HandleError, Sharing, UserStore
 from clippertv.derive.background import request_rebuild
 from clippertv.ingest.bankcard import (
@@ -507,6 +507,36 @@ def tap_renew(
     return templates.TemplateResponse(
         request, "partials/tap_status.html", _tap_context(renew_token(db, user.id))
     )
+
+
+@router.post("/lyft/membership", response_class=HTMLResponse)
+def save_lyft_membership(
+    user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
+    membership: str = Form(...),
+    since: str = Form(""),
+):
+    """Whether the rider is a Lyft Bike member, which prices rides with no receipt.
+
+    Answers with the line shown beside the button.
+    """
+    if membership == "always":
+        value = None
+    elif membership == NEVER_MEMBER:
+        value = NEVER_MEMBER
+    else:
+        try:
+            started = date.fromisoformat(since)
+        except ValueError:
+            return HTMLResponse("Enter the date your membership started.")
+        if started > datetime.now(LOCAL_TZ).date():
+            return HTMLResponse("That date hasn't happened yet.")
+        value = started.isoformat()
+    if value != user.bike_member_since:
+        store.set_bike_member_since(user.id, value)
+        request_rebuild()
+        return HTMLResponse("Saved. Prices will update in a minute or two.")
+    return HTMLResponse("Saved")
 
 
 def _lyft_result(

@@ -34,4 +34,18 @@ def test_published_rate_by_date():
     assert published_rate(date(2019, 7, 1)).per_minute == 0.15  # before the table
     assert published_rate(date(2022, 6, 1)).per_minute == 0.20
     assert published_rate(date(2025, 8, 29)).per_minute == 0.15
-    assert published_rate(date(2026, 12, 1)).per_minute == 0.17
+    assert published_rate(date(2026, 1, 19)).per_minute == 0.15
+    assert published_rate(date(2026, 1, 20)).per_minute == 0.17
+    assert published_rate(date(2027, 1, 21)).per_minute == 0.18
+
+
+def test_non_members_pay_an_unlock_fee():
+    assert published_rate(date(2024, 12, 1), member=False) == BikeRate(0.30, 3.99)
+    assert published_rate(date(2026, 12, 1), member=False) == BikeRate(0.49, 1.00)
+
+
+def test_only_full_minutes_of_a_reservation_are_billed():
+    # 4 min held + 10 min ridden, at $0.17, plus tax.
+    start, end = datetime(2026, 12, 1, 8, 0, 0), datetime(2026, 12, 1, 8, 10, 0)
+    held = datetime(2026, 12, 1, 7, 55, 10)
+    assert estimate(start, end, BikeRate(0.17), held) == 2.59
