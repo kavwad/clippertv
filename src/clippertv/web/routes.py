@@ -95,7 +95,6 @@ def dashboard_context(
     is a round trip to the database, so the few here are batched, and ``ql``
     is a snapshot that remembers them until the next rebuild.
     """
-    keep = user.display_categories
     rider = user.public_label
     accounts = [c.account_number for c in cards]
 
@@ -103,7 +102,7 @@ def dashboard_context(
     base["version"] = fresh.version
     base["pending"] = fresh.pending or catch_up_state(user) == "running"
     raw_monthly = ql.monthly_by_category(accounts)
-    keep = kept_categories(raw_monthly, keep=keep)
+    keep = kept_categories(raw_monthly)
     monthly = collapse_categories(raw_monthly, keep=keep)
     if not monthly:
         return base
@@ -277,7 +276,7 @@ def dashboard_context(
     return {
         **base,
         **panel_context(user, cards, ql, buckets=raw_monthly),
-        **_table_context(user, raw_monthly),
+        **_table_context(raw_monthly),
         "charts": {
             "trips": trips_chart,
             "costs": _activity_chart(monthly, as_of, value="fare"),
@@ -569,8 +568,7 @@ def get_trip_data(
     ql: QueryLayer = Depends(get_queries),
 ):
     """Return trip chart data as JSON for Chart.js."""
-    keep = user.display_categories
-    buckets = collapse_categories(ql.monthly_by_category(accounts), keep=keep)
+    buckets = collapse_categories(ql.monthly_by_category(accounts))
     fetched = ql.freshness(accounts).as_of
     return _activity_chart(
         buckets, _local_date(fetched) if fetched else None, value="count"
@@ -584,9 +582,7 @@ def get_cost_data(
     ql: QueryLayer = Depends(get_queries),
 ):
     """Return cost chart data as JSON for Chart.js."""
-    keep = user.display_categories
-
-    buckets = collapse_categories(ql.monthly_by_category(accounts), keep=keep)
+    buckets = collapse_categories(ql.monthly_by_category(accounts))
     fetched = ql.freshness(accounts).as_of
     return _activity_chart(
         buckets, _local_date(fetched) if fetched else None, value="fare"
@@ -963,15 +959,14 @@ def get_table_html(
     return templates.TemplateResponse(
         request,
         "partials/tables.html",
-        _table_context(user, ql.monthly_by_category(accounts)),
+        _table_context(ql.monthly_by_category(accounts)),
     )
 
 
-def _table_context(user: User, raw_monthly: list[AggregateBucket]) -> dict:
+def _table_context(raw_monthly: list[AggregateBucket]) -> dict:
     """Build table data from the user's monthly totals."""
-    keep = user.display_categories
-    monthly = collapse_categories(raw_monthly, keep=keep)
-    yearly = collapse_categories(to_yearly(raw_monthly), keep=keep)
+    monthly = collapse_categories(raw_monthly)
+    yearly = collapse_categories(to_yearly(raw_monthly))
 
     return {
         "yearly_trips": _buckets_to_table(yearly, "count"),

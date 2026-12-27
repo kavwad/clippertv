@@ -197,20 +197,6 @@ class QueryLayer:
             for r in rows
         ]
 
-    def ridden_read(self, user_id: str) -> Read[set[str]]:
-        """Categories the rider has rides in, on the cards they show."""
-        return Read(
-            """
-            SELECT DISTINCT category FROM monthly_totals
-            WHERE boardings > 0 AND account_number IN (
-              SELECT account_number FROM clipper_cards
-              WHERE user_id = ? AND hidden = 0)
-            """,
-            [user_id],
-            1,
-            lambda rows: {r[0] for r in rows},
-        )
-
     def monthly_rides_by_card(
         self, account_numbers: list[str]
     ) -> dict[str, dict[str, int]]:

@@ -140,29 +140,6 @@
     </form>
 </section>
 
-<section class="settings-section" id="dashboard">
-    <h2>Dashboard</h2>
-    <h3 class="fold-title">Chart colors</h3>
-    <p class="text-muted">Systems you uncheck are grouped into "Other".</p>
-    <form hx-post="/settings/categories"
-          hx-trigger="change"
-          hx-swap="none"
-          hx-on::before-request="this.querySelector('.save-status').textContent = ''"
-          hx-on::after-request="this.querySelector('.save-status').textContent = event.detail.successful ? 'Saved' : 'Not saved. Try again.'">
-        <div class="chips">
-            {% for cat in all_categories %}
-            <label class="chip">
-                <input type="checkbox" name="categories" value="{{ cat }}"
-                       {{ "checked" if cat in selected_categories else "" }}>
-                <span class="chip-swatch" data-swatch="{{ color_map.get(cat, '#888888') }}"></span>
-                {{ cat }}
-            </label>
-            {% endfor %}
-        </div>
-        <p class="save-status" role="status"></p>
-    </form>
-</section>
-
 <section class="settings-section" id="account">
     <h2>Account</h2>
     <div class="fold-main settings-row">

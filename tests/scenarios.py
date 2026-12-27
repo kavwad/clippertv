@@ -337,18 +337,6 @@ def _(w: World) -> User:
 
 
 @scenario(
-    "one-color",
-    "Only BART has its own color in the charts; the rest are Other",
-    shows=("Most ridden Muni Bus",),
-    hides=("Other",),
-)
-def _(w: World) -> User:
-    user = _regular(w)
-    w.store.update_display_categories(user.id, ["BART"])
-    return user
-
-
-@scenario(
     "many-systems",
     "Eleven systems on two cards, and no name, just a long email address",
     shows=("rides",),

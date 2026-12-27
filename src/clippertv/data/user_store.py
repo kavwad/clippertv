@@ -37,7 +37,7 @@ def _row_to_user(row) -> User:
     """Map a row from the full user SELECT to a User model.
 
     Expected columns: id, email, name, credentials_encrypted,
-    needs_reauth, display_categories, created_at, updated_at,
+    needs_reauth, created_at, updated_at,
     last_fetched_at, fetch_failures, handle, news_from, news_seen, catch_up_at
     """
     return User(
@@ -46,21 +46,20 @@ def _row_to_user(row) -> User:
         name=row[2],
         credentials_encrypted=row[3],
         needs_reauth=bool(row[4]),
-        display_categories=_parse_list(row[5]),
-        created_at=_parse_dt(row[6]),
-        updated_at=_parse_dt(row[7]),
-        last_fetched_at=_parse_optional_dt(row[8]),
-        fetch_failures=row[9] or 0,
-        handle=row[10],
-        news_from=_parse_optional_dt(row[11]),
-        news_seen=_parse_list(row[12]) or [],
-        catch_up_at=_parse_optional_dt(row[13]),
+        created_at=_parse_dt(row[5]),
+        updated_at=_parse_dt(row[6]),
+        last_fetched_at=_parse_optional_dt(row[7]),
+        fetch_failures=row[8] or 0,
+        handle=row[9],
+        news_from=_parse_optional_dt(row[10]),
+        news_seen=_parse_list(row[11]) or [],
+        catch_up_at=_parse_optional_dt(row[12]),
     )
 
 
 _USER_COLUMNS = (
     "id, email, name, credentials_encrypted, needs_reauth,"
-    " display_categories, created_at, updated_at, last_fetched_at, fetch_failures,"
+    " created_at, updated_at, last_fetched_at, fetch_failures,"
     " handle, news_from, news_seen, catch_up_at"
 )
 
@@ -362,18 +361,6 @@ class UserStore:
         seen = list(dict.fromkeys([*user.news_seen, *keys]))[-NEWS_REMEMBERED:]
         self.client.execute(
             "UPDATE users SET news_seen = ? WHERE id = ?", [json.dumps(seen), user.id]
-        )
-        self.client.commit()
-
-    def update_display_categories(
-        self, user_id: str, categories: list[str] | None
-    ) -> None:
-        """Update the user's display category preferences."""
-        val = json.dumps(categories) if categories else None
-        now = datetime.now().isoformat()
-        self.client.execute(
-            "UPDATE users SET display_categories = ?, updated_at = ? WHERE id = ?",
-            [val, now, user_id],
         )
         self.client.commit()
 

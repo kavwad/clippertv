@@ -69,3 +69,11 @@ def test_other_sums_fares_too():
     result = collapse_categories(buckets, keep=[])
     other = [b for b in result if b.category == "Other"][0]
     assert other.total_fare == 22.40
+
+
+def test_one_left_over_keeps_its_name():
+    nine = [(f"System {n}", 20 - n) for n in range(9)]
+    assert "Other" not in {b.category for b in collapse_categories(_buckets(*nine))}
+    ten = collapse_categories(_buckets(*nine, ("System 9", 1)))
+    assert len(ten) == 9
+    assert [b.count for b in ten if b.category == "Other"] == [13]
