@@ -20,9 +20,9 @@ from datetime import UTC, date, datetime
 
 from clippertv import logs
 from clippertv.data.db import Database, lock_for_writing, sync_rows
+from clippertv.data.models import NEVER_MEMBER
 from clippertv.derive.bike_prices import BikeRate
 from clippertv.derive.build import (
-    BIKE_GUEST_RIDE,
     BIKE_RESERVATION,
     BikeMembership,
     BikeRide,
@@ -32,10 +32,17 @@ from clippertv.derive.build import (
     ManualRow,
     MonthlyRow,
     StatementRow,
+    bike_place,
     build,
 )
 from clippertv.ingest.lyft_bike import (
+    BAY_AREA_KM,
+    BAY_AREA_TAXES,
+    LyftRide,
     coord,
+    history_minutes,
+    history_start,
+    money,
     parse_renewal,
     parse_reservation,
     parse_ride,
@@ -79,10 +86,13 @@ def _own_rider(first_name: str | None, riders: list[str]) -> str | None:
     return top[0][0]
 
 
-def _bikes(db: Database) -> tuple[list[BikeRide], list[BikeMembership]]:
+def _bikes(
+    db: Database, stations: list[Station]
+) -> tuple[list[BikeRide], list[BikeMembership]]:
     """Ride, reservation and membership receipts among the stored Lyft Bike
-    emails. A friend's fare on a group ride the rider paid for is spend, not
-    one of their rides."""
+    emails. A friend's fare on a group ride the rider paid for is marked as
+    such, and a ride in another city is left out."""
+    docks = {s.name for s in stations if s.system == "Bay Wheels"}
     rides: list[BikeRide] = []
     memberships: list[BikeMembership] = []
     rows = db.execute(
@@ -108,18 +118,16 @@ def _bikes(db: Database) -> tuple[list[BikeRide], list[BikeMembership]]:
         if ride is not None and ride.rider:
             group[user_id].append(ride.rider)
     own = {u: _own_rider(names.get(u), riders) for u, riders in group.items()}
+    receipted = {(row[1], ride.start, ride.bike) for row, ride in parsed if ride}
+    rides.extend(_history_rides(db, receipted))
 
     for (message_id, user_id, received_at, body), ride in parsed:
         ref = f"lyft-email:{message_id}"
         mine = own.get(user_id)
-        if ride and ride.rider and mine and ride.rider.casefold() != mine:
-            memberships.append(
-                BikeMembership(
-                    user_id, ref, ride.start, BIKE_GUEST_RIDE, ride.cost, "adjustment"
-                )
-            )
+        if ride is not None and _elsewhere(ride, docks):
             continue
         if ride is not None:
+            guest = ride.rider and mine and ride.rider.casefold() != mine
             rides.append(
                 BikeRide(
                     user_id,
@@ -131,6 +139,8 @@ def _bikes(db: Database) -> tuple[list[BikeRide], list[BikeMembership]]:
                     BikeRate(ride.per_minute, ride.unlock)
                     if ride.per_minute is not None
                     else None,
+                    ride.minutes,
+                    ref if guest else None,
                 )
             )
             continue
@@ -152,8 +162,59 @@ def _bikes(db: Database) -> tuple[list[BikeRide], list[BikeMembership]]:
     return rides, memberships
 
 
+def _history_rides(
+    db: Database, receipted: set[tuple[str, datetime, str]]
+) -> list[BikeRide]:
+    """Rides on the ride history page that no receipt covers, with their price."""
+    rides = []
+    for user_id, day, start_time, duration, price, bike in db.execute(
+        "SELECT user_id, day, start_time, duration, price, bike FROM raw_lyft_history"
+    ).fetchall():
+        start = history_start(day, start_time)
+        if start is None or (user_id, start, bike) in receipted:
+            continue
+        rides.append(
+            BikeRide(
+                user_id,
+                f"history:{start:%Y-%m-%dT%H:%M}:{bike}",
+                start,
+                None,
+                None,
+                money(price),
+                minutes=history_minutes(duration),
+            )
+        )
+    return rides
+
+
+def _elsewhere(ride: LyftRide, docks: set[str]) -> bool:
+    """Whether a receipt is for another city's bikes, going by its sales tax.
+
+    One we don't recognize still counts as local when a dock here has its name.
+    """
+    return (
+        ride.tax_place is not None
+        and ride.tax_place not in BAY_AREA_TAXES
+        and docks.isdisjoint(
+            {bike_place(ride.start_location), bike_place(ride.end_location)}
+        )
+    )
+
+
+def _bike_member_since(db: Database) -> dict[str, date]:
+    """What riders said in Settings about being a Lyft Bike member."""
+    rows = db.execute(
+        "SELECT id, bike_member_since FROM users WHERE bike_member_since IS NOT NULL"
+    ).fetchall()
+    return {
+        user_id: date.max if since == NEVER_MEMBER else date.fromisoformat(since)
+        for user_id, since in rows
+    }
+
+
 def _bike_trips(db: Database, stations: list[Station]) -> list[BikeTrip]:
-    """Rides from Lyft data downloads, each end snapped to the nearest dock."""
+    """Bay Area rides from Lyft data downloads, each end snapped to the nearest
+    dock. Rides in other cities stay in the raw table only."""
     docks = [s for s in stations if s.system == "Bay Wheels"]
 
     def dock(lat: str, lng: str) -> Station | None:
@@ -170,6 +231,9 @@ def _bike_trips(db: Database, stations: list[Station]) -> list[BikeTrip]:
         rid, user_id, reserved, unlocked, dropped, slat, slng, elat, elng = row
         start = utc_text(unlocked)
         if start is None:
+            continue
+        origin = coord(slat, slng)
+        if origin and docks and nearest(docks, *origin, BAY_AREA_KM) is None:
             continue
         a, b = dock(slat, slng), dock(elat, elng)
         trips.append(
@@ -239,7 +303,7 @@ def load(db: Database, stations: list[Station] | None = None) -> Built:
             "SELECT id, account_number, start_datetime, operator FROM manual_trips"
         ).fetchall()
     ]
-    bike_rides, bike_memberships = _bikes(db)
+    bike_rides, bike_memberships = _bikes(db, stations)
     return build(
         csv_rows=csv_rows,
         statement_rows=statement_rows,
@@ -250,6 +314,7 @@ def load(db: Database, stations: list[Station] | None = None) -> Built:
         bike_trips=_bike_trips(db, stations),
         bike_rides=bike_rides,
         bike_memberships=bike_memberships,
+        bike_member_since=_bike_member_since(db),
     )
 
 
