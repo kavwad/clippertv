@@ -87,7 +87,7 @@ def test_every_agency_color_is_readable_as_a_poster(color):
         cards.line_card("Muni", "N", "Judah", 512, "rides in 2026", "#F6AF30"),
         cards.day_streak_card("My streak", date(2025, 1, 1), date(2026, 1, 1)),
         cards.week_streak_card("My streak", date(2026, 1, 1), 9),
-        cards.first_card("My race, November 2026", 4, 88),
+        cards.first_card("My race, November 2026", 88, [61, 40, 0]),
         cards.skyline_card(
             "My last 3 months", [(date(2026, m, 1), 400 * (m - 1)) for m in (1, 2, 3)]
         ),
@@ -151,7 +151,7 @@ def test_other_images_keep_their_text_apart(count):
     )
     for riders in (2, 7, count + 1):
         race = cards.owner(LONG_NAME, "race, September 2026")
-        _assert_clear(cards.first_card(race, riders, count))
+        _assert_clear(cards.first_card(race, count, [0] * (riders - 1)))
     _assert_clear(cards.week_streak_card(owner, date(2020, 9, 30), count))
     months = [(date(2026, m, 1), count // m) for m in range(1, 13)]
     _assert_clear(cards.skyline_card(owner, months))

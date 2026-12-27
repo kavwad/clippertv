@@ -281,15 +281,16 @@ class ShareData:
         )
 
     def _race(self, month: str) -> str | None:
-        """A month they came first in; never anything about the others."""
+        """A month they came first in; nobody else's name or number."""
         if len(month) != 7 or month not in self._totals:
             return None
         place = self.places([month]).get(month)
         if place is None or not place.won:
             return None
         rides = next(row.rides for row in place.rows if row.me)
+        others = [row.rides for row in place.rows if not row.me]
         title = cards.owner(self.name, f"race, {_month_name(month)}")
-        return cards.first_card(title, len(place.rows), rides)
+        return cards.first_card(title, rides, others)
 
     def _streak(self, unit: str) -> str | None:
         if unit not in ("days", "weeks"):

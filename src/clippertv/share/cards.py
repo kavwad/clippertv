@@ -583,19 +583,17 @@ _NAVY = "#0b202b"
 _ORANGE = "#ff784e"
 _MINT = "#79dacf"
 MAX_LANES = 7
-# Where the other lanes stop. Made up, so they give away nobody's rides.
-_STOPS = (770, 540, 660, 430, 710, 590)
 
 
-def first_card(title: str, riders: int, rides: int) -> str:
-    """A month the rider won: how many they raced and their own rides, only.
+def first_card(title: str, rides: int, others: Sequence[int]) -> str:
+    """A month the rider won, with a lane for each rider as long as their rides.
 
-    The lanes stand for the riders, but how far the others got is made up:
-    friends share their counts with the rider, not with whoever sees this.
+    ``others`` are the friends' rides, most first. Their lanes carry no name or
+    number. With more than ``MAX_LANES`` riders, only the closest get a lane.
     """
     size = fit("1ST", "display", 520, INNER * 0.72, LOOSE)
     x = MARGIN + text_width("1ST", "display", size, LOOSE) + 34
-    of = f"OF {riders:,}"
+    of = f"OF {len(others) + 1:,}"
     body = [
         _eyebrow(title, CREAM, (_MINT, _ORANGE, GOLD)),
         label(MARGIN - 8, 510, "1ST", size, _ORANGE, spacing=LOOSE),
@@ -609,20 +607,23 @@ def first_card(title: str, riders: int, rides: int) -> str:
             font="text",
         ),
     ]
-    lanes = min(riders, MAX_LANES)
+    behind = others[: MAX_LANES - 1]
+    # The rider in the middle, the closest friends beside them.
+    counts = [*reversed(behind[1::2]), rides, *behind[::2]]
+    mine = len(behind[1::2])
+    lanes = len(counts)
     top, bottom = 730, 1130
     pitch = min(100.0, (bottom - top) / (lanes - 1))
     start = (top + bottom - pitch * (lanes - 1)) / 2
-    mine = lanes // 2
-    others = zip(_STOPS, (_MINT, GOLD) * len(_STOPS), strict=False)
     width = pitch * 0.5
-    for i in range(lanes):
+    for i, count in enumerate(counts):
         y = start + i * pitch
-        end, color = (960, _ORANGE) if i == mine else next(others)
+        color = _ORANGE if i == mine else (_MINT, GOLD)[(i + (i > mine)) % 2]
+        end = max(960 * count / rides, width)  # no rides still shows its dot
         body.append(
-            f'<path d="M-20 {y:.1f}H{end}" stroke="{color}"'
+            f'<path d="M-20 {y:.1f}H{end:.1f}" stroke="{color}"'
             f' stroke-width="{width:.1f}"/>'
-            f'<circle cx="{end}" cy="{y:.1f}" r="{width * 0.84:.1f}" fill="{WHITE}"'
+            f'<circle cx="{end:.1f}" cy="{y:.1f}" r="{width * 0.84:.1f}" fill="{WHITE}"'
             f' stroke="{color}" stroke-width="{width * 0.36:.1f}"/>'
         )
     body.append(_footer(CREAM, _ORANGE, (_MINT, _ORANGE, GOLD)))

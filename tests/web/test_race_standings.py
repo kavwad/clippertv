@@ -284,7 +284,7 @@ def test_a_tie_or_no_friends_is_no_win(store):
     assert _share(sam, "race:2026-11").status_code == 404
 
 
-def test_the_image_of_a_win_says_nothing_about_friends():
+def test_the_image_of_a_win_has_no_friends_name_or_number():
     racers = [
         Racer("Sam", "#000000", {"2026-11": 88}, NOVEMBER, None, me=True),
         Racer("Maya", "#111111", {"2026-11": 61}, NOVEMBER, None),
@@ -305,3 +305,6 @@ def test_the_image_of_a_win_says_nothing_about_friends():
     text = re.findall(r">([^<>]+)</text>", svg)
     assert text[:4] == ["SAM’S RACE, NOVEMBER 2026", "1ST", "OF 3", "88 rides"]
     assert not any(gone in svg for gone in ("Maya", "Kim", ">61", ">40"))
+    # Kim, Sam, Maya: each lane to scale.
+    ends = [float(x) for x in re.findall(r"M-20 [\d.]+H([\d.]+)", svg)]
+    assert ends == pytest.approx([960 * n / 88 for n in (40, 88, 61)], abs=0.1)
