@@ -178,7 +178,8 @@
                 ClipperTV stores your sign-in email, your Clipper email and password
                 (encrypted, and used only to download your ride history once a day),
                 and the rides it imports. Friends see your monthly ride counts,
-                nothing else. The person who runs this site can see the database, so
+                nothing else. An encrypted backup is made every night and kept for
+                30 days. The person who runs this site can see the database, so
                 connect Clipper only if you're comfortable with that.
             </p>
         </div>
@@ -190,8 +191,8 @@
         <div class="fold-body">
             <p class="text-muted">
                 This removes your Clipper login, your cards, your links with friends
-                and every ride imported for your cards. It can't be undone, but you
-                can always make a new account!
+                and every ride imported for your cards. Backups lose them within 30
+                days. It can't be undone, but you can always make a new account!
             </p>
             <div id="delete-error"></div>
             <form hx-post="/settings/delete-account"

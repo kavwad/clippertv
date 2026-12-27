@@ -6,6 +6,7 @@ portable ``clippertv`` package; this file just wires these workloads onto Modal:
 - ``dashboard`` — the FastAPI dashboard as an ASGI app, kept warm by day.
 - ``keep_warm`` — cron that drops the dashboard's warm container overnight.
 - ``ingest`` — the daily Clipper ingestion as a native scheduled function.
+- ``backup`` — a nightly encrypted copy of the database in R2, after the ingest.
 - ``first_import`` — a new user's whole history, started when they connect Clipper.
 
 Deploy:   uv run modal deploy modal_app.py    # CI does this on push to main
@@ -14,7 +15,9 @@ Spike:    uv run modal run modal_app.py::ingest    # one-off ingest, no schedule
 Secrets:  a Modal secret named "clippertv" supplies TURSO_DATABASE_URL,
           TURSO_AUTH_TOKEN, ENCRYPTION_KEY, CF_ACCESS_TEAM_DOMAIN, CF_ACCESS_AUD
           (+ optional APP_URL,
-          HEALTHCHECK_URL); create or edit it in the Modal dashboard.
+          HEALTHCHECK_URL); create or edit it in the Modal dashboard. A second
+          one, "clippertv-backup", supplies the backup bucket's R2_ACCOUNT_ID,
+          R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and R2_BUCKET.
 """
 
 import os
@@ -57,6 +60,8 @@ image = (
 )
 
 clippertv_secret = modal.Secret.from_name("clippertv")
+# Only the backup (and modal_restore.py) can reach the bucket.
+backup_secret = modal.Secret.from_name("clippertv-backup")
 
 # The Modal region nearest the Turso database (see `dashboard`).
 DB_REGION = "us-west"
@@ -321,6 +326,35 @@ def rebuild() -> int:
     logs.configure("rebuild")  # the rebuild emits its own event
     built = run_rebuild(get_database())
     return len(built.boardings)
+
+
+@app.function(
+    image=image,
+    secrets=[clippertv_secret, backup_secret],
+    # An hour after the ingest starts, which is as long as it can run, so each
+    # backup has that morning's rides.
+    schedule=modal.Cron(f"0 {INGEST_HOUR + 1} * * *", timezone="America/Los_Angeles"),
+    region=DB_REGION,
+    timeout=900,
+)
+def backup() -> str:
+    """Copy the whole database to R2, encrypted (``clippertv.data.backup``)."""
+    from clippertv import logs
+    from clippertv.data.backup import Bucket, run_backup
+    from clippertv.data.turso_client import connect
+
+    logs.configure("backup")  # the backup emits its own event
+    try:
+        return run_backup(connect, Bucket.from_env(), os.environ["ENCRYPTION_KEY"])
+    except Exception as e:
+        # The ingest's health check: tomorrow's ingest clears it. Exception
+        # type only, as there.
+        _ping(
+            os.environ.get("HEALTHCHECK_URL"),
+            "/fail",
+            f"backup failed: {type(e).__name__}",
+        )
+        raise
 
 
 def _unreadable_lyft_emails() -> str:

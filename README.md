@@ -53,6 +53,7 @@ clippertv/
 │   └── config.py          # App and environment config
 ├── modal_app.py           # Modal deployment entrypoint (web + ingest cron)
 ├── modal_migrate.py       # Applies pending DB migrations on Modal (run before deploy)
+├── modal_restore.py       # Fetches a database backup (see CLAUDE.md, Backups)
 ├── tests/                 # Test suite
 └── .env                   # Environment configuration
 ```
