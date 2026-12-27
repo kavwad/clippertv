@@ -15,6 +15,7 @@ uv run clipper-download --email you@x.com --days 30   # CSVs to ./downloads, no 
 # Tests
 uv run pytest                        # All tests
 uv run pytest -k test_name           # Specific test
+uv run --with playwright python -m tests.scenarios   # pictures of ~30 made-up riders
 
 # DB migrations
 uv run clippertv-migrate             # apply pending migrations (--dry-run to list)
@@ -319,6 +320,7 @@ uv run modal run modal_app.py::ingest --only kavwad   # one user only
 - **Line length**: Max 88 characters
 
 ## Testing
+- Scenarios: `tests/scenarios.py` is the list of situations the dashboard has to get right (no Lyft Bike, January, first month, tied race, five-digit totals, ...), each a made-up rider on a set day. `tests/web/test_scenarios.py` loads them all. After changing how the dashboard looks, run the script and look at the pictures (also `--width 340` and `--width 1280`); when a new "what about someone who..." comes up, add it there
 - Scheduler: `tests/scheduler/` (service, CLI)
 - Data: `tests/data/` (schema, queries)
 - Analytics: `tests/analytics/` (pass costs, categories, comparison, summary)

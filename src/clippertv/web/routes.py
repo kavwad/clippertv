@@ -1059,6 +1059,7 @@ def _top_views(
             "route": top_route(rows, prefix),
             "route_year": prefix[:4],
             "bike": _bike_totals(bikes, prefix),
+            "bike_before": None,
             "saved": transfer_savings(rides, start, end),
             "race": None,
             "ride_diff": None,
@@ -1070,10 +1071,14 @@ def _top_views(
     month = view("month", month_name, period, date.fromisoformat(f"{period}-01"), until)
     month["rides"] = stats["trips_this_month"]
     month["spent"] = round(stats["cost_this_month"])
-    if stats["previous"]:
+    if stats["previous"] and first != period:  # a first month has nothing before it
         month["ride_diff"] = _signed(stats["trip_diff"], stats["trip_diff_text"])
         month["cost_diff"] = _signed(stats["cost_diff"], stats["cost_diff_text"])
         month["against"] = stats["previous_short"]
+    if not month["bike"]:
+        last_month = date.fromisoformat(f"{period}-01") - timedelta(days=1)
+        if before := _bike_totals(bikes, f"{last_month:%Y-%m}"):
+            month["bike_before"] = f"{before[0]:,} in {last_month:%B}"
     if race["headline"] and race["headline"].live:
         month["race"] = race["headline"]
 
@@ -1081,21 +1086,21 @@ def _top_views(
     if first <= f"{year}-12" and first != period:
         this = view("year", year, year, year_start, year_end)
         this["race"] = race["places"].get(year)
-        before = str(int(year) - 1)
-        if first <= f"{before}-01" and not importing:
+        last_year = str(int(year) - 1)
+        if first <= f"{last_year}-01" and not importing:
             # The same days last year, or all of it.
             last = year_end - timedelta(days=1)
             groups = [(others, last)] if others else []
             groups += [([a], min(day, last)) for a, day in bank_days.items()]
             then = ql.totals_by_group(
                 [
-                    (group, date(int(before), 1, 1), _year_before(day, year_start))
+                    (group, date(int(last_year), 1, 1), _year_before(day, year_start))
                     for group, day in groups
                 ]
             )
             this["ride_diff"] = this["rides"] - sum(n for n, _ in then)
             this["cost_diff"] = this["spent"] - round(sum(cost for _, cost in then))
-            this["against"] = before
+            this["against"] = last_year
         views.append(this)
     if first < f"{year}-01":
         ever = view(ALL_TIME, "All time", "", date.fromisoformat(f"{first}-01"), until)
