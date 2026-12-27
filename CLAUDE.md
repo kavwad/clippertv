@@ -62,7 +62,11 @@ Dev/deploy tooling is in the `dev` dependency-group: `pytest`, `ruff`, `ty`, `mo
   `raw_lyft_email` whole, and are parsed only in the rebuild, so a parser fix plus a rebuild
   re-reads every stored email. `clippertv-lyft-import --email <user> <files>` loads either. Only receipts are kept (Lyft's sign-in alerts and the like are dropped). A group ride sends the payer one receipt per rider: their own is a ride, a friend's fare and a cancelled reservation are Lyft Bike spend (`purchases` kind `adjustment`), and reservations stay out of the rides panel. The
   rebuild pairs receipts to rides; a ride with no receipt gets an estimated fare
-  (`derive/bike_prices.py`, `boardings.fare_estimated`). Rides land on a `clipper_cards` row with
+  (`derive/bike_prices.py`, `boardings.fare_estimated`): minutes ridden and
+  reserved at the rate on the rider's nearest receipt, else the published member or non-member one
+  (`users.bike_member_since`, asked in Settings; unset means a member). Add each price change to
+  its tables, dated by Lyft's email. Rides in other cities (New York's Citi Bike, say) stay in the
+  raw tables only, and a friend's group ride, which the download lists too, isn't a ride. Rides land on a `clipper_cards` row with
   `kind = 'lyft'` (account `lyftbike:<user_id>`). Riders upload only `lyft_bike_scooters.csv` from
   their download in Settings (a whole zip is refused unopened). A stored Lyft email no parser recognizes
   (`unreadable_emails()`) makes the daily ingest ping `/fail` until the parser learns it

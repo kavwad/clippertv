@@ -38,7 +38,8 @@ def _row_to_user(row) -> User:
 
     Expected columns: id, email, name, credentials_encrypted,
     needs_reauth, display_categories, created_at, updated_at,
-    last_fetched_at, fetch_failures, handle, news_from, news_seen, catch_up_at
+    last_fetched_at, fetch_failures, handle, news_from, news_seen, catch_up_at,
+    bike_member_since
     """
     return User(
         id=row[0],
@@ -55,13 +56,14 @@ def _row_to_user(row) -> User:
         news_from=_parse_optional_dt(row[11]),
         news_seen=_parse_list(row[12]) or [],
         catch_up_at=_parse_optional_dt(row[13]),
+        bike_member_since=row[14],
     )
 
 
 _USER_COLUMNS = (
     "id, email, name, credentials_encrypted, needs_reauth,"
     " display_categories, created_at, updated_at, last_fetched_at, fetch_failures,"
-    " handle, news_from, news_seen, catch_up_at"
+    " handle, news_from, news_seen, catch_up_at, bike_member_since"
 )
 
 
@@ -362,6 +364,13 @@ class UserStore:
         seen = list(dict.fromkeys([*user.news_seen, *keys]))[-NEWS_REMEMBERED:]
         self.client.execute(
             "UPDATE users SET news_seen = ? WHERE id = ?", [json.dumps(seen), user.id]
+        )
+        self.client.commit()
+
+    def set_bike_member_since(self, user_id: str, since: str | None) -> None:
+        """Lyft Bike membership: its first day, 'never', or None (all along)."""
+        self.client.execute(
+            "UPDATE users SET bike_member_since = ? WHERE id = ?", [since, user_id]
         )
         self.client.commit()
 

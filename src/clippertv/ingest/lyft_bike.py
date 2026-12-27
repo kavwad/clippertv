@@ -56,6 +56,9 @@ from clippertv.derive.build import bike_account
 
 PACIFIC = ZoneInfo("America/Los_Angeles")
 SENDER_DOMAINS = ("lyftbikes.com", "baywheels.com")
+# Some ride receipts come from the address that also sends Lyft's car receipts,
+# which we never keep: from here, only an email that reads as a bike ride.
+SHARED_SENDER = "no-reply@lyftmail.com"
 
 _MONEY = r"-?\$\d[\d,]*\.\d\d"
 # A group ride's receipts (one per rider, all to whoever paid) say "Thanks for
@@ -65,7 +68,8 @@ _HEADER = re.compile(
     r"([A-Z]+ \d{1,2}, \d{4}) AT (\d{1,2}:\d{2} [AP]M)"
     r" Thanks for (?:riding|taking a Group ride) with us!"
     r" (\S+) (?:(\S+)['’]s fare breakdown )?(.*?)"
-    r" (?:Member [Ss]avings|(?:Your|\S+['’]s) Trip)"
+    r" (?:(?:Member|Lyft Pink) [Ss]avings|Members pay|This ride is free for members"
+    r"|(?:Your|\S+['’]s) Trip)"
 )
 _ITEM = re.compile(rf"(.+?) ({_MONEY})(?= |$)")
 _TRIP = re.compile(
@@ -77,6 +81,7 @@ _RIDE_LINE = re.compile(r"^(.*?)\s*ride\b", re.I)
 _MINUTES = re.compile(r"for (\d+) min")
 _PER_MIN = re.compile(rf"\(({_MONEY}) per min")
 _SAVED = re.compile(rf"Saved this trip ({_MONEY})")
+_TAX = re.compile(r"^(.+?) Sales Tax$")
 _CREDITS = ("Lyft Pass", "Credit", "Promo", "Discount")
 
 
@@ -115,6 +120,12 @@ class LyftRide:
     per_minute: float | None = None  # the ride line's rate
     unlock: float = 0.0  # the unlock fee, if one was charged
     rider: str | None = None  # a group ride's rider, by first name
+
+    @property
+    def tax_place(self) -> str | None:
+        """Whose sales tax was charged: "SF", "Oakland", "NYC"."""
+        found = (_TAX.match(label) for label, _ in self.charges)
+        return next((m[1] for m in found if m), None)
 
     @property
     def cost(self) -> float:
@@ -221,7 +232,8 @@ def parse_renewal(body: str, received_at: datetime) -> LyftRenewal | None:
 _RESERVATION = re.compile(
     r"(?:([A-Z]+ \d{1,2}, \d{4}) AT (\d{1,2}:\d{2} [AP]M) )?"
     r"Your reservation was cancell?ed .*?(Reservation \(.*?)"
-    r"(?= Member [Ss]avings| Question about| Receipt #).*?Receipt # (\d+)",
+    r"(?= (?:Member|Lyft Pink) [Ss]avings| Members pay| Question about| Receipt #)"
+    r".*?Receipt # (\d+)",
     re.I,
 )
 
@@ -297,7 +309,9 @@ class LyftEmail:
 
 def is_lyft_bike(sender: str) -> bool:
     address = parseaddr(sender)[1].lower()
-    return any(address.endswith(f"@updates.{d}") for d in SENDER_DOMAINS)
+    return address == SHARED_SENDER or any(
+        address.endswith(f"@updates.{d}") for d in SENDER_DOMAINS
+    )
 
 
 def _body_text(msg: EmailMessage) -> str:
@@ -336,6 +350,8 @@ def from_message(msg: EmailMessage) -> LyftEmail | None:
         return None
     subject, body = str(msg.get("Subject", "")), _body_text(msg)
     if "receipt" not in f"{subject} {body}".lower():
+        return None
+    if parseaddr(sender)[1].lower() == SHARED_SENDER and parse_ride(body) is None:
         return None
     received = parsedate_to_datetime(str(date))
     if received.tzinfo is None:
@@ -501,6 +517,21 @@ def utc_text(text: str) -> datetime | None:
     except ValueError:
         return None
     return moment.replace(tzinfo=UTC).astimezone(PACIFIC).replace(tzinfo=None)
+
+
+# Where Bay Wheels / Lyft Bike runs, as receipts name the sales tax.
+BAY_AREA_TAXES = (
+    "SF",
+    "San Francisco",
+    "Daly City",
+    "Oakland",
+    "Berkeley",
+    "Emeryville",
+    "San Jose",
+)
+# A ride starting farther than this from every Bay Area dock was elsewhere: the
+# same Lyft account unlocks Citi Bikes in New York and bikes in other cities.
+BAY_AREA_KM = 40.0
 
 
 def coord(lat: str, lng: str) -> tuple[float, float] | None:

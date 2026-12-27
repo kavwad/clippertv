@@ -450,3 +450,40 @@ def test_group_rider_falls_back_to_the_name_on_most_receipts(db):
     assert len([b for b in built.boardings if b.source == "lyft"]) == 2
     guests = [p for p in built.purchases if p.product == BIKE_GUEST_RIDE]
     assert len(guests) == 1
+
+
+PINK = RIDE_2026.replace("Member savings", "Lyft Pink savings")
+NYC = (
+    "MARCH 3, 2025 AT 6:22 PM Thanks for riding with us! 627-0000 Unlock fee $4.99"
+    " Ebike ride ($0.38 per min for 6 min) $2.28 NYC Sales Tax $0.65 Visa"
+    " Billed at end of day $7.92 Members pay $1.63 for this ride. Join and save."
+    " Your Trip 1 Av & E 9 St Start 6:22 pm 2 Av & E 9 St End 6:28 pm"
+    " Question about charges? Receipt # 4000000000000000001"
+)
+
+
+def test_savings_lines_are_not_read_as_the_total():
+    for body, cost in ((PINK, 3.32), (NYC, 7.92)):
+        ride = parse_ride(body)
+        assert ride is not None
+        assert (ride.cost, ride.total) == (cost, cost)
+
+
+def test_the_shared_lyft_address_only_counts_for_bike_rides():
+    sender = "Lyft <no-reply@lyftmail.com>"
+    assert from_message(_message(PINK, sender, "<p@x>")) is not None
+    car = "Thanks for riding with Pat! Receipt # 1 Lyft fare $20.00"
+    assert from_message(_message(car, sender, "<c@x>")) is None
+
+
+def test_rides_outside_the_bay_area_are_left_out(db):
+    times = "2025-03-03 23:28:00 UTC,2025-03-03 23:22:00 UTC"
+    rows = (
+        DOWNLOAD.splitlines()[0] + f"\n,,{times},40.7288,-73.9857,40.7300,-73.9870,\n"
+    )
+    store_download(db, "u1", parse_download_csv(rows))
+    mail = from_message(_message(NYC, "Lyft <no-reply@lyftmail.com>", "<n@x>"))
+    assert mail is not None
+    store_emails(db, "u1", [mail])
+    built = rebuild(db)
+    assert [b for b in built.boardings if b.source == "lyft"] == []

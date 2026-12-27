@@ -155,3 +155,27 @@ def test_lyft_row_opens_only_while_gmails_confirmation_is_new(env):  # noqa: F81
     assert opened in settings("datetime('now', '-1 hour')")
     assert opened not in settings("datetime('now', '-2 days')")
     assert opened not in settings("datetime('now', '-1 hour')", "datetime('now')")
+
+
+@patch("clippertv.web.settings_routes.request_rebuild")
+def test_saying_when_a_membership_started(rebuild_soon, env):  # noqa: F811
+    store, _db = env
+    user = store.create_user("a@example.com")
+    client = _client(user)
+
+    def save(membership: str, since: str = "") -> tuple[str, str | None]:
+        r = client.post(
+            "/settings/lyft/membership",
+            data={"membership": membership, "since": since},
+        )
+        saved = store.get_user_by_id(user.id)
+        return r.text, saved.bike_member_since
+
+    assert save("since") == ("Enter the date your membership started.", None)
+    assert save("since", "2999-01-01") == ("That date hasn't happened yet.", None)
+    rebuild_soon.assert_not_called()
+    text, since = save("since", "2025-01-18")
+    assert text.startswith("Saved") and since == "2025-01-18"
+    rebuild_soon.assert_called_once()
+    assert save("never")[1] == "never"
+    assert save("always")[1] is None

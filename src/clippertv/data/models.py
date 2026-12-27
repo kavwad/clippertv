@@ -6,6 +6,9 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
+# users.bike_member_since for someone who has never been a Lyft Bike member.
+NEVER_MEMBER = "never"
+
 
 class User(BaseModel):
     """User account, identified by their Cloudflare Access sign-in email."""
@@ -45,6 +48,12 @@ class User(BaseModel):
     )
     news_seen: list[str] = Field(
         default_factory=list, description="Keys of the news they've dismissed"
+    )
+    bike_member_since: str | None = Field(
+        None,
+        description="Lyft Bike membership, for pricing rides with no receipt: the"
+        " day it started (YYYY-MM-DD) or 'never'; None means every ride was a"
+        " member's",
     )
     linked_at: datetime | None = Field(
         None, description="On a viewer's friend: when the two linked (not stored)"
