@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+
+{% block title %}Emails | ClipperTV{% endblock %}
+
+{% block content %}
+<h1 class="settings-title">Emails</h1>
+{% if not found %}
+<div class="panel empty-state">
+    <h2>This link has expired</h2>
+    <p class="text-muted">You can change your emails in Settings.</p>
+    <a class="button" href="{{ public_url }}/settings#emails">Settings</a>
+</div>
+{% else %}
+{% if done %}
+<div class="banner banner-info">You’re unsubscribed{% if kind %} from “{{ switches[kind].title }}”{% endif %}.</div>
+{% elif kind and kind not in emails_off %}
+<form method="post" action="{{ emails_url }}/unsubscribe?kind={{ kind }}" class="form-actions">
+    <button type="submit" class="button">Unsubscribe from “{{ switches[kind].title }}”</button>
+</form>
+{% endif %}
+<div class="emails-page">
+    {% include "partials/email_switches.html" %}
+</div>
+{% endif %}
+{% endblock %}

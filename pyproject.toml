@@ -42,6 +42,7 @@ where = ["src"]
 [tool.setuptools.package-data]
 "clippertv.web" = ["templates/**/*.html", "static/*"]
 "clippertv.data" = ["migrations/*.sql"]
+"clippertv.mail" = ["templates/*.html"]
 "clippertv.share" = ["fonts/*", "art/*"]
 "clippertv.stations" = ["data/*.csv"]
 

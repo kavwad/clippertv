@@ -1,0 +1,15 @@
+{# Which emails a rider gets: in Settings, and on the page an email links to. #}
+<div class="switches">
+    {% for kind, switch in switches.items() %}
+    <label class="switch">
+        <span class="switch-text">
+            <span class="switch-title">{{ switch.title }}</span>
+            <span class="fold-sub">{{ switch.about }}</span>
+        </span>
+        <input type="checkbox" role="switch" name="on" value="true"{% if kind not in emails_off %} checked{% endif %}
+               hx-post="{{ emails_url }}" hx-trigger="change" hx-swap="none"
+               hx-vals='{"kind": "{{ kind }}"}'
+               hx-on::after-request="if (!event.detail.successful) this.checked = !this.checked">
+    </label>
+    {% endfor %}
+</div>

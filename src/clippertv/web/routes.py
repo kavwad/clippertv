@@ -52,7 +52,7 @@ from clippertv.analytics.summary import (
     month_to_date,
 )
 from clippertv.analytics.transfers import transfer_savings
-from clippertv.config import LOCAL_TZ, config
+from clippertv.config import LOCAL_TZ, EnvConfig, config
 from clippertv.data.db import read_all
 from clippertv.data.domain import AggregateBucket
 from clippertv.data.models import ClipperCard, User
@@ -313,6 +313,8 @@ def dashboard(
     store: UserStore = Depends(get_user_store),
 ):
     """Render the main dashboard page."""
+    if request.headers.get("sec-fetch-mode") == "navigate":  # not the page's own
+        _import_seen(user, store)
     shown = [c for c in cards if not c.hidden]
     accounts = [c.account_number for c in shown]
     fresh, sharing, people = read_now(user, shown, ql, store)
@@ -521,8 +523,18 @@ def no_bank_rides(
     return _banners(request, user, cards, store)
 
 
+def _import_seen(user: User, store: UserStore) -> None:
+    """Note, once, that someone saw their first import finished.
+
+    Otherwise they're emailed that it is (``mail/rules.py``).
+    """
+    if user.import_done_at and not user.import_seen_at and not EnvConfig.PREVIEW:
+        store.mark_import_seen(user.id, datetime.now(UTC))
+
+
 @router.get("/api/freshness")
 def get_freshness(
+    away: bool = False,
     user: User = Depends(require_auth),
     cards: list[ClipperCard] = Depends(visible_cards),
     ql: QueryLayer = Depends(get_queries),
@@ -535,8 +547,10 @@ def get_freshness(
     import adds. ``state`` and ``back_to`` follow a first import; ``pending``
     is an upload still waiting for its rebuild, so the page checks sooner.
     ``banners`` moves when there's something new to tell the rider, such as a
-    friend asking to race.
+    friend asking to race. ``away`` says nobody has touched the page lately.
     """
+    if not away:
+        _import_seen(user, store)
     accounts = [c.account_number for c in cards]
     state = import_state(user)
     fresh, sharing, _people = read_now(user, cards, ql, store)
@@ -703,12 +717,13 @@ def period_places(
     periods: Iterable[str],
     *,
     lyft: bool,
+    today: date | None = None,
 ) -> dict[str, Standing]:
     """The rider's standing among friends in each of ``periods`` ('YYYY'
     or 'YYYY-MM') that has one."""
     if len(people) < 2 or import_state(user):
         return {}
-    today = _today()
+    today = today or _today()
     racers = _racers(user, people, ql, lyft=lyft, today=today)
     found = {period: standing(racers, period, today) for period in periods}
     return {period: place for period, place in found.items() if place}

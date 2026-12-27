@@ -1,0 +1,479 @@
+"""Nobody is spammed and nobody is forgotten: made-up riders, day by day."""
+
+from datetime import date, timedelta
+
+import pytest
+
+from clippertv.mail.send import Refused, Stopped, TryLater
+from clippertv.mail.store import set_switch
+from tests.mail.replay import Replay, per_day, utc
+from tests.scenarios import SCENARIOS, Scenario, World
+
+DEC_27, JAN_3 = date(2026, 12, 27), date(2027, 1, 3)
+MAR_31 = date(2027, 3, 31)
+
+
+@pytest.fixture
+def w() -> World:
+    return World(DEC_27)
+
+
+def _settled(w: World, name: str = "Robin", **rider):
+    """Someone whose first import is long over."""
+    user = w.rider(name, **rider)
+    w.conn.execute(
+        "UPDATE users SET import_done_at = NULL, news_from = '2026-01-01 13:00:00'"
+    )
+    w.rides(user, date(2025, 1, 3), date(2026, 12, 26), 3)
+    return user
+
+
+# --- Everyone in the bank of scenarios ---
+
+
+@pytest.mark.parametrize("which", SCENARIOS, ids=lambda s: s.name)
+def test_every_scenario_for_two_months(which: Scenario) -> None:
+    w = World(which.today)
+    user = which.seed(w)
+    r = Replay(w)
+    r.days(which.today, which.today + timedelta(days=62))
+    assert per_day(r.inbox) <= 1
+    for rider in {m.message.to for m in r.inbox}:
+        mine = [m for m in r.inbox if m.message.to == rider]
+        kinds = [m.kind for m in mine]
+        # They stopped riding when the scenario ends: a month, a recap, or both.
+        assert kinds.count("month") <= 2
+        assert kinds.count("upload") <= 1
+        assert kinds.count("password") <= 1
+        assert kinds.count("import-done") <= 1
+        assert len(mine) <= 4
+    for mail in r.inbox:
+        said = f"{mail.message.subject}\n{mail.message.text}"
+        for bad in ("None", "nan", "$0", " 0 ", "station", "Embarcadero", "Fruitvale"):
+            assert bad not in said, said
+        assert "/email/" in mail.message.unsubscribe
+    if which.name == "nobody-yet":
+        assert not r.to(user)
+
+
+def test_a_steady_rider_gets_one_email_a_month(w: World) -> None:
+    user = _settled(w)
+    w.rides(user, DEC_27, MAR_31, 3)
+    r = Replay(w)
+    r.days(DEC_27, date(2027, 4, 10))
+    assert r.got(user) == [(f"{m} 3", "month") for m in ("Jan", "Feb", "Mar", "Apr")]
+    first, *later = (m.message.text for m in r.to(user))
+    assert "New: your month" in first
+    assert not any("New: your month" in text for text in later)
+
+
+# --- The month ---
+
+
+def test_the_month_waits_for_clipper_then_gives_up(w: World) -> None:
+    late, never = _settled(w, "Late"), _settled(w, "Never")
+    r = Replay(w)
+    r.down = {late.id, never.id}
+    r.days(date(2026, 12, 30), date(2027, 1, 20), {date(2027, 1, 4): r.down.clear})
+    r.down = {never.id}
+    assert r.got(late) == [("Jan 5", "month")]
+
+    w2 = World(DEC_27)
+    never = _settled(w2, "Never")
+    r = Replay(w2)
+    r.down = {never.id}
+    r.days(date(2026, 12, 30), date(2027, 1, 20), {date(2027, 1, 10): r.down.clear})
+    assert r.got(never) == []
+
+
+def test_stopping_is_left_in_peace(w: World) -> None:
+    user = w.rider()
+    w.conn.execute("UPDATE users SET import_done_at = NULL")
+    w.rides(user, date(2025, 1, 1), date(2026, 8, 20), 3)
+    r = Replay(w)
+    r.days(DEC_27, MAR_31)
+    # The year's recap, and nothing for months without rides.
+    [mail] = r.to(user)
+    assert mail.kind == "month" and mail.message.subject == "Your 2026: 77 rides"
+
+
+def _bank_only(w: World, uploaded: date):
+    user = w.store.create_user("robin@example.com")
+    days = [date(2026, 6, 1) + timedelta(days=n) for n in range(0, 230, 4)]
+    w.bank(user, uploaded, *(d for d in days if d < uploaded))
+    return user
+
+
+def test_a_bank_card_is_asked_for_once(w: World) -> None:
+    user = _bank_only(w, date(2026, 12, 20))
+    r = Replay(w)
+    r.days(DEC_27, MAR_31)
+    assert r.got(user) == [("Jan 3", "upload")]
+
+
+def test_uploading_brings_the_month(w: World) -> None:
+    user = _bank_only(w, date(2026, 12, 20))
+    [card] = w.store.get_user_clipper_cards(user.id)
+    r = Replay(w)
+
+    def upload() -> None:
+        w.store.mark_uploaded(card.id, utc(date(2027, 1, 4), 12))
+
+    r.days(DEC_27, MAR_31, {date(2027, 1, 4): upload})
+    assert r.got(user) == [("Jan 3", "upload"), ("Jan 5", "month"), ("Feb 3", "upload")]
+
+
+def test_an_incomplete_month_says_so_and_claims_nothing(w: World) -> None:
+    user, maya = _settled(w), _settled(w, "Maya")
+    w.race(user, maya)
+    w.bank(user, date(2026, 12, 10), date(2026, 12, 2))
+    r = Replay(w)
+    r.days(JAN_3, JAN_3)
+    text = r.to(user)[0].message.text
+    assert "Visa rides are only in through Dec 10." in text
+    assert "than November" not in text and "Race" not in text
+    assert "Race" in r.to(maya)[0].message.text  # with what Robin has so far
+
+
+def test_disconnecting_partway_through_a_month_ends_it(w: World) -> None:
+    user = _settled(w, fetched=date(2026, 12, 15))
+    w.store.disconnect_clipper(user.id)
+    r = Replay(w)
+    r.days(DEC_27, MAR_31)
+    assert r.got(user) == []
+
+
+def test_a_new_rider_isnt_sent_the_month_straight_after_their_import(w: World) -> None:
+    early = w.rider("Early", fetched=date(2027, 1, 2))
+    late = w.rider("Late", fetched=date(2027, 1, 5))
+    for user in (early, late):
+        w.rides(user, date(2026, 1, 3), date(2026, 12, 26), 3)
+    r = Replay(w)
+    r.days(date(2027, 1, 6), date(2027, 1, 20))
+    assert r.got(early) == [("Jan 6", "month")]
+    assert r.got(late) == [("Jan 6", "import-done")]
+
+
+def test_the_month_isnt_crowded_out(w: World) -> None:
+    """Someone new asks every day: the month still gets its day."""
+    user = _settled(w)
+    r = Replay(w)
+
+    def ask(n: int):
+        return lambda: r.ask(w.rider(f"Pal{n}"), user, utc(date(2027, 1, n), 12))
+
+    r.days(
+        date(2027, 1, 1),
+        date(2027, 1, 12),
+        {date(2027, 1, n): ask(n) for n in range(1, 11)},
+    )
+    got = r.got(user)
+    assert ("Jan 6", "month") in got
+    assert per_day(r.inbox) == 1
+
+
+# --- Race requests ---
+
+
+def test_asking_again_and_again_is_one_email(w: World) -> None:
+    user, pest = _settled(w), w.rider("Pest", imported=False)
+    r = Replay(w)
+
+    def ask(day: date):
+        return lambda: r.ask(pest, user, utc(day, 12))
+
+    def decline() -> None:
+        [asked] = w.store.get_incoming_invites(user)
+        w.store.remove_share(user, asked.share.id)
+
+    days = [date(2027, 1, 10) + timedelta(days=n) for n in range(12)]
+    r.days(
+        days[0],
+        days[-1],
+        {day: (decline if n % 2 else ask(day)) for n, day in enumerate(days)},
+    )
+    assert r.got(user) == [("Jan 11", "race")]
+
+
+def test_requests_on_one_day_come_together_and_answered_ones_dont(w: World) -> None:
+    user = _settled(w)
+    maya, theo, ann = (w.rider(n, imported=False) for n in ("Maya", "Theo", "Ann"))
+    r = Replay(w)
+    for friend in (maya, theo, ann):
+        r.ask(friend, user, utc(DEC_27, 7))
+    declined = next(
+        v for v in w.store.get_incoming_invites(user) if v.other_label == "Ann"
+    )
+    w.store.remove_share(user, declined.share.id)
+    r.emails(utc(DEC_27, 8))
+    [mail] = r.to(user)
+    assert mail.message.subject == "Maya and Theo want to race you"
+    assert "@" not in mail.message.text  # nobody's address
+
+
+def test_an_old_request_isnt_dug_up(w: World) -> None:
+    user = _settled(w)
+    r = Replay(w)
+    r.ask(w.rider("Maya", imported=False), user, utc(date(2026, 12, 10), 8))
+    r.emails(utc(DEC_27, 8))
+    assert r.inbox == []
+
+
+def test_a_name_cant_carry_a_link(w: World) -> None:
+    user = _settled(w)
+    r = Replay(w)
+    crook = w.rider("Win at https://evil.example/x <b>now</b>", imported=False)
+    r.ask(crook, user, utc(DEC_27, 7))
+    r.emails(utc(DEC_27, 8))
+    [mail] = r.to(user)
+    for said in (mail.message.subject, mail.message.text, mail.message.html):
+        assert "evil.example" not in said and "<b>" not in said
+
+
+# --- Clipper trouble ---
+
+
+def test_a_wrong_password_is_one_email_however_long(w: World) -> None:
+    user = _settled(w)
+    r = Replay(w)
+    r.refused = {user.id}
+    r.days(date(2027, 1, 10), date(2027, 4, 20))
+    assert r.got(user) == [("Jan 12", "password")]
+
+
+def test_a_second_wrong_password_is_news(w: World) -> None:
+    user = _settled(w)
+    r = Replay(w)
+    r.refused = {user.id}
+
+    def fix() -> None:
+        r.refused.clear()
+        w.store.set_clipper_credentials(user.id, "c@example.com", "new")
+
+    def break_again() -> None:
+        r.refused.add(user.id)
+
+    events = {date(2027, 1, 14): fix, date(2027, 1, 17): break_again}
+    r.days(date(2027, 1, 10), date(2027, 1, 31), events)
+    assert r.got(user) == [("Jan 12", "password"), ("Jan 20", "password")]
+
+
+def test_a_flaky_login_isnt_a_weekly_email(w: World) -> None:
+    """Clipper turns the same password away for three days, then lets it in."""
+    user = _settled(w)
+    r = Replay(w)
+    first = date(2027, 1, 8)
+    events = {}
+    for week in range(3):
+        start = first + timedelta(days=7 * week)
+        events[start] = lambda: r.refused.add(user.id)
+        events[start + timedelta(days=4)] = r.refused.clear
+    r.days(date(2027, 1, 8), date(2027, 1, 24), events)
+    assert [kind for _, kind in r.got(user)] == ["password"]
+
+
+def test_a_clipper_outage_is_no_email(w: World) -> None:
+    user = _settled(w)
+    r = Replay(w)
+    r.down = {user.id}
+    r.days(date(2027, 1, 10), date(2027, 1, 25))
+    assert r.got(user) == []
+
+
+# --- First imports ---
+
+
+def test_a_first_import_that_fails_once_isnt_mentioned(w: World) -> None:
+    user = w.rider(imported=False)
+    w.rides(user, date(2026, 1, 3), date(2026, 12, 26), 3)
+    w.store.record_fetch_failure(user.id, flag_reauth_at=None)
+    r = Replay(w)
+    r.days(date(2027, 1, 10), date(2027, 1, 20))
+    assert r.got(user) == [("Jan 10", "import-done")]
+
+
+def test_a_first_import_that_keeps_failing_is_one_email_until_it_works(
+    w: World,
+) -> None:
+    user = w.rider(imported=False)
+    w.rides(user, date(2026, 1, 3), date(2026, 12, 26), 3)
+    r = Replay(w)
+    r.down = {user.id}
+    r.days(date(2027, 1, 10), date(2027, 1, 30), {date(2027, 1, 18): r.down.clear})
+    assert r.got(user) == [("Jan 11", "import-failed"), ("Jan 19", "import-done")]
+
+
+def test_whoever_saw_their_rides_come_in_isnt_told(w: World) -> None:
+    user = w.rider()
+    w.rides(user, date(2026, 1, 3), date(2026, 12, 26), 3)
+    w.store.mark_import_seen(user.id, utc(DEC_27, 6))
+    r = Replay(w)
+    r.days(DEC_27, date(2026, 12, 31))
+    assert r.got(user) == []
+
+
+def test_only_a_first_import_counts_as_one(w: World) -> None:
+    user = _settled(w)
+    w.store.record_fetch_success(user.id, utc(DEC_27, 6))
+    assert w.store.get_user_by_id(user.id).import_done_at is None
+    # A different Clipper account starts over.
+    w.store.forget_last_fetch(user.id)
+    w.store.record_fetch_success(user.id, utc(DEC_27, 7))
+    assert w.store.get_user_by_id(user.id).import_done_at == utc(DEC_27, 7)
+
+
+# --- Switches, accounts that go, and sending that fails ---
+
+
+def test_switched_off_is_off(w: World) -> None:
+    user = _settled(w)
+    r = Replay(w)
+    r.ask(w.rider("Maya", imported=False), user, utc(DEC_27, 7))
+    for switch in ("month", "race", "account"):
+        set_switch(r.db, user.id, switch, False)
+    r.refused = {user.id}
+    r.days(DEC_27, date(2027, 2, 10))
+    assert r.got(user) == []
+
+
+def test_a_deleted_account_leaves_nothing_behind(w: World) -> None:
+    user, maya = _settled(w), w.rider("Maya", imported=False)
+    r = Replay(w)
+    r.ask(maya, user, utc(DEC_27, 7))
+    r.emails(utc(DEC_27, 8))
+    count = "SELECT (SELECT COUNT(*) FROM email_log), COUNT(*) FROM email_settings"
+    assert w.conn.execute(count).fetchone() == (1, 1)
+    w.store.delete_user(maya)
+    assert w.conn.execute(count).fetchone() == (0, 1)
+    w.store.delete_user(user)
+    assert w.conn.execute(count).fetchone() == (0, 0)
+
+
+def test_an_hour_long_outage_is_made_up_for(w: World) -> None:
+    user = _settled(w)
+    r = Replay(w)
+    r.fetch(JAN_3)
+    r.outage = TryLater("503")
+    r.emails(utc(JAN_3, 8))
+    r.outage = None
+    r.emails(utc(JAN_3, 9))
+    r.emails(utc(JAN_3, 9, 5))
+    assert r.got(user) == [("Jan 3", "month")]
+
+
+def test_a_crash_after_sending_doesnt_send_twice(w: World) -> None:
+    user = _settled(w)
+    r = Replay(w)
+    r.fetch(JAN_3)
+    r.lost = KeyboardInterrupt()
+    with pytest.raises(KeyboardInterrupt):
+        r.emails(utc(JAN_3, 8))
+    r.lost = None
+    r.emails(utc(JAN_3, 8, 5))  # still counts as being sent
+    r.days(date(2027, 1, 4) + timedelta(days=1), date(2027, 1, 20))
+    assert r.got(user) == [("Jan 3", "month")]
+
+
+def test_an_address_that_bounces_isnt_retried(w: World) -> None:
+    _settled(w)
+    r = Replay(w)
+    r.outage = Refused("422")
+    r.days(JAN_3, JAN_3)
+    tries = w.conn.execute("SELECT status, attempts FROM email_log").fetchall()
+    assert tries == [("refused", 1)]
+
+
+def test_a_bad_key_stops_the_run_and_costs_nobody_a_try(w: World) -> None:
+    user = _settled(w)
+    r = Replay(w)
+    r.fetch(JAN_3)
+    r.outage = Stopped("401")
+    for minute in range(8):
+        with pytest.raises(Stopped):
+            r.emails(utc(JAN_3, 8, minute))
+    r.outage = None
+    r.emails(utc(JAN_3, 9))
+    assert r.got(user) == [("Jan 3", "month")]
+
+
+def test_the_days_limit_spends_itself_on_what_cant_wait(
+    w: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("clippertv.mail.run.DAILY_LIMIT", 2)
+    riders = [_settled(w, f"Rider{n}") for n in range(4)]
+    w.store.set_needs_reauth(riders[3].id, True)
+    r = Replay(w)
+    r.refused = {riders[3].id}
+    r.days(JAN_3, date(2027, 1, 7))
+    kinds = [(m.day.day, m.kind) for m in r.inbox]
+    assert kinds[0] == (3, "password")
+    assert all(len(r.to(u)) == 1 for u in riders)
+
+
+def test_one_riders_bad_data_doesnt_cost_the_others(
+    w: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from clippertv.mail import run
+
+    broken, fine = _settled(w, "Broken"), _settled(w, "Fine")
+    build = run.build_month
+
+    def fails_for_one(user, *args):
+        if user.id == broken.id:
+            raise ValueError("odd")
+        return build(user, *args)
+
+    monkeypatch.setattr(run, "build_month", fails_for_one)
+    r = Replay(w)
+    r.fetch(JAN_3)
+    report = r.emails(utc(JAN_3, 8))
+    assert r.got(fine) == [("Jan 3", "month")]
+    assert report.failed == {"compose": 1}
+
+
+def test_a_dry_run_stores_nothing(w: World) -> None:
+    from clippertv.mail.run import run_emails
+
+    user = _settled(w)
+    r = Replay(w)
+    r.fetch(JAN_3)
+    report = run_emails(r.db, w.store, r.ql, None, utc(JAN_3, 8))
+    assert report.to == [(user.id, "month")]
+    assert w.conn.execute("SELECT COUNT(*) FROM email_log").fetchone() == (0,)
+    assert w.conn.execute("SELECT COUNT(*) FROM email_settings").fetchone() == (0,)
+
+
+def test_an_email_never_says_where_or_when(w: World) -> None:
+    user = _settled(w)
+    bart = {"op": "BART", "start": "Fruitvale", "end": "Embarcadero (BART)"}
+    w.rides(user, date(2026, 1, 1), date(2026, 12, 26), 1, fare=4.4, **bart)
+    r = Replay(w)
+    r.days(JAN_3, JAN_3)
+    [mail] = r.to(user)
+    for place in ("Fruitvale", "Embarcadero", "am", "pm"):
+        assert f" {place}" not in mail.message.text
+
+
+def test_samples_send_one_of_each_and_change_nothing(w: World) -> None:
+    from clippertv.mail.run import find_user, send_samples
+
+    user, _maya = _settled(w), _settled(w, "Maya")
+    w.bank(user, date(2026, 12, 20), date(2026, 12, 4))
+    r = Replay(w)
+    r._now = utc(DEC_27, 12)
+    assert find_user(w.store, "rob") == user.id
+    report = send_samples(r.db, w.store, r.ql, r, r._now, user.id)
+    assert set(report.sent) == {
+        "month",
+        "race",
+        "password",
+        "import-done",
+        "import-failed",
+        "upload",
+    }
+    assert {m.message.to for m in r.inbox} == {user.email}
+    assert "Your December and your 2026" in {m.message.subject for m in r.inbox}
+    r.fetch(JAN_3)
+    r.inbox.clear()
+    r.emails(utc(JAN_3, 8))
+    assert [kind for _, kind in r.got(user)] == ["month"]

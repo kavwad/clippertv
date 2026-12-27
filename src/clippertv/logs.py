@@ -127,6 +127,11 @@ def _quote(value: Any) -> str:
     return json.dumps(text) if (" " in text or not text) else text
 
 
+def in_production() -> bool:
+    """Whether this is the live app, not the preview, a test or a laptop."""
+    return _environment("")["environment"] == "production"
+
+
 def configure(service: str, *, level: int = logging.INFO) -> None:
     """Send every log line to stderr in one format. Call once per process.
 

@@ -43,6 +43,12 @@ class User(BaseModel):
     news_seen: list[str] = Field(
         default_factory=list, description="Keys of the news they've dismissed"
     )
+    import_done_at: datetime | None = Field(
+        None, description="When their first import finished (naive UTC)"
+    )
+    import_seen_at: datetime | None = Field(
+        None, description="When they first opened the dashboard after that"
+    )
     linked_at: datetime | None = Field(
         None, description="On a viewer's friend: when the two linked (not stored)"
     )

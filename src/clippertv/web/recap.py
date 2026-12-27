@@ -52,6 +52,7 @@ def load_recap(
     cards: list[ClipperCard],
     ql: QueryLayer,
     store: UserStore,
+    today: date | None = None,
 ) -> Recap | None:
     """The rider's year, read from the same remembered queries as the dashboard."""
     accounts = [c.account_number for c in cards]
@@ -80,9 +81,9 @@ def load_recap(
         buckets=ql.monthly_by_category(counted),
         purchases=ql.purchases(counted, start, end),
         savings=transfer_savings(rides, start, end),
-        race=period_places(user, people, ql, [str(year)], lyft=bike_only).get(
-            str(year)
-        ),
+        race=period_places(
+            user, people, ql, [str(year)], lyft=bike_only, today=today
+        ).get(str(year)),
     )
 
 

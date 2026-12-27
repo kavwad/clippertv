@@ -32,6 +32,7 @@ from clippertv.ingest.lyft_bike import (
     store_download,
 )
 from clippertv.ingest.tap import TapAddress, renew_token, tap_address, tap_address_read
+from clippertv.mail.store import SWITCHES, set_switch, settings_read
 from clippertv.scheduler.first_import import request_first_import
 from clippertv.scheduler.service import REAUTH_AFTER_FAILURES
 from clippertv.web.auth import all_cards, require_auth
@@ -60,11 +61,12 @@ def settings_page(
 
     Everything it shows is read in one round trip to the database.
     """
-    bank_rides, lyft_rides, tap, shares, people = read_all(
+    bank_rides, lyft_rides, tap, mail, shares, people = read_all(
         db,
         store.bank_card_rides_read(user.id),
         store.lyft_rides_read(user.id),
         tap_address_read(user.id),
+        settings_read(user.id),
         *store.sharing_reads(user),
     )
     creds = store.decrypt_user_credentials(user)
@@ -77,6 +79,9 @@ def settings_page(
             "cards": cards,
             **_bank_context(cards, bank_rides),
             "lyft_rides": lyft_rides,
+            "switches": SWITCHES,
+            "emails_off": mail.off,
+            "emails_url": "/settings/emails",
             # Made on the first visit.
             **_tap_context(tap or tap_address(db, user.id)),
             **_sharing_context(user, store.sharing_from(user, shares, people)),
@@ -125,6 +130,20 @@ def save_name(
             **(_sharing_context(saved, store.get_sharing(saved)) if renamed else {}),
         },
     )
+
+
+@router.post("/emails")
+def set_email(
+    user: User = Depends(require_auth),
+    db: Database = Depends(get_db),
+    kind: str = Form(..., max_length=20),
+    on: bool = Form(False),
+) -> Response:
+    """Turn one kind of email on or off."""
+    if kind not in SWITCHES:
+        return Response("No such email", status_code=404)
+    set_switch(db, user.id, kind, on)
+    return Response(status_code=204)
 
 
 @router.post("/sharing/link", response_class=HTMLResponse)

@@ -547,6 +547,40 @@ h2 {
     overflow-wrap: anywhere;
 }
 
+.switch {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--hairline);
+    cursor: pointer;
+}
+
+.switch:last-child {
+    border-bottom: 0;
+}
+
+.emails-page {
+    max-width: 480px;
+    margin: 24px 0 48px;
+}
+
+.switch-text {
+    display: grid;
+}
+
+.switch-title {
+    font-weight: 600;
+}
+
+.switch input {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    accent-color: var(--clipper);
+}
+
 .fold-body {
     padding-bottom: 1.4rem;
 }
