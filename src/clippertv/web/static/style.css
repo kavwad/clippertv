@@ -4391,6 +4391,11 @@ table:not(.show-all):not(.only-new) .row-more,
     height: 16px;
 }
 
+/* In a line of text it follows the words, like the other share icons. */
+.race-link.invite-link .icon {
+    order: 1;
+}
+
 .button.invite-link u {
     text-decoration: none;
 }
