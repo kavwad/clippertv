@@ -651,7 +651,7 @@ def _standings(
 
     ``places`` has their standing in each of ``months`` and its year, where
     there is one. ``headline`` goes with ``current_period``'s ride count, and
-    ``boards`` are the month and year on the Friends tab, ``passes`` who
+    ``boards`` are the month and year on the Race tab, ``passes`` who
     they changed places with this month, and ``won`` last month's standing if
     they came first in it. Transit is raced,
     or Lyft Bike (``lyft``) for a rider with nothing else, like the totals.
