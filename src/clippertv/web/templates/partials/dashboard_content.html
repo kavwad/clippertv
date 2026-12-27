@@ -55,11 +55,15 @@
 <header class="panorama">
     <h1{% if rider|length > 6 %} class="long-name"{% endif %}>{{ rider }}’s <em>{{ "rides" if bike_only else "transit" }}</em></h1>
     <div class="panorama-art">{% include "partials/bay_svg.html" %}</div>
+    {% if views|length == 1 %}
+    <p class="eyebrow top-date">{{ stats.most_recent_month }} {{ stats.year }}</p>
+    {% else %}
     <div class="eyebrow top-switch" role="group" aria-label="Show">
         {% for view in views %}
         <button type="button" data-show-view="{{ view.key }}" aria-pressed="{{ "true" if loop.first else "false" }}">{{ view.label }}</button>
         {% endfor %}
     </div>
+    {% endif %}
     <div class="top-totals">
     {% for view in views %}
     <dl class="totals" {{ for_view(view) }}>

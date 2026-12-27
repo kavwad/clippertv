@@ -215,7 +215,7 @@ def test_each_source_has_its_own_date(env):
     # December: 2 Clipper and 1 Visa. November: Clipper to the 20th (1), Visa
     # to the 10th (1), not its ride on the 15th.
     assert "<b data-countup>3</b> rides so far" in html
-    assert "1 more vs. Nov" in html
+    assert ">1 vs. Nov</dd>" in html
     assert "<dt>Clipper card</dt><dd>Through Dec 20</dd>" in html
     assert "<dt>Visa</dt><dd>Updated Dec 10</dd>" in html
 

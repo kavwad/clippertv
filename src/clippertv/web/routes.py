@@ -254,7 +254,8 @@ def dashboard_context(
     views = _top_views(
         ql,
         accounts=accounts,
-        counted_accounts=counted_accounts,
+        others=[a for a in counted_accounts if a not in bank_days],
+        bank_days=bank_days,
         counted=counted,
         shown=counted_monthly,
         bikes=bikes,
@@ -1011,7 +1012,8 @@ def _top_views(
     ql: QueryLayer,
     *,
     accounts: list[str],
-    counted_accounts: list[str],
+    others: list[str],
+    bank_days: dict[str, date],
     counted: list[AggregateBucket],
     shown: list[AggregateBucket],
     bikes: list[AggregateBucket],
@@ -1026,7 +1028,9 @@ def _top_views(
 
     ``counted`` are the buckets the totals count, ``shown`` the same with the
     rider's own categories. January's year is the one that just ended, as on
-    the Race tab: this one would only repeat the month.
+    the Race tab: this one would only repeat the month. ``others`` are the
+    accounts the totals count besides the bank cards, whose rides are known up to
+    their last upload (``bank_days``).
     """
     first = min(b.period for b in counted if b.count or b.total_fare)
     january = period.endswith("-01")
@@ -1081,13 +1085,16 @@ def _top_views(
         if first <= f"{before}-01" and not importing:
             # The same days last year, or all of it.
             last = year_end - timedelta(days=1)
-            last_day = min(last.day, 28) if last.month == 2 else last.day
-            cut = date(int(before), last.month, last_day) + timedelta(days=1)
-            [(n, cost)] = ql.totals_by_group(
-                [(counted_accounts, date(int(before), 1, 1), cut)]
+            groups = [(others, last)] if others else []
+            groups += [([a], min(day, last)) for a, day in bank_days.items()]
+            then = ql.totals_by_group(
+                [
+                    (group, date(int(before), 1, 1), _year_before(day, year_start))
+                    for group, day in groups
+                ]
             )
-            this["ride_diff"] = this["rides"] - n
-            this["cost_diff"] = this["spent"] - round(cost)
+            this["ride_diff"] = this["rides"] - sum(n for n, _ in then)
+            this["cost_diff"] = this["spent"] - round(sum(cost for _, cost in then))
             this["against"] = before
         views.append(this)
     if first < f"{year}-01":
@@ -1095,6 +1102,17 @@ def _top_views(
         ever["since"] = datetime.strptime(first, "%Y-%m").strftime("%b %Y")
         views.append(ever)
     return views
+
+
+def _year_before(covered: date, year_start: date) -> date:
+    """Where to cut the year before, exclusive, for a source covering this one
+    up to ``covered``: the same day, or nothing if it stops before this year."""
+    before = year_start.replace(year=year_start.year - 1)
+    if covered < year_start:
+        return before
+    if (covered.month, covered.day) == (2, 29):
+        return date(before.year, 3, 1)
+    return covered.replace(year=before.year) + timedelta(days=1)
 
 
 def _signed(diff: float, direction: str) -> int:

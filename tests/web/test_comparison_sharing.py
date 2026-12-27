@@ -294,12 +294,12 @@ def test_dashboard_compares_recorded_months(store):
     _add_trips(store, "555", ["2025-11"])
     html = client.get("/").text
     # A first month has nothing to compare with, so it says nothing.
-    assert "than" not in html.split('<dl class="totals">')[1].split("</dl>")[0]
+    assert "than" not in html.split('<dl class="totals"')[1].split("</dl>")[0]
 
     store.discover_and_sync_cards(user.id, ["555", "666"])
     _add_trips(store, "666", ["2026-01"])
     html = client.get("/").text
-    assert "January 2026" in html
+    assert ">January</button>" in html
     assert "Same as Nov 2025" in html
     assert "Year to date" not in html
 

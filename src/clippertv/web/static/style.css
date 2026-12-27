@@ -2692,6 +2692,7 @@ html:not(.can-share) .share-button {
     }
     .panorama h1 em { display: inline; }
     .top-switch,
+    .top-date,
     .top-totals {
         order: 2;
         width: 100%;
