@@ -130,7 +130,7 @@ def rides_card(
     note_size = min((fit(line, "text", 37, 330) for line in note), default=37)
     for i, line in enumerate(note[:2]):
         body.append(label(MARGIN, 602 + i * 48, line, note_size, INK, font="text"))
-    body.append(_bar(slices))
+    body.append(bar(slices))
     body.append(_footer(*LIGHT_FOOTER))
     return _svg(PAPER, "".join(body))
 
@@ -196,9 +196,16 @@ def bar_slices(slices: Sequence[Slice]) -> list[tuple[Slice, float]]:
     ]
 
 
-def _bar(slices: Sequence[Slice]) -> str:
+def bar(
+    slices: Sequence[Slice],
+    top: float = BAR_TOP,
+    height: float = BAR_HEIGHT,
+    margin: float = MARGIN,
+    scale: float = 1,
+) -> str:
+    """The systems side by side; ``scale`` sizes the lettering."""
     gap = 6
-    foot = BAR_TOP + BAR_HEIGHT - 30
+    foot = top + height - 30 * scale
     parts = []
     x = 0.0
     placed = bar_slices(slices)
@@ -207,23 +214,25 @@ def _bar(slices: Sequence[Slice]) -> str:
         draw = width if last else width - gap
         ink = readable_on(s.color)
         parts.append(
-            f'<rect x="{x:.1f}" y="{BAR_TOP}" width="{draw:.1f}"'
-            f' height="{BAR_HEIGHT}" fill="{s.color}"/>'
+            f'<rect x="{x:.1f}" y="{top}" width="{draw:.1f}"'
+            f' height="{height}" fill="{s.color}"/>'
             # A lit top edge, as if the sun were just behind it.
-            f'<rect x="{x:.1f}" y="{BAR_TOP}" width="{draw:.1f}" height="5"'
+            f'<rect x="{x:.1f}" y="{top}" width="{draw:.1f}" height="5"'
             f' fill="{CREAM}" opacity=".38"/>'
         )
         name, number = s.name.upper(), f"{s.rides:,}"
-        inset = MARGIN if i == 0 else 26
+        inset = margin if i == 0 else 26
         room = draw - inset - 18
-        name_size = fit(name, "display", 54, room, LOOSE)
+        name_size = fit(name, "display", 54 * scale, room, LOOSE)
         if name_size >= 34:
-            number_size = fit(number, "display", min(150, width * 0.42), room, LOOSE)
+            number_size = fit(
+                number, "display", min(150 * scale, width * 0.42), room, LOOSE
+            )
             parts.append(label(x + inset, foot, name, name_size, ink, spacing=LOOSE))
             parts.append(
                 label(
                     x + inset - 2,
-                    foot - name_size * 0.72 - 20,
+                    foot - name_size * 0.72 - 20 * scale,
                     number,
                     number_size,
                     ink,
@@ -232,7 +241,9 @@ def _bar(slices: Sequence[Slice]) -> str:
             )
         else:
             text = f"{name}  {number}"
-            size = fit(text, "display", min(54, width * 0.62), BAR_HEIGHT - 60, LOOSE)
+            size = fit(
+                text, "display", min(54 * scale, width * 0.62), height - 60, LOOSE
+            )
             cx = x + draw / 2 + size * 0.35
             parts.append(
                 label(
@@ -380,7 +391,7 @@ def systems_card(title: str, systems: Sequence[System]) -> str:
             f'<rect x="{left_x + 1.25:.1f}" y="{y + 1.25:.1f}" rx="8"'
             f' width="{width - 2.5:.1f}" height="{height - 2.5:.1f}" {box}/>'
         )
-        lines, size = _wrap(s.name.upper(), 35, width - 30)
+        lines, size = wrap(s.name.upper(), 35, width - 30)
         for j, line in enumerate(reversed(lines)):
             body.append(
                 label(
@@ -396,7 +407,7 @@ def systems_card(title: str, systems: Sequence[System]) -> str:
     return _svg(PAPER, "".join(body))
 
 
-def _wrap(text: str, size: float, width: float) -> tuple[list[str], float]:
+def wrap(text: str, size: float, width: float) -> tuple[list[str], float]:
     """``text`` on one line, or on the two that let it be biggest."""
     if text_width(text, "display", size, LOOSE) <= width or " " not in text:
         return [text], fit(text, "display", size, width, LOOSE)
@@ -441,7 +452,7 @@ def line_card(
     number_width = text_width(number, "display", number_size, LOOSE)
     room = INNER - max(number_width, text_width(note, "text", 37)) - 48
     name = headline.upper()
-    lines, size = _wrap(name, _TWO_LINES, room)
+    lines, size = wrap(name, _TWO_LINES, room)
     if len(lines) == 1:
         size = fit(name, "display", 420, room, LOOSE)
     # Capitals start level with the number, clear of the eyebrow. A small
@@ -551,12 +562,12 @@ def winding_track(count: int, background: str, track: str, accent: str) -> str:
         for x, y in laid.dots
     ]
     dark = background if luminance(background) < 0.3 else INK
-    parts += [_numbered(s, WHITE, dark, background, 6) for s in laid.numbered]
-    parts.append(_numbered(laid.last, accent, readable_on(accent), background, 9))
+    parts += [numbered_stop(s, WHITE, dark, background, 6) for s in laid.numbered]
+    parts.append(numbered_stop(laid.last, accent, readable_on(accent), background, 9))
     return "".join(parts)
 
 
-def _numbered(s: Stop, fill: str, ink: str, ring: str, ring_width: float) -> str:
+def numbered_stop(s: Stop, fill: str, ink: str, ring: str, ring_width: float) -> str:
     number = f"{s.n:,}"
     size = fit(number, "display", s.r * 1.1, s.r * 1.45, LOOSE)
     return (

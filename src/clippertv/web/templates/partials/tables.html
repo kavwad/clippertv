@@ -5,6 +5,9 @@
 <div class="tab-content" id="annual">
     <h3 class="table-heading heading-split"><span>Rides by mode</span>{% if yearly_trips.data %}{{ share_icon("rides:" ~ yearly_trips.data[0].period, "a year") }}{% endif %}</h3>
     {{ render_table("yearly-trips", yearly_trips, places) }}
+    {% if recaps %}
+    <p class="text-muted fine-print">{{ "Season recap" if recaps|length == 1 else "Season recaps" }}: {% for year in recaps %}<a href="/recap/{{ year }}">{{ year }}</a>{{ ", " if not loop.last }}{% endfor %}</p>
+    {% endif %}
 
     <h3 class="table-heading">Spending by mode</h3>
     {{ render_table("yearly-costs", yearly_costs) }}

@@ -12,8 +12,8 @@ Each source spells a station its own way: the statement PDFs say
 Muni, AC Transit and other buses aren't here: Clipper records only where the
 rider tapped on (often just the line's name), so their distance is unknown.
 
-Golden Gate ferries charge one fare per route and print no exit, but the
-statement's route code ("L-SF") names both ends, so the end comes from it.
+Golden Gate ferries charge one fare per route and print no exit, but every one
+of their boats has San Francisco at one end (``_golden_gate_ends``).
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from collections.abc import Iterable
+from datetime import date
 
 from clippertv.stations.gtfs import Station
 
@@ -94,6 +95,23 @@ GG_ROUTE_ENDS = {
     "T": "ggferry:TFT",
 }
 _ROUTE_CODE = re.compile(r"^([A-Z]+)-([A-Z]+)$")
+# The CSV sometimes gives the route in place of the dock tapped at, as
+# "San Francisco - Sausalito", whichever way the boat was going.
+_GG_NAMES = {
+    "San Francisco": "ggferry:SFFT",
+    "Larkspur": "ggferry:LFT",
+    "Angel Island": "ggferry:AIFT",
+    "Sausalito": "ggferry:SFT",
+    "Tiburon": "ggferry:TFT",
+}
+# Adult Clipper fares that only one route charges, by the day they started
+# (goldengate.org; they change each July 1). Sausalito and Tiburon cost the
+# same as each other, so a ride from San Francisco to either has no known end.
+_GG_FARES = (
+    (date(2025, 7, 1), {9.25: "ggferry:LFT", 9.75: "ggferry:AIFT"}),
+    (date(2026, 7, 1), {9.50: "ggferry:LFT", 10.00: "ggferry:AIFT"}),
+    (date(2027, 7, 1), {}),  # not announced yet: add it here
+)
 
 _DROP = re.compile(r"\((bart|caltrain|ggf|muni)\)|\bstation\b|\bcaltrain\b")
 _WORDS = {"street": "st", "avenue": "ave", "&": "and"}
@@ -134,12 +152,42 @@ class Resolver:
         location: str | None,
         end_location: str | None,
         route: str | None = None,
+        fare: float | None = None,
+        day: date | None = None,
     ) -> tuple[str | None, str | None]:
         """(start station, end station) of a boarding; None where unknown."""
+        if operator == "Golden Gate Ferry" and not end_location:
+            ends = _golden_gate_ends(
+                self.station(operator, location), location, route, fare, day
+            )
+            return ends if self.ids.issuperset(filter(None, ends)) else (None, None)
         start = self.station(operator, location)
-        end = self.station(operator, end_location)
-        if end is None and operator == "Golden Gate Ferry":
-            m = _ROUTE_CODE.match((route or "").strip().upper())
-            if m and GG_ROUTE_ENDS.get(m.group(1)) == start:
-                end = GG_ROUTE_ENDS.get(m.group(2))
-        return start, end
+        return start, self.station(operator, end_location)
+
+
+def _golden_gate_ends(
+    start: str | None,
+    location: str | None,
+    route: str | None,
+    fare: float | None,
+    day: date | None,
+) -> tuple[str | None, str | None]:
+    """Both ends of a Golden Gate Ferry ride, which is tapped only once.
+
+    From the statement's route code ("L-SF") or a route in place of the dock;
+    else San Francisco for a ride from anywhere else, and for one from there,
+    the route that charged that fare.
+    """
+    if code := _ROUTE_CODE.match((route or "").strip().upper()):
+        # One that doesn't start where they tapped is wrong about something.
+        matches = GG_ROUTE_ENDS.get(code.group(1)) == start
+        return start, GG_ROUTE_ENDS.get(code.group(2)) if matches else None
+    if start is None:
+        named = [_GG_NAMES.get(n.strip()) for n in (location or "").split(" - ")]
+        return (named[0], named[1]) if len(named) == 2 and all(named) else (None, None)
+    if start != _GG_NAMES["San Francisco"]:
+        return start, _GG_NAMES["San Francisco"]
+    if fare is None or day is None:
+        return start, None
+    charged = [fares for since, fares in _GG_FARES if since <= day]
+    return start, charged[-1].get(round(fare, 2)) if charged else None

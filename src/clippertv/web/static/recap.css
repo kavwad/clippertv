@@ -1,0 +1,367 @@
+/* The season recap: a stage the shape of a phone, one card on it at a time.
+   The cards are SVG (share/recap_cards.py), lettered in the fonts below. */
+@font-face {
+    font-family: "Share Display";
+    src: url("barlow-condensed-latin-800-normal.woff2") format("woff2");
+    font-display: block;
+}
+
+@font-face {
+    font-family: "Share Wordmark";
+    src: url("barlow-wordmark-black-italic.woff2") format("woff2");
+    font-display: block;
+}
+
+@font-face {
+    font-family: "Share Text";
+    src: url("dm-sans-latin-wght-normal.woff2") format("woff2");
+    font-weight: 100 1000;
+    font-display: block;
+}
+
+@font-face {
+    font-family: "Share Bold";
+    src: url("dm-sans-latin-wght-normal.woff2") format("woff2");
+    font-weight: 100 1000;
+    font-display: block;
+}
+
+@font-face {
+    font-family: "Share Mono";
+    src: url("jetbrains-mono-latin-700-normal.woff2") format("woff2");
+    font-display: block;
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    background: #061319;
+}
+
+/* Each family is one weight. Asked for bolder, a browser fakes it, and Safari's
+   fake is wider too: words then run past what share/draw.py measured. */
+text {
+    font-weight: 400;
+    font-synthesis: none;
+    font-variant-ligatures: none;
+    text-rendering: geometricPrecision;
+}
+
+text[font-family="Share Text"] {
+    font-weight: 500;
+}
+
+text[font-family="Share Bold"] {
+    font-weight: 700;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+#stage {
+    --ink: #102f37;
+    --paper: #fff1d2;
+    --edge: 7.8%;
+    position: relative;
+    width: min(100vw, calc(100dvh * .5625));
+    height: 100dvh;
+    margin: auto;
+    overflow: hidden;
+    font: 700 15px "Share Bold", sans-serif;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+section {
+    position: absolute;
+    inset: 0;
+    display: none;
+    /* Where the screen is taller than the card, its own colors carry on. */
+    background: linear-gradient(var(--top) 50%, var(--bottom) 50%);
+}
+
+section.on {
+    display: block;
+}
+
+section svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+/* How far along: a transit line with a stop per card. */
+#line {
+    --c: var(--ink);
+    position: absolute;
+    top: max(14px, 1.6dvh);
+    right: var(--edge);
+    left: var(--edge);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 16px;
+    pointer-events: none;
+}
+
+.dark #line {
+    --c: var(--paper);
+}
+
+#line::before,
+#line::after {
+    position: absolute;
+    left: 0;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--c);
+    content: "";
+}
+
+#line::before {
+    right: 0;
+    opacity: .25;
+}
+
+#line::after {
+    width: var(--at, 0%);
+    transition: width .35s;
+}
+
+#line i {
+    position: relative;
+    z-index: 1;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--c);
+    transition: .3s;
+}
+
+#line i.ahead {
+    opacity: .45;
+}
+
+#line i.now {
+    width: 16px;
+    height: 16px;
+    border: 3px solid var(--c);
+    background: #cb4023;
+}
+
+.turn {
+    position: absolute;
+    inset: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+}
+
+#back {
+    right: auto;
+    width: 32%;
+}
+
+#next {
+    left: 32%;
+    width: 68%;
+}
+
+:focus-visible {
+    outline: 3px solid #ffc04d;
+    outline-offset: 2px;
+}
+
+.turn:focus-visible {
+    outline-offset: -6px;
+}
+
+#close {
+    position: absolute;
+    top: calc(max(14px, 1.6dvh) + 24px);
+    right: calc(var(--edge) - 12px);
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    color: var(--ink);
+}
+
+.dark #close {
+    color: var(--paper);
+}
+
+#close svg,
+#share svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+}
+
+#foot {
+    position: absolute;
+    right: var(--edge);
+    bottom: max(18px, 2.6dvh);
+    left: var(--edge);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 44px;
+    color: var(--ink);
+    pointer-events: none;
+}
+
+.dark-foot #foot {
+    color: var(--paper);
+}
+
+#foot button {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 20px;
+    border: 0;
+    border-radius: 22px;
+    background: var(--ink);
+    color: var(--paper);
+    font: inherit;
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+.dark-foot #foot button {
+    background: var(--paper);
+    color: var(--ink);
+}
+
+#foot #share {
+    margin-left: auto;
+}
+
+/* On the opening card: there's more this way. */
+#onward {
+    width: 30px;
+    height: 30px;
+    margin-left: auto;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+}
+
+#onward.gone {
+    display: none;
+}
+
+#share:disabled {
+    cursor: default;
+    opacity: .6;
+}
+
+/* What moves in when a card opens. --i is a group's turn. */
+@media (prefers-reduced-motion: no-preference) {
+    .on .an {
+        animation: rise .55s calc(var(--i, 0) * .13s + .1s) cubic-bezier(.2, .8, .3, 1) both;
+        transform-box: fill-box;
+        transform-origin: 50% 100%;
+    }
+
+    .on .fade {
+        animation-name: fade;
+    }
+
+    .on .pop {
+        animation-name: pop;
+        transform-origin: 50% 50%;
+    }
+
+    .on .up {
+        animation-name: up;
+    }
+
+    .on .sunup {
+        animation: sunup 1.4s .1s cubic-bezier(.2, .7, .2, 1) both;
+    }
+
+    .on .train {
+        animation: train 1.6s calc(var(--i, 0) * .15s) cubic-bezier(.1, .7, .2, 1) both;
+    }
+
+    .on .print {
+        animation: print 1.5s .2s steps(22) both;
+    }
+
+    .on .draw {
+        stroke-dasharray: 1 1;
+        animation: draw 1s .4s ease-out both;
+    }
+
+    .on .slow {
+        animation-duration: 1.4s;
+    }
+
+    .on .bob {
+        animation: bob 3s ease-in-out infinite alternate;
+    }
+}
+
+@keyframes rise {
+    from { opacity: 0; transform: translateY(60px); }
+}
+
+@keyframes fade {
+    from { opacity: 0; }
+}
+
+@keyframes pop {
+    from { opacity: 0; transform: scale(.4); }
+}
+
+@keyframes up {
+    from { transform: scaleY(0); }
+}
+
+@keyframes sunup {
+    from { transform: translateY(420px); }
+}
+
+@keyframes train {
+    from { transform: translateX(-1150px); }
+}
+
+@keyframes print {
+    from { transform: translateY(-1650px); }
+}
+
+@keyframes draw {
+    from { stroke-dashoffset: 1; }
+    to { stroke-dashoffset: 0; }
+}
+
+@keyframes bob {
+    from { transform: translateY(-5px) rotate(-.3deg); }
+    to { transform: translateY(7px) rotate(.3deg); }
+}
