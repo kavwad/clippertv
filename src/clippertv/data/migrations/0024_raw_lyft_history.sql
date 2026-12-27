@@ -4,11 +4,11 @@
 CREATE TABLE raw_lyft_history (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id      TEXT NOT NULL,
-    day          TEXT NOT NULL,             -- 'December 16, 2026'
+    day          TEXT NOT NULL,             -- 'December 3, 2026'
     start_time   TEXT NOT NULL,             -- '6:03 PM', Pacific
     duration     TEXT NOT NULL,             -- '18 min' or '3 min, 25 sec'
     price        TEXT NOT NULL,             -- '$3.32'
-    bike         TEXT NOT NULL DEFAULT '',  -- '774-4675'
+    bike         TEXT NOT NULL DEFAULT '',  -- '111-2222'
     imported_at  TEXT NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
