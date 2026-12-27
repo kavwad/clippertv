@@ -13,13 +13,16 @@ from clippertv.derive.rebuild import rebuild
 from clippertv.ingest.lyft_bike import (
     DownloadError,
     from_message,
+    history_minutes,
     html_to_text,
     parse_download_csv,
+    parse_history,
     parse_renewal,
     parse_reservation,
     parse_ride,
     store_download,
     store_emails,
+    store_history,
     unreadable_emails,
     utc_text,
 )
@@ -487,3 +490,51 @@ def test_rides_outside_the_bay_area_are_left_out(db):
     store_emails(db, "u1", [mail])
     built = rebuild(db)
     assert [b for b in built.boardings if b.source == "lyft"] == []
+
+
+HISTORY = """Completed rides
+December 3, 2026
+Price: $3.32
+Start Time: 6:03 PM
+Duration: 18 min
+111-2222
+December 3, 2026
+Price: $0.00
+Start Time: 6:02 PM
+Duration: 45 sec
+12345
+December 2, 2026
+Price: $5.10
+Start Time: 9:00 AM
+Duration: 1 hr, 2 min
+Show More
+"""
+
+
+def test_reads_the_ride_history_page():
+    rows = parse_history(HISTORY)
+    assert [(r["price"], r["bike"]) for r in rows] == [
+        ("$3.32", "111-2222"),
+        ("$0.00", "12345"),
+        ("$5.10", ""),
+    ]
+    assert [history_minutes(r["duration"]) for r in rows] == [18, 0, 62]
+
+
+def test_history_prices_rides_with_no_receipt(db):
+    store_download(db, "u1", parse_download_csv(DOWNLOAD))
+    mail = from_message(_message(RIDE_2026, "no-reply@updates.lyftbikes.com", "<r@x>"))
+    assert mail is not None
+    store_emails(db, "u1", [mail])
+    assert store_history(db, "u1", parse_history(HISTORY)) == 3
+    assert store_history(db, "u1", parse_history(HISTORY)) == 0
+    built = rebuild(db)
+    bikes = sorted(
+        (b for b in built.boardings if b.source == "lyft"), key=lambda b: b.ts
+    )
+    assert [(b.ts.day, b.fare, b.fare_estimated) for b in bikes] == [
+        (2, 5.10, False),  # in the history only
+        (3, 0.00, False),  # a free ride, not an estimate
+        (3, 3.32, False),  # its receipt, counted once
+        (8, 2.59, True),  # in neither: 10 min ridden, 4 reserved
+    ]

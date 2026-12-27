@@ -61,7 +61,9 @@ Dev/deploy tooling is in the `dev` dependency-group: `pytest`, `ruff`, `ty`, `mo
   download (account.lyft.com/privacy/data: `lyft_bike_scooters.csv`, times and coordinates, no
   prices) goes into `raw_lyft_ride`; ride receipt emails (real price, stops, Receipt #) go into
   `raw_lyft_email` whole, and are parsed only in the rebuild, so a parser fix plus a rebuild
-  re-reads every stored email. `clippertv-lyft-import --email <user> <files>` loads either. Only receipts are kept (Lyft's sign-in alerts and the like are dropped). A group ride sends the payer one receipt per rider: their own is a ride, a friend's fare and a cancelled reservation are Lyft Bike spend (`purchases` kind `adjustment`), and reservations stay out of the rides panel. The
+  re-reads every stored email. The ride history page (account.lyftbikes.com/ride-history, behind
+  a texted code, so read by hand) has every ride's price, free ones included: its text goes into
+  `raw_lyft_history` and prices rides with no receipt. `clippertv-lyft-import --email <user> <files>` loads any of the three. Only receipts are kept (Lyft's sign-in alerts and the like are dropped). A group ride sends the payer one receipt per rider: their own is a ride, a friend's fare and a cancelled reservation are Lyft Bike spend (`purchases` kind `adjustment`), and reservations stay out of the rides panel. The
   rebuild pairs receipts to rides; a ride with no receipt gets an estimated fare
   (`derive/bike_prices.py`, `boardings.fare_estimated`): minutes ridden and
   reserved at the rate on the rider's nearest receipt, else the published member or non-member one

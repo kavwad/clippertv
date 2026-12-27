@@ -126,13 +126,20 @@ def test_settings_shows_gmails_confirmation_link(env):  # noqa: F811
 def test_deleting_the_account_removes_bike_data(env):  # noqa: F811
     store, db = env
     user = store.create_user("a@example.com")
-    from clippertv.ingest.lyft_bike import parse_download_csv, store_download
+    from clippertv.ingest.lyft_bike import (
+        parse_download_csv,
+        parse_history,
+        store_download,
+        store_history,
+    )
     from clippertv.ingest.tap import tap_address
+    from tests.ingest.test_lyft_bike import HISTORY
 
     store_download(db, user.id, parse_download_csv(DOWNLOAD))
+    store_history(db, user.id, parse_history(HISTORY))
     tap_address(db, user.id)
     store.delete_user(user)
-    for table in ("raw_lyft_ride", "tap_addresses"):
+    for table in ("raw_lyft_ride", "raw_lyft_history", "tap_addresses"):
         assert db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0
 
 

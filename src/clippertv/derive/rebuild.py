@@ -40,6 +40,9 @@ from clippertv.ingest.lyft_bike import (
     BAY_AREA_TAXES,
     LyftRide,
     coord,
+    history_minutes,
+    history_start,
+    money,
     parse_renewal,
     parse_reservation,
     parse_ride,
@@ -115,6 +118,8 @@ def _bikes(
         if ride is not None and ride.rider:
             group[user_id].append(ride.rider)
     own = {u: _own_rider(names.get(u), riders) for u, riders in group.items()}
+    receipted = {(row[1], ride.start, ride.bike) for row, ride in parsed if ride}
+    rides.extend(_history_rides(db, receipted))
 
     for (message_id, user_id, received_at, body), ride in parsed:
         ref = f"lyft-email:{message_id}"
@@ -155,6 +160,31 @@ def _bikes(
                 )
             )
     return rides, memberships
+
+
+def _history_rides(
+    db: Database, receipted: set[tuple[str, datetime, str]]
+) -> list[BikeRide]:
+    """Rides on the ride history page that no receipt covers, with their price."""
+    rides = []
+    for user_id, day, start_time, duration, price, bike in db.execute(
+        "SELECT user_id, day, start_time, duration, price, bike FROM raw_lyft_history"
+    ).fetchall():
+        start = history_start(day, start_time)
+        if start is None or (user_id, start, bike) in receipted:
+            continue
+        rides.append(
+            BikeRide(
+                user_id,
+                f"history:{start:%Y-%m-%dT%H:%M}:{bike}",
+                start,
+                None,
+                None,
+                money(price),
+                minutes=history_minutes(duration),
+            )
+        )
+    return rides
 
 
 def _elsewhere(ride: LyftRide, docks: set[str]) -> bool:
