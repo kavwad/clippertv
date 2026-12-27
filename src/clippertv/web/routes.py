@@ -281,7 +281,7 @@ def dashboard_context(
         "stats": stats_dict,
         # Someone with only Lyft Bike rides gets "Name's rides", not "transit".
         "bike_only": bike_only,
-        "bike_month": _bike_totals(bikes, current_period),
+        "bike_recent": _recent_bikes(bikes, current_period),
         "bike_year": _bike_totals(bikes, year_str),
         "most_used_count": most_used_count,
         "saved_month": month_saved,
@@ -993,6 +993,24 @@ def _bike_totals(bikes: list[AggregateBucket], period: str) -> tuple[int, int] |
     mine = [b for b in bikes if b.period.startswith(period)]
     rides = sum(b.count for b in mine)
     return (rides, round(sum(b.total_fare for b in mine))) if rides else None
+
+
+def _recent_bikes(bikes: list[AggregateBucket], period: str) -> dict | None:
+    """Lyft Bike in ``period`` ('YYYY-MM'), or the month before if there's none yet.
+
+    None for someone who rode in neither: they get transfer savings instead.
+    """
+    start = date.fromisoformat(f"{period}-01")
+    for month in (start, start - timedelta(days=1)):
+        key = f"{month:%Y-%m}"
+        if found := _bike_totals(bikes, key):
+            return {
+                "period": key,
+                "label": f"{month:%b}",
+                "rides": found[0],
+                "spent": found[1],
+            }
+    return None
 
 
 def _transfer_savings(

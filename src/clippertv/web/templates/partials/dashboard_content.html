@@ -5,11 +5,11 @@
 {% include "partials/welcome.html" %}
 {% else %}
 
-{% macro change(diff, direction, prefix="") %}
+{% macro change(diff, prefix="") %}
     {% if stats.so_far and stats.previous %}
-        {% if diff %}{{ prefix }}{{ "{:,.0f}".format(diff) }} {{ direction }} vs. {{ stats.previous_short }}{% else %}Same as {{ stats.previous_short }} pace{% endif %}
+        {% if diff %}{{ prefix }}{{ "{:,.0f}".format(diff) }} vs. {{ stats.previous_short }}{% else %}Same as {{ stats.previous_short }} pace{% endif %}
     {% elif stats.previous %}
-        {% if diff %}{{ prefix }}{{ "{:,.0f}".format(diff) }} {{ direction }} vs. {{ stats.previous_short }}{% else %}Same as {{ stats.previous_short }}{% endif %}
+        {% if diff %}{{ prefix }}{{ "{:,.0f}".format(diff) }} vs. {{ stats.previous_short }}{% else %}Same as {{ stats.previous_short }}{% endif %}
     {% endif %}
 {% endmacro %}
 
@@ -55,6 +55,7 @@
 </template>
 {% include "partials/recap_strip.html" %}
 {% include "partials/news.html" %}
+{% set saved_note = saved_month.free ~ " free and " ~ saved_month.reduced ~ " reduced-fare " ~ ("transfer" if saved_month.count == 1 else "transfers") %}
 <header class="panorama">
     <p class="eyebrow">{{ stats.most_recent_month }} {{ stats.year }}</p>
     <h1{% if rider|length > 6 %} class="long-name"{% endif %}>{{ rider }}’s <em>{{ "rides" if bike_only else "transit" }}</em></h1>
@@ -62,34 +63,33 @@
     <dl class="totals">
         <div>
             <dt><button type="button" class="cell-link" data-rides="{{ dict(totals_filter, period=current_period)|urlencode }}" title="{{ stats.most_recent_month }}’s rides"><b data-countup>{{ stats.trips_this_month }}</b> {{ "ride" if stats.trips_this_month == 1 else "rides" }}{% if stats.so_far %} so far{% endif %}</button>{{ share_icon("rides:" ~ current_period, stats.most_recent_month ~ "’s rides") }}</dt>
-            <dd class="delta{% if stats.trip_diff and stats.trip_diff_text == 'more' %} is-up{% elif stats.trip_diff %} is-down{% else %} is-flat{% endif %}" title="{{ change_title(stats.trip_diff, stats.trip_diff_text) }}">{{ change(stats.trip_diff, stats.trip_diff_text) }}</dd>
+            <dd class="delta{% if stats.trip_diff and stats.trip_diff_text == 'more' %} is-up{% elif stats.trip_diff %} is-down{% else %} is-flat{% endif %}" title="{{ change_title(stats.trip_diff, stats.trip_diff_text) }}">{{ change(stats.trip_diff) }}</dd>
+            {% if race.headline and race.headline.live %}
+            <dd class="totals-note race-line">{% call race_link("month", race.headline.place ~ ", " ~ race.headline.gap) %}{{ place_tag(race.headline) }}<span><u>{{ race.headline.gap }}</u></span>{% endcall %}</dd>
+            {% endif %}
         </div>
         <div>
             <dt><button type="button" class="cell-link" data-rides="{{ dict(totals_filter, period=current_period)|urlencode }}" title="{{ stats.most_recent_month }}’s rides and passes"><b data-countup>${{ "{:,.0f}".format(stats.cost_this_month) }}</b> spent{% if stats.so_far %} so far{% endif %}</button></dt>
-            <dd class="delta{% if stats.cost_diff and stats.cost_diff_text == 'more' %} is-up{% elif stats.cost_diff %} is-down{% else %} is-flat{% endif %}" title="{{ change_title(stats.cost_diff, stats.cost_diff_text, '$') }}">{{ change(stats.cost_diff, stats.cost_diff_text, "$") }}</dd>
+            <dd class="delta{% if stats.cost_diff and stats.cost_diff_text == 'more' %} is-up{% elif stats.cost_diff %} is-down{% else %} is-flat{% endif %}" title="{{ change_title(stats.cost_diff, stats.cost_diff_text, '$') }}">{{ change(stats.cost_diff, "$") }}</dd>
+            {% if bike_recent and saved_month.saved >= 1 %}
+            <dd class="totals-note" title="{{ saved_note }}">${{ "{:,.0f}".format(saved_month.saved) }} saved on transfers</dd>
+            {% endif %}
         </div>
-        {% if race.headline %}
-        {% set month = month_name(race.headline.period) %}
-        {% set where = "in " ~ month if not race.headline.live else ("among friends" if race.headline.rows|length > 2 else "") %}
+        {% if race.headline and not race.headline.live %}
+        {% set where = "in " ~ month_name(race.headline.period) %}
         <div class="totals-race">
             <dt class="visually-hidden">Race</dt>
-            <dd class="race-line">{% call race_link("month", race.headline.place ~ " " ~ (where ~ ", " if where else "") ~ race.headline.gap) %}{{ place_tag(race.headline) }}<span>{% if where %}{{ where }}, {% endif %}<u>{{ race.headline.gap }}</u></span>{% endcall %}</dd>
+            <dd class="race-line">{% call race_link("month", race.headline.place ~ " " ~ where ~ ", " ~ race.headline.gap) %}{{ place_tag(race.headline) }}<span>{{ where }}, <u>{{ race.headline.gap }}</u></span>{% endcall %}</dd>
         </div>
-        {% elif not race.friends and not import_state %}
+        {% elif not race.headline and not race.friends and not import_state %}
         <div class="totals-race">
             <dt class="visually-hidden">Race</dt>
             <dd class="race-line"><span>Race your friends:</span> {{ invite_link(race_url, "race-link", to_friends=False) }}</dd>
         </div>
         {% endif %}
-        {% if bike_month %}
-        <div class="totals-bike">
-            <dt>Plus</dt>
-            <dd><button type="button" class="cell-link" data-rides="{{ {'category': 'Lyft Bike', 'period': current_period}|urlencode }}" title="Lyft Bike rides {{ stats.month_phrase }}">{{ bike_month[0] }} Lyft Bike {{ "ride" if bike_month[0] == 1 else "rides" }}, ${{ "{:,}".format(bike_month[1]) }}</button></dd>
-        </div>
-        {% endif %}
     </dl>
 </header>
-{% set ledger_cols = 1 + (1 if best_streak else 0) + (1 if saved_month.saved >= 1 else 0) + (1 if not stats.most_recent_month_is_january else 0) %}
+{% set ledger_cols = 1 + (1 if best_streak else 0) + (1 if bike_recent or saved_month.saved >= 1 else 0) + (1 if not stats.most_recent_month_is_january else 0) %}
 {% set top_col = color_map.get(stats.most_used_mode, '#006963') %}
 <div class="summary station-ledger cols-{{ ledger_cols }}">
     {% if stats.through %}
@@ -134,13 +134,24 @@
         <span class="ledger-sub">{% if not streak %}{{ best_streak.last.strftime("%b %Y") }}{% elif best_streak.length > streak.length %}Best was {{ best_streak.length }}, {{ best_streak.last.strftime("%b %Y") }}{% else %}Your best yet{% endif %}</span>
     </div>
     {% endif %}
-    {% if saved_month.saved >= 1 %}
+    {% if bike_recent %}
+    <div class="ledger-cell">
+        <span class="ledger-label"><span>Lyft Bike</span><span class="ledger-scope">{{ bike_recent.label }}</span></span>
+        <div class="ledger-main is-baseline">
+            <button type="button" class="cell-link" data-rides="{{ {'category': 'Lyft Bike', 'period': bike_recent.period}|urlencode }}" title="Lyft Bike rides in {{ month_name(bike_recent.period) }}"><span class="ledger-value">{{ bike_recent.rides }} <small>{{ "ride" if bike_recent.rides == 1 else "rides" }}</small></span></button>
+            <span class="ledger-unit">${{ "{:,}".format(bike_recent.spent) }}</span>
+        </div>
+        {% if bike_year and bike_year[0] > bike_recent.rides %}
+        <span class="ledger-sub"><button type="button" class="cell-link" data-rides="{{ {'category': 'Lyft Bike', 'period': stats.year}|urlencode }}">{{ "{:,}".format(bike_year[0]) }} in {{ stats.year }}</button></span>
+        {% endif %}
+    </div>
+    {% elif saved_month.saved >= 1 %}
     <div class="ledger-cell">
         <span class="ledger-label"><span>Transfer savings</span><span class="ledger-scope">{{ stats.month_short }}</span></span>
         <div class="ledger-main">
             <span class="ledger-value is-ok">${{ "{:,.0f}".format(saved_month.saved) }}</span>
         </div>
-        <span class="ledger-sub ledger-meta" title="{{ saved_month.free }} free and {{ saved_month.reduced }} reduced-fare {{ "transfer" if saved_month.count == 1 else "transfers" }}"><span>{{ saved_month.free }} free</span>{% if saved_month.reduced %}<span>{{ saved_month.reduced }} reduced</span>{% endif %}</span>
+        <span class="ledger-sub ledger-meta" title="{{ saved_note }}"><span>{{ saved_month.free }} free</span>{% if saved_month.reduced %}<span>{{ saved_month.reduced }} reduced</span>{% endif %}</span>
     </div>
     {% endif %}
     {% if not stats.most_recent_month_is_january %}
@@ -150,8 +161,7 @@
             <button type="button" class="cell-link" data-rides="{{ dict(totals_filter, period=stats.year)|urlencode }}" title="{{ stats.year }}’s rides"><span class="ledger-value">{{ "{:,}".format(yearly_trip_total) }} <small>rides</small></span></button>
             {% if race.year %}{% call race_link("year", race.year.place ~ " in " ~ stats.year ~ ", " ~ race.year.gap) %}{{ place_tag(race.year) }}{% endcall %}{% endif %}
         </div>
-        <span class="ledger-sub ledger-meta"><span>${{ "{:,}".format(yearly_cost_total) }} spent</span>{% if saved_year.saved >= 1 %}<span>${{ "{:,.0f}".format(saved_year.saved) }} saved</span>{% endif %}</span>
-        {% if bike_year %}<span class="ledger-sub">Plus <button type="button" class="cell-link" data-rides="{{ {'category': 'Lyft Bike', 'period': stats.year}|urlencode }}">{{ "{:,}".format(bike_year[0]) }} Lyft Bike {{ "ride" if bike_year[0] == 1 else "rides" }}</button></span>{% endif %}
+        <span class="ledger-sub">${{ "{:,}".format(yearly_cost_total) }} spent</span>
     </div>
     {% endif %}
 </div>
