@@ -86,7 +86,7 @@ def test_only_the_riders_own_years(env, regular):  # noqa: F811
         assert reply.headers["location"].startswith("/login")
 
 
-def test_the_dashboard_points_to_it_in_january(env, regular, monkeypatch):  # noqa: F811
+def test_the_dashboard_points_to_it_from_december(env, regular, monkeypatch):  # noqa: F811
     client = _client(regular)
 
     def look(day):
@@ -95,8 +95,8 @@ def test_the_dashboard_points_to_it_in_january(env, regular, monkeypatch):  # no
         links = [a["href"] for a in page.select("#annual .fine-print a")]
         return page.select_one("#recap .news"), links
 
-    assert look(datetime(2026, 12, 31, 23)) == (None, [])
-    strip, links = look(datetime(2027, 1, 1, 0, 5))
+    assert look(datetime(2026, 11, 30, 23)) == (None, [])
+    strip, links = look(datetime(2026, 12, 1, 0, 5))
     assert strip.select_one("a")["href"] == "/recap/2026"
     assert links == ["/recap/2026"]
 

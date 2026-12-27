@@ -23,7 +23,7 @@ from clippertv.analytics.comparison import (
     viewer_window,
 )
 from clippertv.analytics.news import latest_news
-from clippertv.analytics.recap import finished_years
+from clippertv.analytics.recap import open_years
 from clippertv.analytics.routes import (
     Collection,
     Place,
@@ -52,7 +52,7 @@ from clippertv.analytics.summary import (
     month_to_date,
 )
 from clippertv.analytics.transfers import TransferSavings, transfer_savings
-from clippertv.config import LOCAL_TZ, EnvConfig, config
+from clippertv.config import LOCAL_TZ, config
 from clippertv.data.db import read_all
 from clippertv.data.domain import AggregateBucket
 from clippertv.data.models import ClipperCard, User
@@ -263,11 +263,7 @@ def dashboard_context(
         )
 
     today = datetime.now(LOCAL_TZ).date()
-    recaps = (
-        []
-        if import_state(user)
-        else finished_years(route_rows, today, early=EnvConfig.PREVIEW)
-    )
+    recaps = [] if import_state(user) else open_years(route_rows, today)
 
     trips_chart = _activity_chart(monthly, as_of, value="count")
     trips_chart["firsts"] = [p for p, place in race["places"].items() if place.first]
@@ -979,8 +975,8 @@ def _table_context(user: User, raw_monthly: list[AggregateBucket]) -> dict:
 
 
 def _new_recap(recaps: list[int], today: date, seen: list[str]) -> int | None:
-    """The recap the dashboard points to: the latest one, while it's January
-    (or December, on the preview) and until the rider closes the strip."""
+    """The recap the dashboard points to: the latest one, in December and
+    January, until the rider closes the strip."""
     year = recaps[0] if recaps else 0
     current = year == today.year or (year == today.year - 1 and today.month == 1)
     return year if current and f"recap:{year}" not in seen else None

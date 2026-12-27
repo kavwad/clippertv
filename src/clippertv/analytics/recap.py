@@ -148,12 +148,12 @@ def recap_years(rows: Iterable[tuple]) -> dict[int, int]:
     return {year: n for year, n in sorted(years.items()) if n >= MIN_RIDES}
 
 
-def finished_years(rows: Iterable[tuple], today: date, early: bool) -> list[int]:
+def open_years(rows: Iterable[tuple], today: date) -> list[int]:
     """The years with a recap to open, newest first.
 
-    A year's opens on January 1; ``early`` (the preview) from December.
+    A year's opens on December 1, and keeps up with new rides until it ends.
     """
-    done = today.year if early and today.month == 12 else today.year - 1
+    done = today.year if today.month == 12 else today.year - 1
     return [year for year in reversed(recap_years(rows)) if year <= done]
 
 

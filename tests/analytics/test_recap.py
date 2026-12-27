@@ -10,7 +10,7 @@ from clippertv.analytics.recap import (
     SIGNS,
     as_far_as,
     build_recap,
-    finished_years,
+    open_years,
     recap_years,
 )
 from clippertv.analytics.transfers import TransferSavings
@@ -159,13 +159,12 @@ def test_as_far_as_never_overstates():
     assert as_far_as(20_000)[1] == "and all the way back."
 
 
-def test_recaps_open_on_january_1():
+def test_recaps_open_on_december_1():
     rows = [
         ("Muni", "Muni", "7", None, None, f"{y}-05", n, f"{y}-05-01T08:00:00")
         for y, n in ((2023, 40), (2024, 3), (2025, 40), (2026, 40))
     ]
     assert list(recap_years(rows)) == [2023, 2025, 2026]
-    assert finished_years(rows, date(2026, 12, 31), early=False) == [2025, 2023]
-    assert finished_years(rows, date(2026, 11, 30), early=True) == [2025, 2023]
-    assert finished_years(rows, date(2026, 12, 1), early=True) == [2026, 2025, 2023]
-    assert finished_years(rows, date(2027, 1, 1), early=False) == [2026, 2025, 2023]
+    assert open_years(rows, date(2026, 11, 30)) == [2025, 2023]
+    assert open_years(rows, date(2026, 12, 1)) == [2026, 2025, 2023]
+    assert open_years(rows, date(2027, 1, 1)) == [2026, 2025, 2023]
