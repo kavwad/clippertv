@@ -107,7 +107,10 @@ class RideFilter:
             sql.append(f"mode NOT IN ({_placeholders(len(self.exclude_modes))})")
             params.extend(self.exclude_modes)
         if self.location:
-            sql.append("(location = ? OR end_location = ?)")
+            # Typed by hand in the filter form, so "fruitvale" will do.
+            sql.append(
+                "(location = ? COLLATE NOCASE OR end_location = ? COLLATE NOCASE)"
+            )
             params.extend([self.location, self.location])
         if self.operator == FERRY:
             sql.append(f"operator IN ({_placeholders(len(FERRIES))})")

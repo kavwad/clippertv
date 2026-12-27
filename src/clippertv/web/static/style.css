@@ -785,7 +785,7 @@ h2 {
 .totals {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px clamp(24px, 3.8vw, 56px);
+    gap: 10px clamp(20px, 2.2vw, 28px);
 }
 
 .totals dt {
