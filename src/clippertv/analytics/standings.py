@@ -76,6 +76,12 @@ class Standing:
         """Whether the viewer is in first place, tied or not."""
         return self.place == "1st"
 
+    @property
+    def won(self) -> bool:
+        """Whether the period is over and the viewer finished first, alone."""
+        firsts = sum(row.place == "1st" for row in self.rows)
+        return self.first and firsts == 1 and not self.live
+
 
 @dataclass(frozen=True)
 class Pass:

@@ -4352,6 +4352,18 @@ table:not(.show-all):not(.only-new) .row-more,
     margin-top: 16px;
 }
 
+.race-won {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: 14px 0 0;
+}
+
+.race-won .share-icon {
+    align-self: center;
+    margin: 0;
+}
+
 /* Who isn't racing yet, and why: one block of small print. */
 #standings .fine-print {
     margin: 0;

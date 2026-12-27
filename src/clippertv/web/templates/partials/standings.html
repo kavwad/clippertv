@@ -1,5 +1,6 @@
 {# Friends tab: everyone's place this month and this year. #}
 {% from "partials/_race.html" import invite_link, place_tag %}
+{% from "partials/_share.html" import share_icon %}
 <div id="standings">
     {% if race.boards %}
     <div class="standings-head">
@@ -28,6 +29,10 @@
         {% endif %}
     </div>
     {% endfor %}
+    {% endif %}
+    {% if race.won %}
+    {% set month = month_name(race.won.period) %}
+    <p class="race-won"><span>You came 1st in {{ month }}.</span>{{ share_icon("race:" ~ race.won.period, "your 1st place in " ~ month) }}</p>
     {% endif %}
     {% if waiting_friends %}
     <p class="text-muted fine-print waiting-friends">Waiting for their first rides: {{ waiting_friends|join(", ") }}.</p>

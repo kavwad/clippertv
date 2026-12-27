@@ -23,7 +23,7 @@ from clippertv.share.draw import to_png
 from clippertv.share.recap_cards import draw_card
 from clippertv.web.auth import require_auth, visible_cards
 from clippertv.web.deps import get_queries, get_user_store
-from clippertv.web.routes import read_now, year_standing
+from clippertv.web.routes import period_places, read_now
 from clippertv.web.share import last_day_covered
 from clippertv.web.templating import make_templates
 
@@ -80,7 +80,9 @@ def load_recap(
         buckets=ql.monthly_by_category(counted),
         purchases=ql.purchases(counted, start, end),
         savings=transfer_savings(rides, start, end),
-        race=year_standing(user, people, ql, year, lyft=bike_only),
+        race=period_places(user, people, ql, [str(year)], lyft=bike_only).get(
+            str(year)
+        ),
     )
 
 

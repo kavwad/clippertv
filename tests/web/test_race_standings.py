@@ -9,17 +9,21 @@ import pytest
 from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 
+from clippertv.analytics.standings import Racer, standing
 from clippertv.auth.crypto import CredentialEncryption
 from clippertv.data.db import Database
 from clippertv.data.migrate import migrate
 from clippertv.data.queries import QueryLayer
 from clippertv.data.user_store import UserStore
 from clippertv.derive.rebuild import rebuild
+from clippertv.share.build import ShareData
 from clippertv.web import auth as web_auth
 from clippertv.web import routes
 from clippertv.web.cf_access import HEADER_NAME, AccessVerifier
 from clippertv.web.deps import get_queries, get_user_store
 from clippertv.web.main import app
+
+NOVEMBER = ("2026-11", "2026-11")
 
 
 @pytest.fixture
@@ -245,3 +249,62 @@ def test_passing_a_friend_is_news_to_both(store):
     store.client.execute("UPDATE comparison_shares SET accepted_at = '2026-12-24'")
     store.client.commit()
     assert not _page(sam).select("#news .news")
+
+
+def _share(user, key: str):
+    return _get(user, f"/share.png?key={key}")
+
+
+def test_a_month_won_can_be_shared_without_naming_anyone(store):
+    sam = _rider(store, "Sam", {"2026-10": 2, "2026-11": 8, "2026-12": 1})
+    maya = _rider(store, "Maya", {"2026-10": 5, "2026-11": 6, "2026-12": 4})
+    _link(store, sam, maya)
+    page = _page(sam)
+    assert (
+        _words(page.select_one("#standings .race-won")) == "You came 1st in November."
+    )
+    assert page.select_one(".race-won [data-share-image='race:2026-11']")
+    # Only the finished month Sam won: not October (2nd) or December (under way).
+    dialog = BeautifulSoup(_get(sam, "/partials/share").text, "html.parser")
+    offered = [o["value"] for o in dialog.select("[data-kind=race] option")]
+    assert offered == ["race:2026-11"]
+    assert _share(sam, "race:2026-11").status_code == 200
+    for key in ("race:2026-10", "race:2026-12", "race:2026", "race:", "race:x"):
+        assert _share(sam, key).status_code == 404
+
+    assert not _page(maya).select(".race-won")
+    assert _share(maya, "race:2026-11").status_code == 404
+
+
+def test_a_tie_or_no_friends_is_no_win(store):
+    sam = _rider(store, "Sam", {"2026-11": 8, "2026-12": 1})
+    assert _share(sam, "race:2026-11").status_code == 404
+    _link(store, sam, _rider(store, "Maya", {"2026-11": 8, "2026-12": 1}))
+    assert not _page(sam).select(".race-won")
+    assert _share(sam, "race:2026-11").status_code == 404
+
+
+def test_the_image_of_a_win_has_no_friends_name_or_number():
+    racers = [
+        Racer("Sam", "#000000", {"2026-11": 88}, NOVEMBER, None, me=True),
+        Racer("Maya", "#111111", {"2026-11": 61}, NOVEMBER, None),
+        Racer("Kim", "#222222", {"2026-11": 40}, NOVEMBER, None),
+    ]
+    place = standing(racers, "2026-11", date(2026, 12, 25))
+    assert place
+    data = ShareData(
+        [("BART", "BART", None, None, None, "2026-11", 88, "2026-11-02T08:00:00")],
+        [],
+        name="Sam",
+        today=date(2026, 12, 24),
+        rides_between=lambda _start, _end: 0,
+        places=lambda _months: {"2026-11": place},
+    )
+    svg = data.svg("race:2026-11")
+    assert svg
+    text = re.findall(r">([^<>]+)</text>", svg)
+    assert text[:4] == ["SAM’S RACE, NOVEMBER 2026", "1ST", "OF 3", "88 rides"]
+    assert not any(gone in svg for gone in ("Maya", "Kim", ">61", ">40"))
+    # Kim, Sam, Maya: each lane to scale.
+    ends = [float(x) for x in re.findall(r"M-20 [\d.]+H([\d.]+)", svg)]
+    assert ends == pytest.approx([960 * n / 88 for n in (40, 88, 61)], abs=0.1)
