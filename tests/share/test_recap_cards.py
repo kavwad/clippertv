@@ -21,10 +21,10 @@ from clippertv.analytics.routes import clipper_systems
 from clippertv.analytics.standings import Row, Standing
 from clippertv.analytics.transfers import TransferSavings
 from clippertv.share import recap_cards
-from clippertv.share.draw import text_width, to_png
+from clippertv.share.draw import contrast, text_width, to_png
 from clippertv.share.recap_cards import draw_card
 from clippertv.stations.lines import read_lines
-from clippertv.web.rider_colors import rider_color
+from clippertv.web.rider_colors import PICKED, rider_color
 from tests.share.test_cards import LONG_NAME, _boxes
 
 EVERY = sorted(clipper_systems())
@@ -175,3 +175,13 @@ def test_every_line_name_stays_on_its_tile_and_clear_of_the_track():
         assert len(lines) <= 2 and size >= 24, line
         assert all(text_width(w, "display", size) <= 260 for w in lines), line
         _clear(draw_card(recap, "end").svg())
+
+
+def test_a_long_name_breaks_after_a_slash():
+    lines, _size = recap_cards._two_lines("VAN NESS/MISSION", 44, 250)
+    assert lines == ["VAN NESS/", "MISSION"]
+
+
+@pytest.mark.parametrize("color", PICKED)
+def test_every_friends_color_shows_on_the_race(color):
+    assert contrast(recap_cards._lifted(color), recap_cards.TEAL) >= 3.6

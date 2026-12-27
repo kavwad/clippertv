@@ -39,7 +39,7 @@ TITLES = {
     "line": "Most ridden",
     "systems": "Transit systems",
     "miles": "Trains and ferries",
-    "type": "Your rider type",
+    "type": "Your rider sign",
     "bill": "The bill",
     "race": "The race",
     "end": "The whole year",

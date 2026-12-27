@@ -173,7 +173,7 @@ def caltrain() -> str:
         a.fill("navy", bay.rect(x + 8, -4, 24, 2.4), bay.rect(x + 88, -4, 24, 2.4))
         wheels(a, x + 13, x + 27, x + 93, x + 107, r=2.6)
     a.fill("navy", bay.rect(123, -28, 5, 23))
-    a.line("navy", 1, "M58-33l7-6-6-5M54-44h11")
+    a.line("navy", 1, "M52-33.5h14M56-33.5l9-5-6-6M52-44.5h14")
     return str(a)
 
 

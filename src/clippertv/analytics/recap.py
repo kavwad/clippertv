@@ -291,7 +291,7 @@ def _bill(
     return Bill(lines, total, savings)
 
 
-# --- Transit type -------------------------------------------------------------
+# --- Rider sign -------------------------------------------------------------
 
 
 def _share(part: int, whole: int) -> str:
@@ -438,7 +438,8 @@ def transit_type(
     ]
     if top.system != LYFT_BIKE:
         words = f"were on {top_name}"
-        traits.append(("LOCAL", on_top, 0.45, _by_month, "You know your line", words))
+        headline = "You know your line" if top.code else "You have a favorite"
+        traits.append(("LOCAL", on_top, 0.45, _by_month, headline, words))
     scored = []
     for trait in traits:
         lit = sum(1 for r in rides if trait[1](r))

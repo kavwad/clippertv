@@ -42,6 +42,7 @@ from clippertv.share.draw import (
     RED,
     TEAL,
     WHITE,
+    contrast,
     fit,
     label,
     luminance,
@@ -461,8 +462,12 @@ def _top_color(top: Top) -> str:
 
 
 def _two_lines(name: str, size: float, room: float) -> tuple[list[str], float]:
-    """A line's name on one line or two, with no dash left at the break."""
+    """A line's name on one line or two, with no dash left at the break. It can
+    break after a slash too: VAN NESS/ and MISSION, not VAN and NESS/MISSION."""
+    if _fit(name, size, room) < size:
+        name = name.replace("/", "/ ")
     lines, size = wrap(name, size, room)
+    lines = [line.replace("/ ", "/") for line in lines]
     return [line.removeprefix("- ").removesuffix(" -") for line in lines], size
 
 
@@ -711,7 +716,7 @@ def _type(r: Recap) -> Card:
     base, top = 1500, 1100
     body = [
         _stars(),
-        _eyebrow("Your rider type", MINT, DARK_STRIPES),
+        _eyebrow("Your rider sign", MINT, DARK_STRIPES),
         _an(0, _sign(M, 290, IN, 430, kind.sign), "pop"),
         _an(2, _big(M - 2, 890, headline, _fit(headline, 190, IN), CREAM)),
         _an(3, _words(M, 968, kind.detail, 38, MINT)),
@@ -878,6 +883,15 @@ _MAX_LANES = 6
 RIVAL_GOLD = "#FDB813"  # one of the friends' colors (web/rider_colors.py)
 
 
+def _lifted(color: str) -> str:
+    """A friend's color, lightened until it shows on the race's dark card."""
+    parts = [int(color[i : i + 2], 16) for i in (1, 3, 5)]
+    while contrast(TEAL, color) < 3.6:
+        parts = [c + (255 - c) // 10 + 1 for c in parts]
+        color = "#{:02x}{:02x}{:02x}".format(*parts)
+    return color
+
+
 def _race(r: Recap) -> Card:
     race = r.race
     assert race is not None
@@ -903,7 +917,7 @@ def _race(r: Recap) -> Card:
         y = 850 + i * pitch
         end = start + (finish - start) * row.rides / most
         # Gold is the rider's own.
-        theirs = MINT if row.color == RIVAL_GOLD else row.color
+        theirs = MINT if row.color == RIVAL_GOLD else _lifted(row.color)
         color, ink = (GOLD, GOLD) if row.me else (theirs, CREAM)
         rides = f"{row.rides:,}"
         room = IN - _wide(rides, 64) - 40
@@ -1019,7 +1033,7 @@ def _end(r: Recap) -> Card:
         _an(
             5,
             _sign(second, y + 3, R - second, high - 6, r.kind.sign)
-            + label(second, y + high + 46, "rider type", 38, INK, font="text"),
+            + label(second, y + high + 46, "rider sign", 38, INK, font="text"),
         )
     )
     return _card(PAPER, "".join(body), LIGHT_FOOT)
