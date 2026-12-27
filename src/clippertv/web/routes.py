@@ -51,7 +51,7 @@ from clippertv.analytics.summary import (
     last_month_end,
     month_to_date,
 )
-from clippertv.analytics.transfers import TransferSavings, transfer_savings
+from clippertv.analytics.transfers import transfer_savings
 from clippertv.config import LOCAL_TZ, config
 from clippertv.data.db import read_all
 from clippertv.data.domain import AggregateBucket
@@ -142,12 +142,9 @@ def dashboard_context(
         newest = _iso_date(recent_date) or through
         mtd = month_to_date(current_period, max(as_of, newest), max(through, newest))
 
-    most_used_count = 0
     most_used_mode = "N/A"
     if current_buckets:
-        top = max(current_buckets, key=lambda b: b.count)
-        most_used_count = top.count
-        most_used_mode = top.category
+        most_used_mode = max(current_buckets, key=lambda b: b.count).category
 
     month_start = date.fromisoformat(f"{current_period}-01")
     next_month = (month_start + timedelta(days=32)).replace(day=1)
@@ -193,14 +190,6 @@ def dashboard_context(
 
     recent_dt = datetime.strptime(current_period, "%Y-%m")
     year_str = str(recent_dt.year)
-
-    this_year = [b for b in to_yearly(counted) if b.period == year_str]
-    yearly_trip_total = sum(b.count for b in this_year)
-    yearly_cost_total = round(sum(b.total_fare for b in this_year))
-
-    month_saved, year_saved = _transfer_savings(
-        ql, accounts, current_period, mtd.end if mtd else None
-    )
 
     route_rows = ql.route_counts(accounts)
     counted_rows = [r for r in route_rows if bike_only or r[0] != LYFT_BIKE]
@@ -262,6 +251,21 @@ def dashboard_context(
             passes=race["passes"],
         )
 
+    views = _top_views(
+        ql,
+        accounts=accounts,
+        counted_accounts=counted_accounts,
+        counted=counted,
+        shown=counted_monthly,
+        bikes=bikes,
+        rows=counted_rows,
+        stats=stats_dict,
+        race=race,
+        period=current_period,
+        until=mtd.end if mtd else next_month,
+        importing=bool(import_state(user)),
+    )
+
     today = datetime.now(LOCAL_TZ).date()
     recaps = [] if import_state(user) else open_years(route_rows, today)
 
@@ -281,18 +285,12 @@ def dashboard_context(
         "stats": stats_dict,
         # Someone with only Lyft Bike rides gets "Name's rides", not "transit".
         "bike_only": bike_only,
-        "bike_recent": _recent_bikes(bikes, current_period),
-        "bike_year": _bike_totals(bikes, year_str),
-        "most_used_count": most_used_count,
-        "saved_month": month_saved,
-        "saved_year": year_saved,
-        "yearly_trip_total": yearly_trip_total,
-        "yearly_cost_total": yearly_cost_total,
+        "views": views,
+        "bike_recent": _rode_lately(bikes, current_period),
         "routes": routes,
         "news": news,
         "recaps": recaps,
         "recap_year": _new_recap(recaps, today, user.news_seen),
-        "top_route": top_route(counted_rows, current_period),
         "streak": streak,
         "best_streak": best_streak,
         "months_ridden": len(all_periods),
@@ -999,43 +997,109 @@ def _bike_totals(bikes: list[AggregateBucket], period: str) -> tuple[int, int] |
     return (rides, round(sum(b.total_fare for b in mine))) if rides else None
 
 
-def _recent_bikes(bikes: list[AggregateBucket], period: str) -> dict | None:
-    """Lyft Bike in ``period`` ('YYYY-MM'), or the month before if there's none yet.
+def _rode_lately(bikes: list[AggregateBucket], period: str) -> bool:
+    """Whether there's a Lyft Bike ride in ``period`` ('YYYY-MM') or the month
+    before. Everyone else sees transfer savings in the bikes' place."""
+    before = date.fromisoformat(f"{period}-01") - timedelta(days=1)
+    return any(b.count and b.period >= f"{before:%Y-%m}" for b in bikes)
 
-    None for someone who rode in neither: they get transfer savings instead.
+
+ALL_TIME = "all"
+
+
+def _top_views(
+    ql: QueryLayer,
+    *,
+    accounts: list[str],
+    counted_accounts: list[str],
+    counted: list[AggregateBucket],
+    shown: list[AggregateBucket],
+    bikes: list[AggregateBucket],
+    rows: list[tuple],
+    stats: dict,
+    race: dict,
+    period: str,
+    until: date,
+    importing: bool,
+) -> list[dict]:
+    """The top of the dashboard for the month, the year and all time.
+
+    ``counted`` are the buckets the totals count, ``shown`` the same with the
+    rider's own categories. January's year is the one that just ended, as on
+    the Race tab: this one would only repeat the month.
     """
-    start = date.fromisoformat(f"{period}-01")
-    for month in (start, start - timedelta(days=1)):
-        key = f"{month:%Y-%m}"
-        if found := _bike_totals(bikes, key):
-            return {
-                "period": key,
-                "label": f"{month:%b}",
-                "rides": found[0],
-                "spent": found[1],
-            }
-    return None
+    first = min(b.period for b in counted if b.count or b.total_fare)
+    january = period.endswith("-01")
+    year = str(int(period[:4]) - january)
+    year_start = date(int(year), 1, 1)
+    year_end = date(int(year) + 1, 1, 1) if january else until
+    rides = ql.rides(accounts, RideFilter(end=until), limit=1_000_000)
+
+    def view(key: str, label: str, prefix: str, start: date, end: date) -> dict:
+        mine = [b for b in shown if b.period.startswith(prefix)]
+        by_mode: Counter[str] = Counter()
+        for b in mine:
+            by_mode[b.category] += b.count
+        mode, count = by_mode.most_common(1)[0] if by_mode else ("N/A", 0)
+        return {
+            "key": key,
+            "label": label,
+            # The rides list's filter: nothing for all time.
+            "period": {"period": prefix} if prefix else {},
+            "share": f"rides:{prefix or ALL_TIME}",
+            "so_far": end == until and prefix != "" and stats["so_far"],
+            "rides": sum(b.count for b in mine),
+            "spent": round(sum(b.total_fare for b in mine)),
+            "mode": mode,
+            "mode_rides": count,
+            "route": top_route(rows, prefix),
+            "route_year": prefix[:4],
+            "bike": _bike_totals(bikes, prefix),
+            "saved": transfer_savings(rides, start, end),
+            "race": None,
+            "ride_diff": None,
+            "cost_diff": None,
+            "since": None,
+        }
+
+    month_name = datetime.strptime(period, "%Y-%m").strftime("%B")
+    month = view("month", month_name, period, date.fromisoformat(f"{period}-01"), until)
+    month["rides"] = stats["trips_this_month"]
+    month["spent"] = round(stats["cost_this_month"])
+    if stats["previous"]:
+        month["ride_diff"] = _signed(stats["trip_diff"], stats["trip_diff_text"])
+        month["cost_diff"] = _signed(stats["cost_diff"], stats["cost_diff_text"])
+        month["against"] = stats["previous_short"]
+    if race["headline"] and race["headline"].live:
+        month["race"] = race["headline"]
+
+    views = [month]
+    if first <= f"{year}-12" and first != period:
+        this = view("year", year, year, year_start, year_end)
+        this["race"] = race["places"].get(year)
+        before = str(int(year) - 1)
+        if first <= f"{before}-01" and not importing:
+            # The same days last year, or all of it.
+            last = year_end - timedelta(days=1)
+            last_day = min(last.day, 28) if last.month == 2 else last.day
+            cut = date(int(before), last.month, last_day) + timedelta(days=1)
+            [(n, cost)] = ql.totals_by_group(
+                [(counted_accounts, date(int(before), 1, 1), cut)]
+            )
+            this["ride_diff"] = this["rides"] - n
+            this["cost_diff"] = this["spent"] - round(cost)
+            this["against"] = before
+        views.append(this)
+    if first < f"{year}-01":
+        ever = view(ALL_TIME, "All time", "", date.fromisoformat(f"{first}-01"), until)
+        ever["since"] = datetime.strptime(first, "%Y-%m").strftime("%b %Y")
+        views.append(ever)
+    return views
 
 
-def _transfer_savings(
-    ql: QueryLayer, accounts: list[str], period: str, until: date | None
-) -> tuple[TransferSavings, TransferSavings]:
-    """Transfer savings in ``period`` ('YYYY-MM') and its year, up to ``until``.
-
-    Rides from the year before are read too, for the fares compared against.
-    """
-    month_start = date.fromisoformat(f"{period}-01")
-    month_end = until or (month_start + timedelta(days=32)).replace(day=1)
-    year_start = month_start.replace(month=1)
-    rides = ql.rides(
-        accounts,
-        RideFilter(start=year_start.replace(year=year_start.year - 1), end=month_end),
-        limit=100_000,
-    )
-    return (
-        transfer_savings(rides, month_start, month_end),
-        transfer_savings(rides, year_start, month_end),
-    )
+def _signed(diff: float, direction: str) -> int:
+    """``RiderSummary``'s difference as a number: up is positive."""
+    return round(diff) if direction == "more" else -round(diff)
 
 
 def _sources(

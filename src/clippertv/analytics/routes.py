@@ -394,8 +394,8 @@ def places(c: Collection, ids: Iterable[str]) -> list[Place]:
 
 
 def top_route(rows: Iterable[tuple], period: str) -> RouteStat | None:
-    """The route taken most in a month (YYYY-MM), excluding bike-share when
-    transit routes exist."""
-    month = [r for r in rows if r[5] == period]
+    """The route taken most in a month (YYYY-MM), a year, or ever (""), excluding
+    bike-share when transit routes exist."""
+    month = [r for r in rows if r[5].startswith(period)]
     summary = summarize(month)
     return _steady(summary.routes)[0] if summary else None

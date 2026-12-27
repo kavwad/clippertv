@@ -827,11 +827,71 @@ h2 {
     content: "↓";
 }
 
+/* The month, the year or all time: everything up here but the streak. */
+.panorama .top-switch {
+    gap: 6px;
+    margin-bottom: 14px;
+    font-size: 13px;
+}
+
+.top-switch::before {
+    margin-right: 6px;
+}
+
+.top-switch button {
+    padding: 8px 6px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.top-switch button:hover {
+    color: var(--ink);
+}
+
+.top-switch button[aria-pressed=true] {
+    border-color: var(--accent);
+    color: var(--date);
+}
+
+/* The choices are stacked in one spot, as tall as the tallest, so switching
+   doesn't move the page. */
+.top-totals,
+.ledger-views {
+    display: grid;
+}
+
+[data-view] {
+    grid-area: 1 / 1;
+    min-width: 0;
+}
+
+[data-view][hidden] {
+    visibility: hidden;
+}
+
+.ledger-view {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
 /* A second line under a total: the race, or what transfers saved. */
 .totals dd.totals-note {
     display: flex;
     min-height: 24px;
     margin-top: 8px;
+}
+
+.totals dt + dd.totals-note {
+    min-height: 0;
+    margin-top: 3px;
 }
 
 /* Sits on the right end of the summary rule, cutting into it. */
@@ -981,10 +1041,6 @@ h2 {
     flex-wrap: wrap;
     gap: 6px 10px;
     margin-top: 2px;
-}
-
-.ledger-main.is-baseline {
-    align-items: baseline;
 }
 
 .cell-link.ledger-mode-btn {
@@ -2635,6 +2691,12 @@ html:not(.can-share) .share-button {
         margin-bottom: 12px;
     }
     .panorama h1 em { display: inline; }
+    .top-switch,
+    .top-totals {
+        order: 2;
+        width: 100%;
+    }
+    .panorama .top-switch { margin-block: 6px 0; }
     .panorama .eyebrow { font-size: 13px; margin-bottom: 12px; }
     .splash-body {
         order: 2;
