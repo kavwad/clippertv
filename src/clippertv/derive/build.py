@@ -23,12 +23,15 @@ Where sources overlap, each boarding is counted once:
 5. Lyft Bike rides overlap no Clipper source. Each ride in a rider's Lyft
    data download is one boarding; a receipt that starts within 3 minutes of
    its unlock (or of its reservation: a reserved ride's receipt shows the
-   reservation time) gives it a cost and station names. A receipt matching
+   reservation time) gives it a cost and station names, a ride as long as the
+   receipt says going first. The download also lists the rides of friends on
+   a group ride; a friend's receipt takes theirs out. Rides outside the Bay
+   Area are left out before this step (``rebuild.py``). A receipt matching
    no download ride, such as a ride newer than the download, is a boarding
    of its own; one forwarded twice counts once. A ride with no receipt gets
    an estimate (``bike_prices``) at the rate on the rider's receipt nearest
-   in time (within 60 days), else the published member rate, and is marked
-   ``fare_estimated``. Bike rides belong to a
+   in time (within 60 days, under the same price list), else the published
+   rate for a member or not, and is marked ``fare_estimated``. Bike rides belong to a
    person, not a card, so they sit under a per-user account key
    (``bike_account``). Each bike ride is a journey of its own: a second
    ride soon after is a new trip, not a transfer. Receipt places are tidied
@@ -48,12 +51,17 @@ high-value-discount purse cost 60/64 of face.
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from hashlib import blake2b
 
-from clippertv.derive.bike_prices import BikeRate, estimate, published_rate
+from clippertv.derive.bike_prices import (
+    BikeRate,
+    estimate,
+    minutes_billed,
+    published_rate,
+)
 from clippertv.derive.modes import (
     CALTRAIN_STATIONS,
     FERRIES,
@@ -141,6 +149,10 @@ class BikeRide:
     end_location: str | None
     cost: float  # before Lyft Pass credits, like a Clipper fare paid pre-tax
     rate: BikeRate | None = None  # its ride line's rate, to price rides near it
+    minutes: int | None = None  # billed riding time
+    # A friend's fare on a group ride the rider paid for: the purchase's ref.
+    # It's spend, not one of the rider's rides.
+    guest_ref: str | None = None
 
 
 @dataclass(frozen=True)
@@ -160,9 +172,8 @@ class BikeTrip:
 
 @dataclass(frozen=True)
 class BikeMembership:
-    """A Lyft Bike charge that isn't one of the rider's rides: a membership
-    (a pass), or an adjustment such as a cancelled reservation or a friend's
-    fare on a group ride the rider paid for."""
+    """A Lyft Bike charge that isn't a ride: a membership (a pass), or an
+    adjustment such as a cancelled reservation."""
 
     user_id: str
     ref: str
@@ -732,10 +743,70 @@ def _bike_boarding(
     )
 
 
+def _pair_receipts(
+    trips: Sequence[BikeTrip], by_user: Mapping[str, Sequence[BikeRide]]
+) -> dict[int, BikeRide]:
+    """Index in trips -> its receipt, at most one each.
+
+    A bike that wouldn't unlock leaves a ride of a minute or none right before
+    the real one, so a ride as long as the receipt says beats a closer one that
+    isn't. Friends' receipts go last, so none takes the rider's own ride.
+    """
+    candidates = []
+    for i, t in enumerate(trips):
+        times = [t.start] + ([t.reserved] if t.reserved else [])
+        minutes = minutes_billed(t.start, t.end)
+        for r in by_user.get(t.user_id, ()):
+            gap = min(abs(r.start - at) for at in times)
+            if gap <= MATCH_WINDOW:
+                off = r.minutes is not None and abs(r.minutes - minutes) > 1
+                rank = (r.guest_ref is not None, off, gap, i, r.receipt)
+                candidates.append((rank, i, r))
+    paired: dict[int, BikeRide] = {}
+    used: set[tuple[str, str]] = set()
+    for _rank, i, r in sorted(candidates, key=lambda c: c[0]):
+        if i not in paired and (r.user_id, r.receipt) not in used:
+            paired[i] = r
+            used.add((r.user_id, r.receipt))
+    return paired
+
+
+def _bike_rate(
+    day: datetime, receipts: Iterable[BikeRide], member_since: date | None
+) -> BikeRate:
+    """What a minute cost the rider then, going by their receipts near it.
+
+    ``member_since`` is what they told us in Settings: receipts from the other
+    side of that day say nothing about this one. With neither, a member.
+    """
+
+    def member(at: datetime) -> bool:
+        return member_since is None or at.date() >= member_since
+
+    near = min(
+        (
+            r
+            for r in receipts
+            if r.rate is not None
+            and abs(r.start - day) <= RATE_WINDOW
+            and member(r.start) == member(day)
+        ),
+        key=lambda r: abs(r.start - day),
+        default=None,
+    )
+    if near is None or near.rate is None:
+        return published_rate(day.date(), member(day))
+    was_member = near.rate.unlock == 0
+    published = published_rate(day.date(), was_member)
+    same_prices = published_rate(near.start.date(), was_member) == published
+    return near.rate if same_prices else published
+
+
 def from_bikes(
     trips: Iterable[BikeTrip],
     rides: Iterable[BikeRide],
     memberships: Iterable[BikeMembership],
+    member_since: Mapping[str, date],
 ) -> tuple[list[Boarding], list[Purchase]]:
     receipts: dict[tuple[str, str], BikeRide] = {}
     for r in rides:
@@ -744,42 +815,22 @@ def from_bikes(
     for r in sorted(receipts.values(), key=lambda x: (x.start, x.receipt)):
         by_user[r.user_id].append(r)
 
-    # Pair receipts with download rides closest first, so a short ride a
-    # minute before a paid one doesn't take its receipt.
     trip_list = sorted(trips, key=lambda x: (x.user_id, x.start, x.id))
-    candidates = []
-    for i, t in enumerate(trip_list):
-        times = [t.start] + ([t.reserved] if t.reserved else [])
-        for r in by_user[t.user_id]:
-            gap = min(abs(r.start - at) for at in times)
-            if gap <= MATCH_WINDOW:
-                candidates.append((gap, i, r.receipt, r))
-    paired: dict[int, BikeRide] = {}
-    used: set[str] = set()
-    for _gap, i, receipt, r in sorted(candidates, key=lambda c: c[:3]):
-        if i not in paired and receipt not in used:
-            paired[i] = r
-            used.add(receipt)
-
-    rated: dict[str, list[tuple[datetime, BikeRate]]] = defaultdict(list)
-    for r in receipts.values():
-        if r.rate is not None:
-            rated[r.user_id].append((r.start, r.rate))
-
-    def rate_for(user_id: str, at: datetime) -> BikeRate:
-        """The rider's nearest receipt's rate, if one is close in time."""
-        near = min(rated.get(user_id, ()), key=lambda x: abs(x[0] - at), default=None)
-        if near is None or abs(near[0] - at) > RATE_WINDOW:
-            return published_rate(at.date())
-        return near[1]
+    paired = _pair_receipts(trip_list, by_user)
+    used = {(r.user_id, r.receipt) for r in paired.values()}
 
     boardings: list[Boarding] = []
     for i, t in enumerate(trip_list):
         match = paired.get(i)
+        if match is not None and match.guest_ref:
+            continue
         if match is not None:
             fare = match.cost
         else:
-            fare = estimate(t.start, t.end, rate_for(t.user_id, t.start))
+            rate = _bike_rate(
+                t.start, by_user.get(t.user_id, ()), member_since.get(t.user_id)
+            )
+            fare = estimate(t.start, t.end, rate, t.reserved)
         boardings.append(
             _bike_boarding(
                 t.user_id,
@@ -792,9 +843,20 @@ def from_bikes(
                 estimated=match is None,
             )
         )
-    by_user = {u: [r for r in rs if r.receipt not in used] for u, rs in by_user.items()}
-    for user_rides in by_user.values():
-        for r in user_rides:
+    guests: list[BikeMembership] = []
+    for r in (r for user_rides in by_user.values() for r in user_rides):
+        if r.guest_ref:
+            guests.append(
+                BikeMembership(
+                    r.user_id,
+                    r.guest_ref,
+                    r.start,
+                    BIKE_GUEST_RIDE,
+                    r.cost,
+                    "adjustment",
+                )
+            )
+        elif (r.user_id, r.receipt) not in used:
             boardings.append(
                 _bike_boarding(
                     r.user_id,
@@ -817,7 +879,7 @@ def from_bikes(
             "lyft",
             m.ref,
         )
-        for m in memberships
+        for m in [*memberships, *guests]
     ]
     return boardings, purchases
 
@@ -879,6 +941,7 @@ def build(
     bike_trips: Sequence[BikeTrip] = (),
     bike_rides: Sequence[BikeRide] = (),
     bike_memberships: Sequence[BikeMembership] = (),
+    bike_member_since: Mapping[str, date] | None = None,
 ) -> Built:
     stmt_b, stmt_p = from_statements(statement_rows, owners)
     kept: list[Boarding] = list(stmt_b)
@@ -934,7 +997,9 @@ def build(
     kept.extend(manual_boardings(manual_rows, monthly_rows, kept, owners))
 
     # 5. Lyft Bike rides and memberships.
-    bike_b, bike_p = from_bikes(bike_trips, bike_rides, bike_memberships)
+    bike_b, bike_p = from_bikes(
+        bike_trips, bike_rides, bike_memberships, bike_member_since or {}
+    )
     kept.extend(bike_b)
     purchases.extend(bike_p)
 

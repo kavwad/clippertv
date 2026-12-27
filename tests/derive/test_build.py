@@ -726,3 +726,96 @@ def test_a_ride_off_at_treasure_island_is_its_ferry():
         "Ferry Building/Downtown SF",
         "Treasure Island",
     )
+
+
+def _bikes_built(trips, rides, member_since=None):
+    built = build(
+        csv_rows=[],
+        statement_rows=[],
+        monthly_rows=[],
+        manual_rows=[],
+        owners=OWNERS,
+        bike_trips=trips,
+        bike_rides=rides,
+        bike_member_since=member_since,
+    )
+    return sorted(built.boardings, key=lambda b: b.ts), built.purchases
+
+
+def _bike_trip(i, start, minutes):
+    from clippertv.derive.build import BikeTrip
+
+    t = ts(start)
+    return BikeTrip(
+        "kaveh", i, t, None, t + timedelta(minutes=minutes), None, None, None, None
+    )
+
+
+def test_a_failed_unlock_does_not_take_the_real_rides_receipt():
+    from clippertv.derive.build import BikeRide
+
+    receipt = BikeRide(
+        "kaveh", "r1", ts("2026-12-01 08:00"), "A", "B", 4.0, None, minutes=20
+    )
+    trips = [
+        _bike_trip(1, "2026-12-01 08:00", 1),
+        _bike_trip(2, "2026-12-01 08:02", 20),
+    ]
+    bikes, _ = _bikes_built(trips, [receipt])
+    assert [(b.fare_estimated, b.fare) for b in bikes] == [(True, 0.18), (False, 4.0)]
+
+
+def test_a_friends_group_ride_is_spend_and_not_a_ride():
+    from clippertv.derive.build import BikeRide
+
+    at = ts("2026-12-01 08:00")
+    mine = BikeRide("kaveh", "r1", at, "A", "B", 2.0, None, 10)
+    friend = BikeRide("kaveh", "r2", at, "A", "B", 3.0, None, 10, guest_ref="mail:2")
+    trips = [
+        _bike_trip(1, "2026-12-01 08:00", 10),
+        _bike_trip(2, "2026-12-01 08:01", 10),
+    ]
+    bikes, purchases = _bikes_built(trips, [friend, mine])
+    assert [b.fare for b in bikes] == [2.0]
+    assert [(p.kind, p.amount, p.source_ref) for p in purchases] == [
+        ("adjustment", 3.0, "mail:2")
+    ]
+
+
+def test_estimates_follow_membership():
+    from datetime import date
+
+    from clippertv.derive.bike_prices import BikeRate
+    from clippertv.derive.build import BikeRide
+
+    trips = [
+        _bike_trip(1, "2024-12-20 08:00", 10),
+        _bike_trip(2, "2025-01-20 08:00", 10),
+    ]
+    non_member, member = 7.59, 1.63  # $3.99 + $0.30 a minute; $0.15 a minute
+
+    def fares(rides=(), since=None):
+        bikes, _ = _bikes_built(trips, rides, {"kaveh": since} if since else None)
+        return [b.fare for b in bikes if b.fare_estimated]
+
+    assert fares() == [member, member]
+    assert fares(since=date(2025, 1, 18)) == [non_member, member]
+    assert fares(since=date.max) == [non_member, non_member]
+    # With no answer in Settings, a receipt from around then settles it...
+    paid = BikeRide(
+        "kaveh", "r1", ts("2024-12-11 08:00"), None, None, 9.0, BikeRate(0.30, 3.99)
+    )
+    assert fares([paid]) == [non_member, non_member]
+    # ...and one from before they joined says nothing about after.
+    assert fares([paid], since=date(2025, 1, 18)) == [non_member, member]
+
+
+def test_a_receipt_from_before_a_price_change_does_not_set_the_new_price():
+    from clippertv.derive.bike_prices import BikeRate
+    from clippertv.derive.build import BikeRide
+
+    old = BikeRide(
+        "kaveh", "r1", ts("2026-01-15 08:00"), None, None, 1.0, BikeRate(0.15)
+    )
+    bikes, _ = _bikes_built([_bike_trip(1, "2026-01-25 08:00", 10)], [old])
+    assert [b.fare for b in bikes if b.fare_estimated] == [1.85]  # at $0.17

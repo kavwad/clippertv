@@ -1,6 +1,6 @@
 """Lyft Bike (formerly Bay Wheels) rides: the data download and receipt emails.
 
-Lyft Bike has no API for a rider's own history. Two sources fill the gap:
+Lyft Bike has no API for a rider's own history. Three sources fill the gap:
 
 - The Lyft data download (account.lyft.com/privacy/data) has every ride back
   to the account's first in ``lyft_bike_scooters.csv``: unlock and drop-off
@@ -10,6 +10,10 @@ Lyft Bike has no API for a rider's own history. Two sources fill the gap:
   Those are stored as delivered in ``raw_lyft_email`` (``store_emails``), and
   the rebuild reads them with ``parse_ride`` and ``parse_renewal``. They carry
   the cost and station names, and cover rides newer than the last download.
+- account.lyftbikes.com/ride-history lists every Bay Area ride with its price,
+  free ones too, but no places. It needs a texted code to sign in, so it's
+  read by hand: the page's text, saved to a file ("Show More" pressed to the
+  end), goes in ``raw_lyft_history`` (``store_history``).
 
 A ride receipt, once its markup is stripped, reads like this::
 
@@ -26,6 +30,7 @@ the total to $0.00 all occur. Times are local (Pacific).
 
     uv run clippertv-lyft-import --email you@example.com ~/Downloads/lyft_data
     uv run clippertv-lyft-import --email you@example.com receipts.mbox
+    uv run clippertv-lyft-import --email you@example.com ride-history.txt
 """
 
 from __future__ import annotations
@@ -56,6 +61,9 @@ from clippertv.derive.build import bike_account
 
 PACIFIC = ZoneInfo("America/Los_Angeles")
 SENDER_DOMAINS = ("lyftbikes.com", "baywheels.com")
+# Some ride receipts come from the address that also sends Lyft's car receipts,
+# which we never keep: from here, only an email that reads as a bike ride.
+SHARED_SENDER = "no-reply@lyftmail.com"
 
 _MONEY = r"-?\$\d[\d,]*\.\d\d"
 # A group ride's receipts (one per rider, all to whoever paid) say "Thanks for
@@ -65,7 +73,8 @@ _HEADER = re.compile(
     r"([A-Z]+ \d{1,2}, \d{4}) AT (\d{1,2}:\d{2} [AP]M)"
     r" Thanks for (?:riding|taking a Group ride) with us!"
     r" (\S+) (?:(\S+)['’]s fare breakdown )?(.*?)"
-    r" (?:Member [Ss]avings|(?:Your|\S+['’]s) Trip)"
+    r" (?:(?:Member|Lyft Pink) [Ss]avings|Members pay|This ride is free for members"
+    r"|(?:Your|\S+['’]s) Trip)"
 )
 _ITEM = re.compile(rf"(.+?) ({_MONEY})(?= |$)")
 _TRIP = re.compile(
@@ -77,6 +86,7 @@ _RIDE_LINE = re.compile(r"^(.*?)\s*ride\b", re.I)
 _MINUTES = re.compile(r"for (\d+) min")
 _PER_MIN = re.compile(rf"\(({_MONEY}) per min")
 _SAVED = re.compile(rf"Saved this trip ({_MONEY})")
+_TAX = re.compile(r"^(.+?) Sales Tax$")
 _CREDITS = ("Lyft Pass", "Credit", "Promo", "Discount")
 
 
@@ -115,6 +125,12 @@ class LyftRide:
     per_minute: float | None = None  # the ride line's rate
     unlock: float = 0.0  # the unlock fee, if one was charged
     rider: str | None = None  # a group ride's rider, by first name
+
+    @property
+    def tax_place(self) -> str | None:
+        """Whose sales tax was charged: "SF", "Oakland", "NYC"."""
+        found = (_TAX.match(label) for label, _ in self.charges)
+        return next((m[1] for m in found if m), None)
 
     @property
     def cost(self) -> float:
@@ -221,7 +237,8 @@ def parse_renewal(body: str, received_at: datetime) -> LyftRenewal | None:
 _RESERVATION = re.compile(
     r"(?:([A-Z]+ \d{1,2}, \d{4}) AT (\d{1,2}:\d{2} [AP]M) )?"
     r"Your reservation was cancell?ed .*?(Reservation \(.*?)"
-    r"(?= Member [Ss]avings| Question about| Receipt #).*?Receipt # (\d+)",
+    r"(?= (?:Member|Lyft Pink) [Ss]avings| Members pay| Question about| Receipt #)"
+    r".*?Receipt # (\d+)",
     re.I,
 )
 
@@ -297,7 +314,9 @@ class LyftEmail:
 
 def is_lyft_bike(sender: str) -> bool:
     address = parseaddr(sender)[1].lower()
-    return any(address.endswith(f"@updates.{d}") for d in SENDER_DOMAINS)
+    return address == SHARED_SENDER or any(
+        address.endswith(f"@updates.{d}") for d in SENDER_DOMAINS
+    )
 
 
 def _body_text(msg: EmailMessage) -> str:
@@ -336,6 +355,8 @@ def from_message(msg: EmailMessage) -> LyftEmail | None:
         return None
     subject, body = str(msg.get("Subject", "")), _body_text(msg)
     if "receipt" not in f"{subject} {body}".lower():
+        return None
+    if parseaddr(sender)[1].lower() == SHARED_SENDER and parse_ride(body) is None:
         return None
     received = parsedate_to_datetime(str(date))
     if received.tzinfo is None:
@@ -503,6 +524,21 @@ def utc_text(text: str) -> datetime | None:
     return moment.replace(tzinfo=UTC).astimezone(PACIFIC).replace(tzinfo=None)
 
 
+# Where Bay Wheels / Lyft Bike runs, as receipts name the sales tax.
+BAY_AREA_TAXES = (
+    "SF",
+    "San Francisco",
+    "Daly City",
+    "Oakland",
+    "Berkeley",
+    "Emeryville",
+    "San Jose",
+)
+# A ride starting farther than this from every Bay Area dock was elsewhere: the
+# same Lyft account unlocks Citi Bikes in New York and bikes in other cities.
+BAY_AREA_KM = 40.0
+
+
 def coord(lat: str, lng: str) -> tuple[float, float] | None:
     try:
         point = float(lat), float(lng)
@@ -511,6 +547,55 @@ def coord(lat: str, lng: str) -> tuple[float, float] | None:
     if not (-90 <= point[0] <= 90 and -180 <= point[1] <= 180):  # also NaN
         return None
     return point
+
+
+# --- The ride history page ---
+
+HISTORY_COLUMNS = ("day", "start_time", "duration", "price", "bike")
+_HISTORY = re.compile(
+    rf"(?P<day>[A-Z][a-z]+ \d{{1,2}}, \d{{4}})\s+Price: (?P<price>{_MONEY})\s+"
+    r"Start Time: (?P<start_time>\d{1,2}:\d\d [AP]M)\s+"
+    r"Duration: (?P<duration>\d+ (?:hr|min|sec)(?:, \d+ (?:min|sec))*)"
+    r"(?:\s+(?P<bike>\d[\d-]*)(?!\S))?"
+)
+
+
+def parse_history(text: str) -> list[dict[str, str]]:
+    """The rides in the ride history page's text, each as the page has it."""
+    return [{c: m[c] or "" for c in HISTORY_COLUMNS} for m in _HISTORY.finditer(text)]
+
+
+def history_start(day: str, start_time: str) -> datetime | None:
+    """When a ride in the history began (local, naive), or None if unreadable."""
+    try:
+        return datetime.strptime(f"{day} {start_time}", "%B %d, %Y %I:%M %p")
+    except ValueError:
+        return None
+
+
+def history_minutes(duration: str) -> int:
+    """'1 hr, 3 min' -> 63; seconds are dropped."""
+    parts = {unit: int(n) for n, unit in re.findall(r"(\d+) (hr|min)", duration)}
+    return parts.get("hr", 0) * 60 + parts.get("min", 0)
+
+
+def store_history(db: Database, user_id: str, rows: Sequence[dict[str, str]]) -> int:
+    """Insert history rows not stored yet; return how many were new."""
+    if not rows:
+        return 0
+    with db.transaction():
+        count = "SELECT COUNT(*) FROM raw_lyft_history WHERE user_id = ?"
+        before = db.execute(count, [user_id]).fetchone()[0]
+        insert_rows(
+            db,
+            "raw_lyft_history",
+            ("user_id", *HISTORY_COLUMNS),
+            [(user_id, *(r[c] for c in HISTORY_COLUMNS)) for r in rows],
+            verb="INSERT OR IGNORE",
+        )
+        after = db.execute(count, [user_id]).fetchone()[0]
+        ensure_bike_card(db, user_id)
+    return after - before
 
 
 # --- Files ---
@@ -540,7 +625,8 @@ def read_files(paths: Iterable[Path]) -> list[LyftEmail]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Store a Lyft data download (folder, zip or"
-        f" {DOWNLOAD_FILE}) or receipt emails (.eml or mbox) for a user"
+        f" {DOWNLOAD_FILE}), the ride history page's text (.txt) or receipt"
+        " emails (.eml or mbox) for a user"
     )
     parser.add_argument("--email", required=True, help="the user's sign-in email")
     parser.add_argument("files", nargs="+", type=Path)
@@ -567,13 +653,20 @@ def main(argv: list[str] | None = None) -> int:
             read = read_download(path)
             rides += len(read)
             added_rides += store_download(db, row[0], read)
-        emails = read_files(p for p in args.files if p not in downloads)
+        pages = [p for p in args.files if p.suffix.lower() == ".txt"]
+        history = added_history = 0
+        for path in pages:
+            listed = parse_history(path.read_text("utf-8"))
+            history += len(listed)
+            added_history += store_history(db, row[0], listed)
+        emails = read_files(p for p in args.files if p not in [*downloads, *pages])
         added_emails = store_emails(db, row[0], emails) if emails else 0
         ev.update(
             rides={"read": rides, "new": added_rides},
+            history={"read": history, "new": added_history},
             emails={"read": len(emails), "new": added_emails},
         )
-        if (added_rides or added_emails) and not args.no_rebuild:
+        if (added_rides or added_history or added_emails) and not args.no_rebuild:
             from clippertv.derive.rebuild import rebuild
 
             rebuild(db)

@@ -39,7 +39,7 @@ def _row_to_user(row) -> User:
     Expected columns: id, email, name, credentials_encrypted,
     needs_reauth, created_at, updated_at,
     last_fetched_at, fetch_failures, handle, news_from, news_seen, catch_up_at,
-    import_done_at, import_seen_at
+    bike_member_since, import_done_at, import_seen_at
     """
     return User(
         id=row[0],
@@ -55,15 +55,17 @@ def _row_to_user(row) -> User:
         news_from=_parse_optional_dt(row[10]),
         news_seen=_parse_list(row[11]) or [],
         catch_up_at=_parse_optional_dt(row[12]),
-        import_done_at=_parse_optional_dt(row[13]),
-        import_seen_at=_parse_optional_dt(row[14]),
+        bike_member_since=row[13],
+        import_done_at=_parse_optional_dt(row[14]),
+        import_seen_at=_parse_optional_dt(row[15]),
     )
 
 
 _USER_COLUMNS = (
     "id, email, name, credentials_encrypted, needs_reauth,"
     " created_at, updated_at, last_fetched_at, fetch_failures,"
-    " handle, news_from, news_seen, catch_up_at, import_done_at, import_seen_at"
+    " handle, news_from, news_seen, catch_up_at, bike_member_since,"
+    " import_done_at, import_seen_at"
 )
 
 
@@ -348,7 +350,12 @@ class UserStore:
         # Bank-card rows belong to their uploader, whatever card they sit on.
         self.client.execute("DELETE FROM raw_bankcard WHERE user_id = ?", [user.id])
         # So are Lyft Bike rides and receipts, and the forwarding address.
-        for table in ("raw_lyft_email", "raw_lyft_ride", "tap_addresses"):
+        for table in (
+            "raw_lyft_email",
+            "raw_lyft_ride",
+            "raw_lyft_history",
+            "tap_addresses",
+        ):
             self.client.execute(f"DELETE FROM {table} WHERE user_id = ?", [user.id])
         # Emails: theirs, and those that told others about their race requests.
         self.client.execute("DELETE FROM email_settings WHERE user_id = ?", [user.id])
@@ -371,6 +378,13 @@ class UserStore:
         seen = list(dict.fromkeys([*user.news_seen, *keys]))[-NEWS_REMEMBERED:]
         self.client.execute(
             "UPDATE users SET news_seen = ? WHERE id = ?", [json.dumps(seen), user.id]
+        )
+        self.client.commit()
+
+    def set_bike_member_since(self, user_id: str, since: str | None) -> None:
+        """Lyft Bike membership: its first day, 'never', or None (all along)."""
+        self.client.execute(
+            "UPDATE users SET bike_member_since = ? WHERE id = ?", [since, user_id]
         )
         self.client.commit()
 

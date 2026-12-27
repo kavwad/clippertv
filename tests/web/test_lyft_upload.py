@@ -126,13 +126,20 @@ def test_settings_shows_gmails_confirmation_link(env):  # noqa: F811
 def test_deleting_the_account_removes_bike_data(env):  # noqa: F811
     store, db = env
     user = store.create_user("a@example.com")
-    from clippertv.ingest.lyft_bike import parse_download_csv, store_download
+    from clippertv.ingest.lyft_bike import (
+        parse_download_csv,
+        parse_history,
+        store_download,
+        store_history,
+    )
     from clippertv.ingest.tap import tap_address
+    from tests.ingest.test_lyft_bike import HISTORY
 
     store_download(db, user.id, parse_download_csv(DOWNLOAD))
+    store_history(db, user.id, parse_history(HISTORY))
     tap_address(db, user.id)
     store.delete_user(user)
-    for table in ("raw_lyft_ride", "tap_addresses"):
+    for table in ("raw_lyft_ride", "raw_lyft_history", "tap_addresses"):
         assert db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0
 
 
@@ -155,3 +162,27 @@ def test_lyft_row_opens_only_while_gmails_confirmation_is_new(env):  # noqa: F81
     assert opened in settings("datetime('now', '-1 hour')")
     assert opened not in settings("datetime('now', '-2 days')")
     assert opened not in settings("datetime('now', '-1 hour')", "datetime('now')")
+
+
+@patch("clippertv.web.settings_routes.request_rebuild")
+def test_saying_when_a_membership_started(rebuild_soon, env):  # noqa: F811
+    store, _db = env
+    user = store.create_user("a@example.com")
+    client = _client(user)
+
+    def save(membership: str, since: str = "") -> tuple[str, str | None]:
+        r = client.post(
+            "/settings/lyft/membership",
+            data={"membership": membership, "since": since},
+        )
+        saved = store.get_user_by_id(user.id)
+        return r.text, saved.bike_member_since
+
+    assert save("since") == ("Enter the date your membership started.", None)
+    assert save("since", "2999-01-01") == ("That date hasn't happened yet.", None)
+    rebuild_soon.assert_not_called()
+    text, since = save("since", "2025-01-18")
+    assert text.startswith("Saved") and since == "2025-01-18"
+    rebuild_soon.assert_called_once()
+    assert save("never")[1] == "never"
+    assert save("always")[1] is None

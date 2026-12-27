@@ -13,13 +13,16 @@ from clippertv.derive.rebuild import rebuild
 from clippertv.ingest.lyft_bike import (
     DownloadError,
     from_message,
+    history_minutes,
     html_to_text,
     parse_download_csv,
+    parse_history,
     parse_renewal,
     parse_reservation,
     parse_ride,
     store_download,
     store_emails,
+    store_history,
     unreadable_emails,
     utc_text,
 )
@@ -450,3 +453,88 @@ def test_group_rider_falls_back_to_the_name_on_most_receipts(db):
     assert len([b for b in built.boardings if b.source == "lyft"]) == 2
     guests = [p for p in built.purchases if p.product == BIKE_GUEST_RIDE]
     assert len(guests) == 1
+
+
+PINK = RIDE_2026.replace("Member savings", "Lyft Pink savings")
+NYC = (
+    "MARCH 3, 2025 AT 6:22 PM Thanks for riding with us! 627-0000 Unlock fee $4.99"
+    " Ebike ride ($0.38 per min for 6 min) $2.28 NYC Sales Tax $0.65 Visa"
+    " Billed at end of day $7.92 Members pay $1.63 for this ride. Join and save."
+    " Your Trip 1 Av & E 9 St Start 6:22 pm 2 Av & E 9 St End 6:28 pm"
+    " Question about charges? Receipt # 4000000000000000001"
+)
+
+
+def test_savings_lines_are_not_read_as_the_total():
+    for body, cost in ((PINK, 3.32), (NYC, 7.92)):
+        ride = parse_ride(body)
+        assert ride is not None
+        assert (ride.cost, ride.total) == (cost, cost)
+
+
+def test_the_shared_lyft_address_only_counts_for_bike_rides():
+    sender = "Lyft <no-reply@lyftmail.com>"
+    assert from_message(_message(PINK, sender, "<p@x>")) is not None
+    car = "Thanks for riding with Pat! Receipt # 1 Lyft fare $20.00"
+    assert from_message(_message(car, sender, "<c@x>")) is None
+
+
+def test_rides_outside_the_bay_area_are_left_out(db):
+    times = "2025-03-03 23:28:00 UTC,2025-03-03 23:22:00 UTC"
+    rows = (
+        DOWNLOAD.splitlines()[0] + f"\n,,{times},40.7288,-73.9857,40.7300,-73.9870,\n"
+    )
+    store_download(db, "u1", parse_download_csv(rows))
+    mail = from_message(_message(NYC, "Lyft <no-reply@lyftmail.com>", "<n@x>"))
+    assert mail is not None
+    store_emails(db, "u1", [mail])
+    built = rebuild(db)
+    assert [b for b in built.boardings if b.source == "lyft"] == []
+
+
+HISTORY = """Completed rides
+December 3, 2026
+Price: $3.32
+Start Time: 6:03 PM
+Duration: 18 min
+111-2222
+December 3, 2026
+Price: $0.00
+Start Time: 6:02 PM
+Duration: 45 sec
+12345
+December 2, 2026
+Price: $5.10
+Start Time: 9:00 AM
+Duration: 1 hr, 2 min
+Show More
+"""
+
+
+def test_reads_the_ride_history_page():
+    rows = parse_history(HISTORY)
+    assert [(r["price"], r["bike"]) for r in rows] == [
+        ("$3.32", "111-2222"),
+        ("$0.00", "12345"),
+        ("$5.10", ""),
+    ]
+    assert [history_minutes(r["duration"]) for r in rows] == [18, 0, 62]
+
+
+def test_history_prices_rides_with_no_receipt(db):
+    store_download(db, "u1", parse_download_csv(DOWNLOAD))
+    mail = from_message(_message(RIDE_2026, "no-reply@updates.lyftbikes.com", "<r@x>"))
+    assert mail is not None
+    store_emails(db, "u1", [mail])
+    assert store_history(db, "u1", parse_history(HISTORY)) == 3
+    assert store_history(db, "u1", parse_history(HISTORY)) == 0
+    built = rebuild(db)
+    bikes = sorted(
+        (b for b in built.boardings if b.source == "lyft"), key=lambda b: b.ts
+    )
+    assert [(b.ts.day, b.fare, b.fare_estimated) for b in bikes] == [
+        (2, 5.10, False),  # in the history only
+        (3, 0.00, False),  # a free ride, not an estimate
+        (3, 3.32, False),  # its receipt, counted once
+        (8, 2.59, True),  # in neither: 10 min ridden, 4 reserved
+    ]
