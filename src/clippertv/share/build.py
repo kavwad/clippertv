@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
@@ -13,6 +13,7 @@ from clippertv.analytics.routes import (
     reach_system,
     summarize,
 )
+from clippertv.analytics.standings import Standing
 from clippertv.analytics.streaks import current_streak
 from clippertv.config import config
 from clippertv.derive.modes import LYFT_BIKE
@@ -27,7 +28,8 @@ ALL = "all"  # a rider's whole history, in place of a year or month
 class Choice:
     """One image on offer. ``key`` names it in the URL."""
 
-    # "rides:2026", "rides:all", "months", "line:2026:AC Transit:51B", "streak:days"
+    # "rides:2026", "rides:all", "months", "line:2026:AC Transit:51B",
+    # "race:2026-11", "streak:days"
     key: str
     label: str
 
@@ -50,6 +52,8 @@ class ShareData:
     [start, end), for comparing a year or month still under way.
     ``whole`` is False when a source stops before ``today`` (a bank card not
     uploaded lately), so an unfinished period can't be compared fairly.
+    ``places`` gives the rider's standing among friends in each of the months
+    ('YYYY-MM') asked for that has one.
 
     Ride totals leave out Lyft Bike, which has a line image of its own, unless
     it's all they ride; ``days`` and ``rides_between`` should do the same.
@@ -64,6 +68,7 @@ class ShareData:
         today: date,
         rides_between: Callable[[date, date], int],
         whole: bool = True,
+        places: Callable[[Iterable[str]], Mapping[str, Standing]] = lambda _: {},
     ) -> None:
         self.rows = rows
         self.days = days
@@ -71,6 +76,7 @@ class ShareData:
         self.today = today
         self.rides_between = rides_between
         self.whole = whole
+        self.places = places
         self._counted = [r for r in rows if r[0] != LYFT_BIKE] or rows
         self._totals: dict[str, int] = defaultdict(int)
         for _op, _mode, _route, _a, _b, month, rides, _first in self._counted:
@@ -104,6 +110,10 @@ class ShareData:
                     ],
                 ),
             ]
+        places = self.places(months)
+        if won := [m for m in months if m in places and places[m].won]:
+            choices = [Choice(f"race:{m}", f"1st in {_month_name(m)}") for m in won]
+            out.append(Group("race", "Race", choices))
         if any(s.ridden for s in self._systems()):
             out.append(Group("systems", "Systems", [Choice("systems", "All time")]))
         lines = [c for y in years[:2] for c in self._line_choices(y, asked)]
@@ -142,6 +152,8 @@ class ShareData:
             year, _, line = rest.partition(":")
             system, _, code = line.partition(":")
             return self._line(year, system, code or None)
+        if kind == "race":
+            return self._race(rest)
         if kind == "streak":
             return self._streak(rest)
         return None
@@ -267,6 +279,17 @@ class ShareData:
             _rides(rides, note),
             system_color(system),
         )
+
+    def _race(self, month: str) -> str | None:
+        """A month they came first in; never anything about the others."""
+        if len(month) != 7 or month not in self._totals:
+            return None
+        place = self.places([month]).get(month)
+        if place is None or not place.won:
+            return None
+        rides = next(row.rides for row in place.rows if row.me)
+        title = cards.owner(self.name, f"race, {_month_name(month)}")
+        return cards.first_card(title, len(place.rows), rides)
 
     def _streak(self, unit: str) -> str | None:
         if unit not in ("days", "weeks"):

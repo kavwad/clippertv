@@ -566,6 +566,58 @@ def _numbered(s: Stop, fill: str, ink: str, ring: str, ring_width: float) -> str
     )
 
 
+# --- First among friends ------------------------------------------------------
+
+_NAVY = "#0b202b"
+_ORANGE = "#ff784e"
+_MINT = "#79dacf"
+MAX_LANES = 7
+# Where the other lanes stop. Made up, so they give away nobody's rides.
+_STOPS = (770, 540, 660, 430, 710, 590)
+
+
+def first_card(title: str, riders: int, rides: int) -> str:
+    """A month the rider won: how many they raced and their own rides, only.
+
+    The lanes stand for the riders, but how far the others got is made up:
+    friends share their counts with the rider, not with whoever sees this.
+    """
+    size = fit("1ST", "display", 520, INNER * 0.72, LOOSE)
+    x = MARGIN + text_width("1ST", "display", size, LOOSE) + 34
+    of = f"OF {riders:,}"
+    body = [
+        _eyebrow(title, CREAM, (_MINT, _ORANGE, GOLD)),
+        label(MARGIN - 8, 510, "1ST", size, _ORANGE, spacing=LOOSE),
+        label(x, 510, of, fit(of, "display", 170, RIGHT - x, LOOSE), CREAM),
+        label(
+            MARGIN,
+            600,
+            f"{rides:,} {'ride' if rides == 1 else 'rides'}",
+            48,
+            CREAM,
+            font="text",
+        ),
+    ]
+    lanes = min(riders, MAX_LANES)
+    top, bottom = 730, 1130
+    pitch = min(100.0, (bottom - top) / (lanes - 1))
+    start = (top + bottom - pitch * (lanes - 1)) / 2
+    mine = lanes // 2
+    others = zip(_STOPS, (_MINT, GOLD) * len(_STOPS), strict=False)
+    width = pitch * 0.5
+    for i in range(lanes):
+        y = start + i * pitch
+        end, color = (960, _ORANGE) if i == mine else next(others)
+        body.append(
+            f'<path d="M-20 {y:.1f}H{end}" stroke="{color}"'
+            f' stroke-width="{width:.1f}"/>'
+            f'<circle cx="{end}" cy="{y:.1f}" r="{width * 0.84:.1f}" fill="{WHITE}"'
+            f' stroke="{color}" stroke-width="{width * 0.36:.1f}"/>'
+        )
+    body.append(_footer(CREAM, _ORANGE, (_MINT, _ORANGE, GOLD)))
+    return _svg(_NAVY, "".join(body))
+
+
 # --- Streaks ------------------------------------------------------------------
 
 

@@ -7,20 +7,24 @@ image only ever shows the signed-in rider's own numbers.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, Response
 
+from clippertv.analytics.standings import Standing
 from clippertv.analytics.summary import covered_through
 from clippertv.config import LOCAL_TZ
 from clippertv.data.models import ClipperCard, User
 from clippertv.data.queries import QueryLayer
+from clippertv.data.user_store import UserStore
 from clippertv.derive.modes import LYFT_BIKE
 from clippertv.share.build import ShareData
 from clippertv.share.draw import to_png
 from clippertv.web.auth import require_auth, visible_cards
-from clippertv.web.deps import get_queries
+from clippertv.web.deps import get_queries, get_user_store
+from clippertv.web.routes import month_places
 from clippertv.web.templating import local_date, make_templates
 
 router = APIRouter()
@@ -31,6 +35,7 @@ def share_data(
     user: User = Depends(require_auth),
     cards: list[ClipperCard] = Depends(visible_cards),
     ql: QueryLayer = Depends(get_queries),
+    store: UserStore = Depends(get_user_store),
 ) -> ShareData:
     """The signed-in rider's rides, for drawing."""
     accounts = [c.account_number for c in cards]
@@ -52,6 +57,11 @@ def share_data(
     def rides_between(start: date, end: date) -> int:
         return ql.totals_by_group([(counted, start, end)])[0][0]
 
+    def places(months: Iterable[str]) -> dict[str, Standing]:
+        people = store.get_comparison_cards(user, cards)
+        lyft = all(row[0] == LYFT_BIKE for row in rows)
+        return month_places(user, people, ql, months, lyft=lyft)
+
     return ShareData(
         rows,
         ql.ride_days(counted),
@@ -65,6 +75,7 @@ def share_data(
             for c in cards
             if c.kind == "bank"
         ),
+        places=places,
     )
 
 

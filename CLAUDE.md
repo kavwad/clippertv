@@ -128,7 +128,7 @@ Counts are boardings (every tap-on, $0 transfers included); journeys are a separ
 
 ### Share images (`src/clippertv/share/`)
 Posters of a rider's own numbers (1080x1350 PNG), first phase of Wrapped (#41, #45).
-- `build.py` - `ShareData`: what a rider can share (`groups()`) and each image by key (`rides:2026`, `rides:2026-12`, `rides:all`, `months` (the last 12 as a skyline), `systems`, `line:2026:AC Transit:51B`, `line:2026:BART`, `streak:days`, `streak:weeks`). Says "N more than" only when it's more; only a streak still going is offered, and streaks skip hand-entered rides (placeholder dates)
+- `build.py` - `ShareData`: what a rider can share (`groups()`) and each image by key (`rides:2026`, `rides:2026-12`, `rides:all`, `months` (the last 12 as a skyline), `systems`, `line:2026:AC Transit:51B`, `line:2026:BART`, `race:2026-11` (a month they came 1st in alone: "1st of 4", never who or how many rides the others took; the lanes' lengths are made up), `streak:days`, `streak:weeks`). Says "N more than" only when it's more; only a streak still going is offered, and streaks skip hand-entered rides (placeholder dates)
 - `cards.py` - Pure functions, numbers → SVG. No spending, ride times or station names on any image: a train's usual pair can give away home and work, so trains, ferries and bikes are shared by system
 - `draw.py` - Text fitting, readable colors, SVG → PNG with `resvg-py` and the fonts in `fonts/` only (built by `scripts/build_share_fonts.py`, with `widths.json` for measuring)
 

@@ -645,8 +645,9 @@ def _standings(
 
     ``places`` has their standing in each of ``months`` and its year, where
     there is one. ``headline`` goes with ``current_period``'s ride count, and
-    ``boards`` are the month and year on the Friends tab, and ``passes`` who
-    they changed places with this month. Transit is raced,
+    ``boards`` are the month and year on the Friends tab, ``passes`` who
+    they changed places with this month, and ``won`` last month's standing if
+    they came first in it. Transit is raced,
     or Lyft Bike (``lyft``) for a rider with nothing else, like the totals.
     """
     race: dict = {
@@ -656,6 +657,7 @@ def _standings(
         "year": None,
         "boards": [],
         "passes": [],
+        "won": None,
     }
     today = _today()
     racers = (
@@ -682,8 +684,27 @@ def _standings(
     race["headline"] = headline
     race["year"] = race["places"].get(current_period[:4])
     race["passes"] = passes(racers, today)
+    last_month = race["places"].get(f"{today.replace(day=1) - timedelta(days=1):%Y-%m}")
+    race["won"] = last_month if last_month and last_month.won else None
     race["boards"] = [b for b in (headline, place(str(year))) if b]
     return race
+
+
+def month_places(
+    user: User,
+    people: list[tuple[User, list[ClipperCard]]],
+    ql: QueryLayer,
+    months: Iterable[str],
+    *,
+    lyft: bool,
+) -> dict[str, Standing]:
+    """The rider's standing among friends in each of ``months`` that has one."""
+    if len(people) < 2 or import_state(user):
+        return {}
+    today = _today()
+    racers = _racers(user, people, ql, lyft=lyft, today=today)
+    found = {month: standing(racers, month, today) for month in months}
+    return {month: place for month, place in found.items() if place}
 
 
 def _racers(
