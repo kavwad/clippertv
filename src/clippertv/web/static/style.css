@@ -797,9 +797,8 @@ h2 {
 
 .totals b {
     font: 800 clamp(38px, 4vw, 54px)/1.1 "Barlow Condensed", sans-serif;
-    /* A little air between digits and a clean gap before the label. */
+    /* A little air between digits. */
     letter-spacing: .02em;
-    margin-right: .08em;
 }
 
 .totals dd {
@@ -994,7 +993,7 @@ h2 {
 }
 
 .summary.station-ledger.cols-3 {
-    grid-template-columns: minmax(0, 1.35fr) repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .ledger-cell {
@@ -1042,6 +1041,7 @@ h2 {
 .cell-link.ledger-mode-btn {
     display: inline-flex;
     align-items: center;
+    gap: 10px;
     text-decoration: none;
 }
 
@@ -1051,6 +1051,10 @@ h2 {
 
 .cell-link.ledger-mode-btn:hover .agency-badge {
     opacity: 0.85;
+}
+
+.cell-link.ledger-mode-btn:hover .ledger-unit {
+    color: inherit;
 }
 
 .ledger-mode-dot {
@@ -1100,13 +1104,10 @@ h2 {
 .ledger-sub .cell-link {
     color: var(--ink);
     font-weight: 500;
-    text-decoration: underline dotted color-mix(in srgb, var(--muted) 55%, transparent);
-    text-underline-offset: 3px;
 }
 
 .ledger-sub .cell-link:hover {
     color: var(--clipper);
-    text-decoration: underline solid currentColor;
 }
 
 /* ---------- Splash screen ---------- */
@@ -1770,7 +1771,7 @@ h2 {
 .cell-link:hover {
     color: var(--clipper);
     text-decoration: underline solid currentColor;
-    text-underline-offset: 3px;
+    text-underline-offset: var(--line-offset, 3px);
 }
 
 /* With a badge inside, only the words are underlined. */
@@ -1778,22 +1779,31 @@ h2 {
     text-decoration: none;
 }
 
-/* No hover on a touchscreen to show what opens something, so it's always
-   underlined: one line under the number and its words, with no gap. */
+/* What opens something is underlined: always at the top of the page, and
+   everywhere on a touchscreen, where there's no hover to show it. One line
+   under the number and its words, with no gap. */
+:is(.totals, .station-ledger) .cell-link:not(:has(> u), :hover),
+:is(.totals, .station-ledger) .cell-link:not(:hover) > u {
+    text-decoration: underline dotted color-mix(in srgb, var(--muted) 55%, transparent);
+    text-decoration-thickness: 1px; /* the same under big and small text */
+    text-underline-offset: var(--line-offset, 3px);
+}
+
+.station-ledger .cell-link:hover > u {
+    text-decoration: underline solid currentColor;
+    text-underline-offset: 3px;
+}
+
+.totals {
+    --line-offset: 5px; /* clear of the dollar sign */
+}
+
 @media (hover: none) {
     .cell-link:not(:has(> u)),
     .cell-link > u {
         text-decoration: underline dotted color-mix(in srgb, var(--muted) 55%, transparent);
-        text-decoration-thickness: 1px; /* the same under big and small text */
-        text-underline-offset: 3px;
-    }
-
-    .totals .cell-link {
-        text-underline-offset: 5px; /* clear of the dollar sign */
-    }
-
-    .totals .cell-link b {
-        margin-right: 0;
+        text-decoration-thickness: 1px;
+        text-underline-offset: var(--line-offset, 3px);
     }
 
     .cell-link.highlight-toggle {
@@ -4379,6 +4389,11 @@ table:not(.show-all):not(.only-new) .row-more,
     flex: none;
     width: 16px;
     height: 16px;
+}
+
+/* In a line of text it follows the words, like the other share icons. */
+.race-link.invite-link .icon {
+    order: 1;
 }
 
 .button.invite-link u {

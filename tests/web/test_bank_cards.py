@@ -177,7 +177,7 @@ def test_an_old_bank_upload_does_not_hold_back_the_date(env):
     html = _client(user).get("/").text
     assert "Clipper rides through Dec 20" in html
     # The ride after the upload counts in the headline.
-    assert "<b data-countup>2</b> rides so far" in html
+    assert '<b data-count="rides">2</b> rides so far' in html
 
 
 def test_each_source_has_its_own_date(env):
@@ -214,7 +214,7 @@ def test_each_source_has_its_own_date(env):
     html = _client(user).get("/").text
     # December: 2 Clipper and 1 Visa. November: Clipper to the 20th (1), Visa
     # to the 10th (1), not its ride on the 15th.
-    assert "<b data-countup>3</b> rides so far" in html
+    assert '<b data-count="rides">3</b> rides so far' in html
     assert ">1 vs. Nov</dd>" in html
     assert "<dt>Clipper card</dt><dd>Through Dec 20</dd>" in html
     assert "<dt>Visa</dt><dd>Updated Dec 10</dd>" in html

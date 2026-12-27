@@ -70,14 +70,14 @@
     {% set so_far = view.so_far and view.spent < 1000 and view.rides < 1000 %}
     <dl class="totals" {{ for_view(view) }}>
         <div>
-            <dt><button type="button" class="cell-link" data-rides="{{ dict(totals_filter, **view.all)|urlencode }}" title="{{ view.label }}’s rides"><b{% if loop.first %} data-countup{% endif %}>{{ "{:,}".format(view.rides) }}</b> {{ "ride" if view.rides == 1 else "rides" }}{% if so_far %} so far{% endif %}</button>{{ share_icon(view.share, "your rides, " ~ view.label) }}</dt>
+            <dt><button type="button" class="cell-link" data-rides="{{ dict(totals_filter, **view.all)|urlencode }}" title="{{ view.label }}’s rides"><b data-count="rides">{{ "{:,}".format(view.rides) }}</b> {{ "ride" if view.rides == 1 else "rides" }}{% if so_far %} so far{% endif %}</button>{{ share_icon(view.share, "your rides, " ~ view.label) }}</dt>
             {{ delta(view, view.ride_diff) }}
             {% if view.race %}
             <dd class="totals-note race-line">{% call race_link(view.key, view.race.place ~ ", " ~ view.race.gap) %}{{ place_tag(view.race) }}<span><u>{{ view.race.gap }}</u></span>{% endcall %}</dd>
             {% endif %}
         </div>
         <div>
-            <dt><button type="button" class="cell-link" data-rides="{{ dict(totals_filter, **view.all)|urlencode }}" title="{{ view.label }}’s rides and passes"><b{% if loop.first %} data-countup{% endif %}>${{ "{:,}".format(view.spent) }}</b> spent{% if so_far %} so far{% endif %}</button></dt>
+            <dt><button type="button" class="cell-link" data-rides="{{ dict(totals_filter, **view.all)|urlencode }}" title="{{ view.label }}’s rides and passes"><b data-count="spent">${{ "{:,}".format(view.spent) }}</b> spent{% if so_far %} so far{% endif %}</button></dt>
             {% if not view.since %}{{ delta(view, view.cost_diff, "$") }}{% endif %}
             {% if bike_recent and view.saved.saved >= 1 %}
             <dd class="totals-note">${{ "{:,.0f}".format(view.saved.saved) }} saved on transfers</dd>
@@ -127,8 +127,8 @@
         <div class="ledger-main">
             <button type="button" class="cell-link ledger-mode-btn" data-rides="{{ dict(view.period, category=view.mode)|urlencode }}" title="{{ view.mode }} rides, {{ view.label }}">
                 <span class="agency-badge is-lg{% if is_light_color(color) %} is-light{% endif %}" style="--agency: {{ color }}">{{ agency_label(view.mode) }}</span>
+                <u class="ledger-unit">{{ "{:,}".format(view.mode_rides) }} {{ "ride" if view.mode_rides == 1 else "rides" }}</u>
             </button>
-            <span class="ledger-unit">{{ "{:,}".format(view.mode_rides) }} {{ "ride" if view.mode_rides == 1 else "rides" }}</span>
         </div>
         {% if route %}
         <span class="ledger-sub">Top route <button type="button" class="cell-link" data-rides="{{ dict(route.rides, **view.period)|urlencode }}" title="{{ route.label }}, {{ view.label }}">{% if route.system %}<span class="route-system">{{ agency_label(route.system) }}</span> {% endif %}{% if route.code %}<strong>{{ route.code }}</strong>{% if route.name %} {{ route.name }}{% endif %}{% else %}{{ route.name }}{% endif %}</button></span>
@@ -163,15 +163,15 @@
         {% set bikes, bike_cost = view.bike or (0, 0) %}
         <div class="ledger-main">
             {% if bikes %}
-            <button type="button" class="cell-link" data-rides="{{ dict(view.period, category='Lyft Bike')|urlencode }}" title="Lyft Bike rides, {{ view.label }}"><span class="ledger-value">{{ "{:,}".format(bikes) }} <small>{{ "ride" if bikes == 1 else "rides" }}</small></span></button>
+            <button type="button" class="cell-link" data-rides="{{ dict(view.period, category='Lyft Bike')|urlencode }}" title="Lyft Bike rides, {{ view.label }}"><span class="ledger-value"><span data-count="third">{{ "{:,}".format(bikes) }}</span> <small>{{ "ride" if bikes == 1 else "rides" }}</small></span></button>
             {% else %}
-            <span class="ledger-value">0 <small>rides</small></span>
+            <span class="ledger-value"><span data-count="third">0</span> <small>rides</small></span>
             {% endif %}
         </div>
         {% if bikes %}<span class="ledger-sub">${{ "{:,}".format(bike_cost) }} spent</span>{% elif view.bike_before %}<span class="ledger-sub">{{ view.bike_before }}</span>{% endif %}
         {% else %}
         <div class="ledger-main">
-            <span class="ledger-value is-ok">${{ "{:,.0f}".format(view.saved.saved) }}</span>
+            <span class="ledger-value is-ok" data-count="third">${{ "{:,.0f}".format(view.saved.saved) }}</span>
         </div>
         <span class="ledger-sub ledger-meta"><span>{{ "{:,}".format(view.saved.free) }} free</span>{% if view.saved.reduced %}<span>{{ "{:,}".format(view.saved.reduced) }} reduced</span>{% endif %}</span>
         {% endif %}

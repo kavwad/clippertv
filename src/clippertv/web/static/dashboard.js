@@ -1194,36 +1194,58 @@ function showView() {
 
 document.addEventListener('click', event => {
     const button = event.target.closest('[data-show-view]');
-    if (!button) return;
+    if (!button || button.dataset.showView === topView) return;
+    const before = new Map(shownNumbers().map(el => [el.dataset.count, finalText(el)]));
     topView = button.dataset.showView;
     showView();
+    shownNumbers().forEach(el => {
+        const from = before.get(el.dataset.count);
+        if (!from) return;
+        // As many digits as it ends with all along, so the words beside it stay put.
+        const digits = String(parseNumber(finalText(el))).length;
+        const least = digits > 1 ? 10 ** (digits - 1) : 0;
+        countTo(el, Math.max(least, Math.min(10 ** digits - 1, parseNumber(from))), 450);
+    });
 });
 
-// Crisp count-up for hero totals (rides & spend) on first paint.
-function animateHeroNumbers() {
+// The numbers at the top count to their value: from zero when the page opens,
+// from the last view's number when the switch is used.
+const counting = new WeakMap(); // number on the move -> the text it ends on
+
+const shownNumbers = () => [...document.querySelectorAll('[data-view]:not([hidden]) [data-count]')];
+const finalText = el => counting.get(el)?.text ?? el.textContent.trim();
+const parseNumber = text => parseInt(text.replace(/[$,]/g, ''), 10);
+
+function countTo(el, from, duration) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    document.querySelectorAll('[data-countup]').forEach(el => {
-        if (el.dataset.counted) return;
-        el.dataset.counted = '1';
-        const raw = el.textContent.trim();
-        const match = raw.match(/^(\$?)([\d,]+)$/);
-        if (!match) return;
-        const prefix = match[1];
-        const target = parseInt(match[2].replace(/,/g, ''), 10);
-        if (!target || target < 2) return;
-        const duration = 650;
-        const start = performance.now();
-        function frame(now) {
-            const t = Math.min(1, (now - start) / duration);
-            const eased = 1 - Math.pow(1 - t, 3);
-            const current = Math.round(target * eased);
-            el.textContent = prefix + current.toLocaleString('en-US');
-            if (t < 1) requestAnimationFrame(frame);
-            else el.textContent = raw;
+    const text = finalText(el);
+    const prefix = text.startsWith('$') ? '$' : '';
+    const target = parseNumber(text);
+    const run = { text };
+    counting.set(el, run);
+    // Digits differ in width: hold the line as wide as it will end.
+    const line = el.closest('dt');
+    el.textContent = text;
+    if (line) line.style.cssText = `width: ${line.getBoundingClientRect().width}px; white-space: nowrap`;
+    const began = performance.now();
+    function frame(now) {
+        if (counting.get(el) !== run) return; // started over
+        const t = Math.min(1, Math.max(0, (now - began) / duration));
+        const eased = 1 - Math.pow(1 - t, 3);
+        el.textContent = prefix + Math.round(from + (target - from) * eased).toLocaleString('en-US');
+        if (t < 1) {
+            requestAnimationFrame(frame);
+        } else {
+            el.textContent = text;
+            line?.removeAttribute('style');
+            counting.delete(el);
         }
-        el.textContent = prefix + '0';
-        requestAnimationFrame(frame);
-    });
+    }
+    frame(began);
+}
+
+function animateHeroNumbers() {
+    shownNumbers().filter(el => el.closest('.totals')).forEach(el => countTo(el, 0, 650));
 }
 
 // Scroll-triggered entrance for framed print plates below the fold.
