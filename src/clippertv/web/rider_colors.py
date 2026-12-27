@@ -1,7 +1,8 @@
-"""A different color for every line on the Friends charts.
+"""A different color for every line on the Race charts.
 
-The first few are picked by hand. After those, each new color is the one
-least like all the colors before it, so there is no list to run out of.
+The rider looking is always gold, like their place tag. The next few are picked
+by hand. After those, each new color is the one least like all the colors before
+it, so there is no list to run out of.
 """
 
 from __future__ import annotations
@@ -9,7 +10,8 @@ from __future__ import annotations
 import functools
 import math
 
-PICKED = ("#0099CC", "#00A55E", "#FDB813", "#BA0C2F", "#6C6C6C", "#4DD0E1")
+OWN = "#FFAD2B"  # the place tag's (.place in style.css)
+PICKED = (OWN, "#0099CC", "#00A55E", "#BA0C2F", "#6C6C6C", "#4DD0E1")
 
 Lab = tuple[float, float, float]
 

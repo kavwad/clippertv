@@ -131,6 +131,23 @@ def test_one_friend_needs_no_among(store):
     assert _words(_page(sam).select_one(".race-line")) == "2nd 2 behind Maya"
 
 
+def test_the_race_is_the_first_tab_and_the_open_one(store):
+    sam = _rider(store, "Sam", {"2026-11": 2})
+    store.client.execute(
+        "UPDATE raw_csv SET start_location = 'Fruitvale',"
+        " end_location = '16th Street / Mission'"
+    )
+    store.client.commit()
+    rebuild(Database(lambda: store.client))
+    page = _page(sam)
+    tabs = page.select("#dataTabs .tab-btn")
+    assert [_words(tab) for tab in tabs] == ["Race", "Routes", "By year", "By month"]
+    assert [t["data-tab"] for t in tabs if t["aria-selected"] == "true"] == [
+        "comparison"
+    ]
+    assert [p["id"] for p in page.select(".tab-content.active")] == ["comparison"]
+
+
 def test_without_friends_there_is_an_invitation_and_no_places(store):
     page = _page(_rider(store, "Sam", {"2026-11": 4, "2026-12": 4}))
     assert _words(page.select_one(".race-line")).startswith("Race your friends:")
