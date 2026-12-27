@@ -107,7 +107,10 @@ class RideFilter:
             sql.append(f"mode NOT IN ({_placeholders(len(self.exclude_modes))})")
             params.extend(self.exclude_modes)
         if self.location:
-            sql.append("(location = ? OR end_location = ?)")
+            # Typed by hand in the filter form, so "fruitvale" will do.
+            sql.append(
+                "(location = ? COLLATE NOCASE OR end_location = ? COLLATE NOCASE)"
+            )
             params.extend([self.location, self.location])
         if self.operator == FERRY:
             sql.append(f"operator IN ({_placeholders(len(FERRIES))})")
@@ -193,20 +196,6 @@ class QueryLayer:
             )
             for r in rows
         ]
-
-    def ridden_read(self, user_id: str) -> Read[set[str]]:
-        """Categories the rider has rides in, on the cards they show."""
-        return Read(
-            """
-            SELECT DISTINCT category FROM monthly_totals
-            WHERE boardings > 0 AND account_number IN (
-              SELECT account_number FROM clipper_cards
-              WHERE user_id = ? AND hidden = 0)
-            """,
-            [user_id],
-            1,
-            lambda rows: {r[0] for r in rows},
-        )
 
     def monthly_rides_by_card(
         self, account_numbers: list[str]

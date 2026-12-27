@@ -73,8 +73,8 @@
     {% endif %}
     {% if passes %}
     <ul class="ride-passes">
-        {% for p in passes %}
-        <li><span>{{ p.product or ("Pass" if p.kind == "pass" else "Adjustment") }}</span> <span class="text-muted">{{ p.ts.strftime("%b") }} {{ p.ts.day }}</span> <strong>${{ "{:,.2f}".format(p.amount) }}</strong></li>
+        {% for name, note, amount in passes %}
+        <li><span>{{ name }}</span> <span class="text-muted">{{ note }}</span> <strong>${{ "{:,.2f}".format(amount) }}</strong></li>
         {% endfor %}
     </ul>
     {% endif %}

@@ -149,7 +149,7 @@ def test_headline_says_rides_for_a_lyft_bike_only_rider(env, rider):
 
 
 def _headline(page: str) -> list[str]:
-    totals = re.search(r'<dl class="totals">(.*?)</dl>', page, re.S).group(1)
+    totals = re.search(r'<dl class="totals" [^>]*>(.*?)</dl>', page, re.S).group(1)
     text = re.sub(
         r"<[^>]+>", " ", re.sub(r"<dd class=.*?</dd>", " ", totals, flags=re.S)
     )
@@ -172,10 +172,11 @@ def test_totals_leave_out_lyft_bike_beside_transit(env, rider):
     page = _client(rider).get("/").text
     assert "’s <em>transit</em>" in page
     # Still December, with the same rides and spending as without the bikes.
-    assert "December 2026" in page
-    after = _headline(page)
-    assert after[: len(before)] == before
-    assert " ".join(after[len(before) :]).startswith("Plus 3 Lyft Bike rides, $")
+    assert ">December</button>" in page
+    assert _headline(page) == before
+    # The bikes have a box of their own.
+    assert "<span>Lyft Bike</span>" in page
+    assert "<span>Transfer savings</span>" not in page
 
 
 def test_lyft_bike_only_rider_has_their_rides_in_the_totals(env):
@@ -186,7 +187,7 @@ def test_lyft_bike_only_rider_has_their_rides_in_the_totals(env):
     rebuild(db)
     page = _client(biker).get("/").text
     assert int(_headline(page)[0]) > 0
-    assert "totals-bike" not in page
+    assert "<span>Lyft Bike</span>" not in page
 
 
 def test_freshness_moves_when_new_rides_land(env, rider):

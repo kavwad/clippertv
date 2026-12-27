@@ -115,8 +115,9 @@ def test_rides_filters(rides_ql):
     assert ride.transfer
     other = RideFilter(exclude_modes=["BART", "Muni Bus"])
     assert {r.mode for r in rides_ql.rides(["A"], other)} == {"Muni Metro"}
-    at = RideFilter(location="16th St Mission")
-    assert [r.mode for r in rides_ql.rides(["A"], at)] == ["BART"]
+    for typed in ("16th St Mission", "16th st mission"):
+        at = RideFilter(location=typed)
+        assert [r.mode for r in rides_ql.rides(["A"], at)] == ["BART"]
     assert rides_ql.rides(["B"], bus) == []
 
 

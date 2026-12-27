@@ -185,6 +185,14 @@ function loadCharts() {
         const animation = matchMedia('(prefers-reduced-motion: reduce)').matches ? false : { duration: 320 };
 
         destroyChart('activity');
+        if (!datasets.length) {
+            // Back after a long break: their new rides are in a month that isn't over.
+            status.textContent = months ? `Nothing in the last ${months} full months.` : 'Nothing yet.';
+            status.className = 'text-muted';
+            status.hidden = false;
+            canvas.hidden = true;
+            return;
+        }
         status.hidden = true;
         canvas.hidden = false;
         canvas.setAttribute('aria-label', (money ? 'Spending' : 'Rides') + ' by month and transit service');
@@ -815,7 +823,7 @@ function tabsPinned(tabGroup) {
 // tab, chart settings and ride filters all stay as they were.
 const LIVE_PARTS = [
     '#banners', '#import-status', '#recap', '#news', '.empty-state',
-    '#import-done', '.panorama .eyebrow', '.panorama h1', '.panorama .totals', '.summary',
+    '#import-done', '.panorama .eyebrow', '.panorama h1', '.top-totals', '.summary',
     '#rides .rides-header', '#rides .ride-filters', '#rides .rides-total',
     '#rides .ride-passes', '#rides .ride-list',
     '#table-tabs', '#routes', '#standings',
@@ -923,6 +931,7 @@ function swapPart(old, next) {
     const to = line?.style.getPropertyValue('--at');
     if (from) line?.style.setProperty('--at', from);
     old.replaceWith(next);
+    showView();
     appearance.updateSwatches();
     if (from && line) {
         // The train runs on from where it was.
@@ -1026,6 +1035,7 @@ async function updateDashboard(stale = () => false) {
         }
         Object.keys(charts).forEach(destroyChart);
         content.replaceChildren(...next.childNodes);
+        showView();
         appearance.updateSwatches();
         ridesUrl = null;
         ridesExtended = false;
@@ -1167,6 +1177,27 @@ function watchFreshness() {
     }
     schedule();
 }
+
+// The switch at the top: the month's, the year's or all-time numbers. All of
+// them come with the page.
+let topView = 'month';
+
+function showView() {
+    if (!document.querySelector(`[data-show-view="${topView}"]`)) topView = 'month';
+    document.querySelectorAll('[data-show-view]').forEach(button => {
+        button.setAttribute('aria-pressed', String(button.dataset.showView === topView));
+    });
+    document.querySelectorAll('[data-view]').forEach(el => {
+        el.hidden = el.dataset.view !== topView;
+    });
+}
+
+document.addEventListener('click', event => {
+    const button = event.target.closest('[data-show-view]');
+    if (!button) return;
+    topView = button.dataset.showView;
+    showView();
+});
 
 // Crisp count-up for hero totals (rides & spend) on first paint.
 function animateHeroNumbers() {

@@ -10,10 +10,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-from clippertv.config import LOCAL_TZ, EnvConfig, config
+from clippertv.config import LOCAL_TZ, EnvConfig
 from clippertv.data.db import Database, read_all
 from clippertv.data.models import NEVER_MEMBER, ClipperCard, User
-from clippertv.data.queries import QueryLayer
 from clippertv.data.user_store import HandleError, Sharing, UserStore
 from clippertv.derive.background import request_rebuild
 from clippertv.ingest.bankcard import (
@@ -38,45 +37,12 @@ from clippertv.scheduler.service import REAUTH_AFTER_FAILURES
 from clippertv.web.auth import all_cards, require_auth
 from clippertv.web.auth_routes import ACCESS_LOGOUT_PATH
 from clippertv.web.clipper_limit import LoginLimiter, get_login_limiter
-from clippertv.web.deps import get_db, get_queries, get_user_store
+from clippertv.web.deps import get_db, get_user_store
 from clippertv.web.race_routes import race_url
 from clippertv.web.routes import catch_up_state, import_state
 from clippertv.web.templating import local_date, make_templates
 
 _TOO_MANY = "Please wait an hour and try again."
-
-# Offered to a rider with no rides yet: the Bay's big systems.
-_ALL_CATEGORIES = [
-    "Muni Bus",
-    "Muni Metro",
-    "Muni Streetcar",
-    "BART",
-    "Cable Car",
-    "Caltrain",
-    "SF Bay Ferry",
-    "Golden Gate Ferry",
-    "AC Transit",
-    "SamTrans",
-    "VTA",
-    "Golden Gate Transit",
-]
-
-
-def category_choices(ridden: set[str], selected: list[str] | None) -> list[str]:
-    """Categories to offer in Settings: what this rider has ridden or chose.
-
-    Known categories keep their usual order and others (an operator the app
-    has no color for, say) follow alphabetically, so a rider whose bus isn't
-    one of the defaults can still give it its own color. Someone with no rides
-    yet sees the defaults.
-    """
-    wanted = (ridden | set(selected or [])) - {"Unknown", "Other"}
-    if not wanted:
-        return list(_ALL_CATEGORIES)
-    order = list(config.transit_categories.color_map)
-    known = [c for c in order if c in wanted]
-    return known + sorted(wanted - set(known))
-
 
 router = APIRouter(prefix="/settings")
 templates = make_templates()
@@ -88,24 +54,19 @@ def settings_page(
     user: User = Depends(require_auth),
     cards: list[ClipperCard] = Depends(all_cards),
     store: UserStore = Depends(get_user_store),
-    ql: QueryLayer = Depends(get_queries),
     db: Database = Depends(get_db),
 ):
     """Render settings page with user's clipper cards.
 
     Everything it shows is read in one round trip to the database.
     """
-    # Categories with rides; one with only spend (an MTC adjustment) gets no chip.
-    ridden, bank_rides, lyft_rides, tap, shares, people = read_all(
+    bank_rides, lyft_rides, tap, shares, people = read_all(
         db,
-        ql.ridden_read(user.id),
         store.bank_card_rides_read(user.id),
         store.lyft_rides_read(user.id),
         tap_address_read(user.id),
         *store.sharing_reads(user),
     )
-    choices = category_choices(ridden, user.display_categories)
-    selected = user.display_categories or choices
     creds = store.decrypt_user_credentials(user)
     return templates.TemplateResponse(
         request,
@@ -114,13 +75,10 @@ def settings_page(
             "user": user,
             "clipper_email": creds["username"] if creds else None,
             "cards": cards,
-            "all_categories": choices,
             **_bank_context(cards, bank_rides),
             "lyft_rides": lyft_rides,
             # Made on the first visit.
             **_tap_context(tap or tap_address(db, user.id)),
-            "selected_categories": selected,
-            "color_map": config.transit_categories.color_map,
             **_sharing_context(user, store.sharing_from(user, shares, people)),
         },
     )
@@ -298,19 +256,6 @@ def set_card_visibility(
         "partials/card_row.html",
         {"card": store.get_clipper_card(card_id)},
     )
-
-
-@router.post("/categories")
-def save_categories(
-    user: User = Depends(require_auth),
-    store: UserStore = Depends(get_user_store),
-    categories: Annotated[list[str] | None, Form()] = None,
-):
-    """Save display category preferences."""
-    # None means "show all" (default behavior)
-    cats = categories or None
-    store.update_display_categories(user.id, cats)
-    return Response(status_code=204)
 
 
 @router.post("/clipper", response_class=HTMLResponse)

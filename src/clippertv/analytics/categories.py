@@ -54,7 +54,10 @@ def kept_categories(
     keep: list[str] | None = None,
     max_categories: int = DEFAULT_MAX_CATEGORIES,
 ) -> list[str]:
-    """The categories ``collapse_categories`` shows; the rest are "Other"."""
+    """The categories ``collapse_categories`` shows; the rest are "Other".
+
+    "Other" always stands for at least two: one left over keeps its name.
+    """
     if keep is None:
         return _top_categories(buckets, max_categories)
     return list(keep)
@@ -66,4 +69,5 @@ def _top_categories(buckets: list[AggregateBucket], n: int) -> list[str]:
     for b in buckets:
         if b.category != "Unknown":
             totals[b.category] += b.count
-    return sorted(totals, key=lambda k: totals[k], reverse=True)[:n]
+    ranked = sorted(totals, key=lambda k: totals[k], reverse=True)
+    return ranked if len(ranked) == n + 1 else ranked[:n]

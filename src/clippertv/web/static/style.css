@@ -785,7 +785,7 @@ h2 {
 .totals {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px clamp(24px, 3.8vw, 56px);
+    gap: 10px clamp(20px, 2.2vw, 28px);
 }
 
 .totals dt {
@@ -827,21 +827,71 @@ h2 {
     content: "↓";
 }
 
-/* Lyft Bike isn't in the totals above it, so it's a quiet line under them. */
-.totals .totals-bike {
-    flex-basis: 100%;
-    grid-column: 1 / -1; /* on phones the totals are a grid */
-    display: flex;
-    gap: .35em;
+/* The month, the year or all time: everything up here but the streak. */
+.panorama .top-switch {
+    gap: 6px;
+    margin-bottom: 14px;
+    font-size: 13px;
 }
 
-.totals .totals-bike dt,
-.totals .totals-bike dd {
-    margin: 0;
-    font-size: 13px;
-    font-weight: 500;
-    letter-spacing: normal;
+.top-switch::before {
+    margin-right: 6px;
+}
+
+.top-switch button {
+    padding: 8px 6px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: none;
     color: var(--muted);
+    font: inherit;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.top-switch button:hover {
+    color: var(--ink);
+}
+
+.top-switch button[aria-pressed=true] {
+    border-color: var(--accent);
+    color: var(--date);
+}
+
+/* The choices are stacked in one spot, as tall as the tallest, so switching
+   doesn't move the page. */
+.top-totals,
+.ledger-views {
+    display: grid;
+}
+
+[data-view] {
+    grid-area: 1 / 1;
+    min-width: 0;
+}
+
+[data-view][hidden] {
+    visibility: hidden;
+}
+
+.ledger-view {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+/* A second line under a total: the race, or what transfers saved. */
+.totals dd.totals-note {
+    display: flex;
+    min-height: 24px;
+    margin-top: 8px;
+}
+
+.totals dt + dd.totals-note {
+    min-height: 0;
+    margin-top: 3px;
 }
 
 /* Sits on the right end of the summary rule, cutting into it. */
@@ -945,10 +995,6 @@ h2 {
 
 .summary.station-ledger.cols-3 {
     grid-template-columns: minmax(0, 1.35fr) repeat(2, minmax(0, 1fr));
-}
-
-.summary.station-ledger.cols-4 {
-    grid-template-columns: minmax(0, 1.35fr) repeat(3, minmax(0, 1fr));
 }
 
 .ledger-cell {
@@ -2260,51 +2306,6 @@ tbody tr:hover td {
     box-shadow: 0 0 0 3px rgba(26, 143, 90, 0.15);
 }
 
-/* Category chips: checkbox + the color it gets on charts */
-.chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-}
-
-.chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    font-size: 0.875rem;
-    padding: 0.35rem 0.75rem 0.35rem 0.6rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-    user-select: none;
-    color: var(--muted);
-    transition: border-color 0.15s, background 0.15s;
-}
-
-.chip input {
-    accent-color: var(--clipper);
-}
-
-.chip-swatch {
-    width: 10px;
-    height: 10px;
-    border-radius: 3px;
-    opacity: 0.35;
-    transform: scale(0.88);
-    transition: opacity 160ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.chip:has(input:checked) {
-    border-color: #91b8a9;
-    background: var(--clipper-wash);
-    color: var(--ink);
-}
-
-.chip:has(input:checked) .chip-swatch {
-    opacity: 1;
-    transform: scale(1.08);
-}
-
 /* ---------- Lists (cards, friends) ---------- */
 
 .list {
@@ -2641,6 +2642,13 @@ html:not(.can-share) .share-button {
         margin-bottom: 12px;
     }
     .panorama h1 em { display: inline; }
+    .top-switch,
+    .top-date,
+    .top-totals {
+        order: 2;
+        width: 100%;
+    }
+    .panorama .top-switch { margin-block: 6px 0; }
     .panorama .eyebrow { font-size: 13px; margin-bottom: 12px; }
     .splash-body {
         order: 2;
@@ -3903,32 +3911,15 @@ table:not(.show-all):not(.only-new) .row-more,
     }
 }
 
-/* Four cells: two rows of two on a phone or tablet. */
-@media (max-width: 820px) {
-    .summary.station-ledger.cols-4 {
-        grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
-        padding-block: 0 12px;
-    }
-    .summary.station-ledger.cols-4 .ledger-cell {
-        padding: 14px 12px;
-        border-left: none;
-    }
-    .summary.station-ledger.cols-4 .ledger-cell:nth-of-type(odd) {
-        padding-left: 0;
-    }
-    .summary.station-ledger.cols-4 .ledger-cell:nth-of-type(even) {
-        padding-right: 0;
-        border-left: 1px solid var(--hairline);
-    }
-    .summary.station-ledger.cols-4 .ledger-cell:nth-of-type(n + 3) {
-        border-top: 1px solid var(--hairline);
-    }
-}
-
 @media (min-width: 821px) {
     .station-ledger .ledger-cell:last-of-type:not(:first-of-type) {
         padding-right: 0;
     }
+}
+
+/* A box on its own reaches both edges. */
+.summary.station-ledger.cols-1 .ledger-cell {
+    padding-right: 0;
 }
 
 /* The streak a rider is on, as the end of a transit line. */

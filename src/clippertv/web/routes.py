@@ -51,7 +51,7 @@ from clippertv.analytics.summary import (
     last_month_end,
     month_to_date,
 )
-from clippertv.analytics.transfers import TransferSavings, transfer_savings
+from clippertv.analytics.transfers import transfer_savings
 from clippertv.config import LOCAL_TZ, config
 from clippertv.data.db import read_all
 from clippertv.data.domain import AggregateBucket
@@ -95,7 +95,6 @@ def dashboard_context(
     is a round trip to the database, so the few here are batched, and ``ql``
     is a snapshot that remembers them until the next rebuild.
     """
-    keep = user.display_categories
     rider = user.public_label
     accounts = [c.account_number for c in cards]
 
@@ -103,7 +102,7 @@ def dashboard_context(
     base["version"] = fresh.version
     base["pending"] = fresh.pending or catch_up_state(user) == "running"
     raw_monthly = ql.monthly_by_category(accounts)
-    keep = kept_categories(raw_monthly, keep=keep)
+    keep = kept_categories(raw_monthly)
     monthly = collapse_categories(raw_monthly, keep=keep)
     if not monthly:
         return base
@@ -142,12 +141,9 @@ def dashboard_context(
         newest = _iso_date(recent_date) or through
         mtd = month_to_date(current_period, max(as_of, newest), max(through, newest))
 
-    most_used_count = 0
     most_used_mode = "N/A"
     if current_buckets:
-        top = max(current_buckets, key=lambda b: b.count)
-        most_used_count = top.count
-        most_used_mode = top.category
+        most_used_mode = max(current_buckets, key=lambda b: b.count).category
 
     month_start = date.fromisoformat(f"{current_period}-01")
     next_month = (month_start + timedelta(days=32)).replace(day=1)
@@ -193,14 +189,6 @@ def dashboard_context(
 
     recent_dt = datetime.strptime(current_period, "%Y-%m")
     year_str = str(recent_dt.year)
-
-    this_year = [b for b in to_yearly(counted) if b.period == year_str]
-    yearly_trip_total = sum(b.count for b in this_year)
-    yearly_cost_total = round(sum(b.total_fare for b in this_year))
-
-    month_saved, year_saved = _transfer_savings(
-        ql, accounts, current_period, mtd.end if mtd else None
-    )
 
     route_rows = ql.route_counts(accounts)
     counted_rows = [r for r in route_rows if bike_only or r[0] != LYFT_BIKE]
@@ -262,6 +250,23 @@ def dashboard_context(
             passes=race["passes"],
         )
 
+    views = _top_views(
+        ql,
+        accounts=accounts,
+        others=[a for a in counted_accounts if a not in bank_days],
+        bank_days=bank_days,
+        counted=counted,
+        bikes=bikes,
+        rows=counted_rows,
+        stats=stats_dict,
+        race=race,
+        period=current_period,
+        until=mtd.end if mtd else next_month,
+        covered=through,
+        everything=LYFT_BIKE if bike_only else ALL_TRANSIT,
+        importing=bool(import_state(user)),
+    )
+
     today = datetime.now(LOCAL_TZ).date()
     recaps = [] if import_state(user) else open_years(route_rows, today)
 
@@ -271,7 +276,7 @@ def dashboard_context(
     return {
         **base,
         **panel_context(user, cards, ql, buckets=raw_monthly),
-        **_table_context(user, raw_monthly),
+        **_table_context(raw_monthly),
         "charts": {
             "trips": trips_chart,
             "costs": _activity_chart(monthly, as_of, value="fare"),
@@ -281,18 +286,12 @@ def dashboard_context(
         "stats": stats_dict,
         # Someone with only Lyft Bike rides gets "Name's rides", not "transit".
         "bike_only": bike_only,
-        "bike_month": _bike_totals(bikes, current_period),
-        "bike_year": _bike_totals(bikes, year_str),
-        "most_used_count": most_used_count,
-        "saved_month": month_saved,
-        "saved_year": year_saved,
-        "yearly_trip_total": yearly_trip_total,
-        "yearly_cost_total": yearly_cost_total,
+        "views": views,
+        "bike_recent": _rode_lately(bikes, current_period),
         "routes": routes,
         "news": news,
         "recaps": recaps,
         "recap_year": _new_recap(recaps, today, user.news_seen),
-        "top_route": top_route(counted_rows, current_period),
         "streak": streak,
         "best_streak": best_streak,
         "months_ridden": len(all_periods),
@@ -569,8 +568,7 @@ def get_trip_data(
     ql: QueryLayer = Depends(get_queries),
 ):
     """Return trip chart data as JSON for Chart.js."""
-    keep = user.display_categories
-    buckets = collapse_categories(ql.monthly_by_category(accounts), keep=keep)
+    buckets = collapse_categories(ql.monthly_by_category(accounts))
     fetched = ql.freshness(accounts).as_of
     return _activity_chart(
         buckets, _local_date(fetched) if fetched else None, value="count"
@@ -584,9 +582,7 @@ def get_cost_data(
     ql: QueryLayer = Depends(get_queries),
 ):
     """Return cost chart data as JSON for Chart.js."""
-    keep = user.display_categories
-
-    buckets = collapse_categories(ql.monthly_by_category(accounts), keep=keep)
+    buckets = collapse_categories(ql.monthly_by_category(accounts))
     fetched = ql.freshness(accounts).as_of
     return _activity_chart(
         buckets, _local_date(fetched) if fetched else None, value="fare"
@@ -963,15 +959,14 @@ def get_table_html(
     return templates.TemplateResponse(
         request,
         "partials/tables.html",
-        _table_context(user, ql.monthly_by_category(accounts)),
+        _table_context(ql.monthly_by_category(accounts)),
     )
 
 
-def _table_context(user: User, raw_monthly: list[AggregateBucket]) -> dict:
+def _table_context(raw_monthly: list[AggregateBucket]) -> dict:
     """Build table data from the user's monthly totals."""
-    keep = user.display_categories
-    monthly = collapse_categories(raw_monthly, keep=keep)
-    yearly = collapse_categories(to_yearly(raw_monthly), keep=keep)
+    monthly = collapse_categories(raw_monthly)
+    yearly = collapse_categories(to_yearly(raw_monthly))
 
     return {
         "yearly_trips": _buckets_to_table(yearly, "count"),
@@ -999,25 +994,141 @@ def _bike_totals(bikes: list[AggregateBucket], period: str) -> tuple[int, int] |
     return (rides, round(sum(b.total_fare for b in mine))) if rides else None
 
 
-def _transfer_savings(
-    ql: QueryLayer, accounts: list[str], period: str, until: date | None
-) -> tuple[TransferSavings, TransferSavings]:
-    """Transfer savings in ``period`` ('YYYY-MM') and its year, up to ``until``.
+def _rode_lately(bikes: list[AggregateBucket], period: str) -> bool:
+    """Whether there's a Lyft Bike ride in ``period`` ('YYYY-MM') or the month
+    before. Everyone else sees transfer savings in the bikes' place."""
+    before = date.fromisoformat(f"{period}-01") - timedelta(days=1)
+    return any(b.count and b.period >= f"{before:%Y-%m}" for b in bikes)
 
-    Rides from the year before are read too, for the fares compared against.
+
+ALL_TIME = "all"
+
+
+def _top_views(
+    ql: QueryLayer,
+    *,
+    accounts: list[str],
+    others: list[str],
+    bank_days: dict[str, date],
+    counted: list[AggregateBucket],
+    bikes: list[AggregateBucket],
+    rows: list[tuple],
+    stats: dict,
+    race: dict,
+    period: str,
+    until: date,
+    covered: date | None,
+    everything: str,
+    importing: bool,
+) -> list[dict]:
+    """The top of the dashboard for the month, the year and all time.
+
+    ``counted`` are the buckets the totals count. January's year is the one
+    that just ended, as on the Race tab: this one would only repeat the month.
+    ``others`` are the accounts the totals count besides the bank cards, whose
+    rides are known up to their last upload (``bank_days``). The month counts
+    up to ``until``; the year goes on to ``covered``, the last day the data
+    covers, which for someone who has stopped riding is months later.
+    ``everything`` is the category that lists all the rides counted.
     """
-    month_start = date.fromisoformat(f"{period}-01")
-    month_end = until or (month_start + timedelta(days=32)).replace(day=1)
-    year_start = month_start.replace(month=1)
-    rides = ql.rides(
-        accounts,
-        RideFilter(start=year_start.replace(year=year_start.year - 1), end=month_end),
-        limit=100_000,
-    )
-    return (
-        transfer_savings(rides, month_start, month_end),
-        transfer_savings(rides, year_start, month_end),
-    )
+    first = min(b.period for b in counted if b.count or b.total_fare)
+    january = period.endswith("-01")
+    year = str(int(period[:4]) - january)
+    year_start = date(int(year), 1, 1)
+    next_year = date(int(year) + 1, 1, 1)
+    year_end = next_year if january else until
+    if covered:
+        year_end = min(max(year_end, covered + timedelta(days=1)), next_year)
+    rides = ql.rides(accounts, RideFilter(end=until), limit=1_000_000)
+
+    def view(key: str, label: str, prefix: str, start: date, end: date) -> dict:
+        mine = [b for b in counted if b.period.startswith(prefix)]
+        by_mode: Counter[str] = Counter()
+        for b in mine:
+            by_mode[b.category] += b.count
+        mode, count = by_mode.most_common(1)[0] if by_mode else ("N/A", 0)
+        return {
+            "key": key,
+            "label": label,
+            # The rides list's filter: nothing for all time.
+            "period": {"period": prefix} if prefix else {},
+            # The rides behind its totals. Unfiltered, the list is only the
+            # latest few.
+            "all": {"period": prefix} if prefix else {"category": everything},
+            "share": f"rides:{prefix or ALL_TIME}",
+            "so_far": stats["so_far"] if key == "month" else False,
+            "rides": sum(b.count for b in mine),
+            "spent": round(sum(b.total_fare for b in mine)),
+            "mode": mode,
+            "mode_rides": count,
+            "route": top_route(rows, prefix),
+            "route_year": prefix[:4],
+            "bike": _bike_totals(bikes, prefix),
+            "bike_before": None,
+            "saved": transfer_savings(rides, start, end),
+            "race": None,
+            "ride_diff": None,
+            "cost_diff": None,
+            "since": None,
+        }
+
+    month_name = datetime.strptime(period, "%Y-%m").strftime("%B")
+    month = view("month", month_name, period, date.fromisoformat(f"{period}-01"), until)
+    month["rides"] = stats["trips_this_month"]
+    month["spent"] = round(stats["cost_this_month"])
+    if stats["previous"] and first != period:  # a first month has nothing before it
+        month["ride_diff"] = _signed(stats["trip_diff"], stats["trip_diff_text"])
+        month["cost_diff"] = _signed(stats["cost_diff"], stats["cost_diff_text"])
+        month["against"] = stats["previous_short"]
+    if not month["bike"]:
+        last_month = date.fromisoformat(f"{period}-01") - timedelta(days=1)
+        if before := _bike_totals(bikes, f"{last_month:%Y-%m}"):
+            month["bike_before"] = f"{before[0]:,} in {last_month:%B}"
+    if race["headline"] and race["headline"].live:
+        month["race"] = race["headline"]
+
+    views = [month]
+    if first <= f"{year}-12" and first != period:
+        this = view("year", year, year, year_start, year_end)
+        this["so_far"] = covered is not None and year_end < next_year
+        this["race"] = race["places"].get(year)
+        last_year = str(int(year) - 1)
+        if first <= f"{last_year}-01" and not importing:
+            # The same days last year, or all of it.
+            last = year_end - timedelta(days=1)
+            groups = [(others, last)] if others else []
+            groups += [([a], min(day, last)) for a, day in bank_days.items()]
+            then = ql.totals_by_group(
+                [
+                    (group, date(int(last_year), 1, 1), _year_before(day, year_start))
+                    for group, day in groups
+                ]
+            )
+            this["ride_diff"] = this["rides"] - sum(n for n, _ in then)
+            this["cost_diff"] = this["spent"] - round(sum(cost for _, cost in then))
+            this["against"] = last_year
+        views.append(this)
+    if first < f"{year}-01":
+        ever = view(ALL_TIME, "All time", "", date.fromisoformat(f"{first}-01"), until)
+        ever["since"] = datetime.strptime(first, "%Y-%m").strftime("%b %Y")
+        views.append(ever)
+    return views
+
+
+def _year_before(covered: date, year_start: date) -> date:
+    """Where to cut the year before, exclusive, for a source covering this one
+    up to ``covered``: the same day, or nothing if it stops before this year."""
+    before = year_start.replace(year=year_start.year - 1)
+    if covered < year_start:
+        return before
+    if (covered.month, covered.day) == (2, 29):
+        return date(before.year, 3, 1)
+    return covered.replace(year=before.year) + timedelta(days=1)
+
+
+def _signed(diff: float, direction: str) -> int:
+    """``RiderSummary``'s difference as a number: up is positive."""
+    return round(diff) if direction == "more" else -round(diff)
 
 
 def _sources(

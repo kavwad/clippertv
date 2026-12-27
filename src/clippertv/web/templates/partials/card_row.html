@@ -3,6 +3,8 @@
     <div class="list-row-main">
         <form class="card-rename-form"
               hx-post="/settings/cards/{{ card.id }}/rename"
+              hx-trigger="submit, change"
+              hx-sync="this:drop"
               hx-target="#card-{{ card.id }}"
               hx-swap="outerHTML">
             <input type="text"

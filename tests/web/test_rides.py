@@ -1,9 +1,13 @@
 """The rides feed, tappable totals and the month-to-date headline."""
 
+from functools import partial
+
 import libsql
 import pytest
+from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 
+from clippertv.analytics.categories import kept_categories
 from clippertv.auth.crypto import CredentialEncryption
 from clippertv.data.db import Database
 from clippertv.data.migrate import migrate
@@ -106,11 +110,17 @@ def test_api_rides_filters(rider):
     at = client.get("/api/rides", params={"location": "16th St Mission"}).json()
     assert len(at["rides"]) == 2
     assert client.get("/api/rides", params={"period": "Nov"}).status_code == 400
+    # The last days there are: nothing comes after them.
+    for period in ("9999-12", "week:9999-12-31"):
+        assert client.get("/api/rides", params={"period": period}).status_code == 400
     assert client.get("/api/rides", params={"card": "999"}).status_code == 404
 
 
-def test_other_is_every_mode_the_charts_fold_away(store, rider):
-    store.update_display_categories(rider.id, ["BART"])
+def test_other_is_every_mode_the_charts_fold_away(rider, monkeypatch):
+    from clippertv.web import rides as rides_module
+
+    keep_one = partial(kept_categories, max_categories=1)
+    monkeypatch.setattr(rides_module, "kept_categories", keep_one)
     rides = (
         _client(rider).get("/api/rides", params={"category": "Other"}).json()["rides"]
     )
@@ -298,9 +308,9 @@ def test_chart_data_names_its_periods(rider):
 def test_headline_compares_month_to_date(rider):
     html = _client(rider).get("/").text
     # Data fetched Dec 6, so through Dec 5: 3 rides against 2 by Nov 5.
-    assert "December 2026" in html
+    assert ">December</button>" in html
     assert "rides so far" in html
-    assert "1 more vs. Nov" in html
+    assert ">1 vs. Nov</dd>" in html
     assert 'title="1 more than this point in November"' in html
     assert "Clipper rides through Dec 5" in html
     assert "updated-sources" not in html  # one source: nothing to list
@@ -314,8 +324,41 @@ def test_headline_uses_whole_months_once_the_data_moves_on(store):
     html = _client(user).get("/").text
     assert "November 2026" in html
     assert "so far" not in html
-    assert "Most ridden in November" in html
+    assert "data-show-view" not in html  # one month: nothing to switch to
     assert "Clipper rides through Nov 30" in html
+
+
+def test_the_top_switches_between_month_year_and_all_time(store):
+    user = store.create_user("switch@example.com")
+    store.set_clipper_credentials(user.id, "clipper@example.com", "pw")
+    store.discover_and_sync_cards(user.id, ["400"])
+    days = [
+        "2025-01-10",
+        "2025-12-04",
+        "2025-12-20",  # after this point last year
+        "2026-03-01",
+        "2026-11-02",
+        "2026-12-02",
+        "2026-12-04",
+    ]
+    rides = [
+        (str(n), f"{day}T09:00:00", "Muni", "Castro", None, 3.0)
+        for n, day in enumerate(days)
+    ]
+    _ingest(store, "400", rides, fetched="2026-12-06 16:00:00")
+    page = BeautifulSoup(_client(user).get("/").text, "html.parser")
+    buttons = page.select("[data-show-view]")
+    assert [b.text for b in buttons] == ["December", "2026", "All time"]
+    assert [b["aria-pressed"] for b in buttons] == ["true", "false", "false"]
+    totals = {t["data-view"]: t for t in page.select(".totals")}
+    assert [key for key, t in totals.items() if t.has_attr("hidden")] == ["year", "all"]
+    said = {k: " ".join(t.get_text(" ").split()) for k, t in totals.items()}
+    assert said["month"].startswith("2 rides so far")
+    assert "4 rides so far" in said["year"]
+    assert "2 vs. 2025" in said["year"]
+    assert "$12 spent so far" in said["year"]
+    assert "7 rides" in said["all"]
+    assert "Since Jan 2025" in said["all"]
 
 
 def test_headline_shows_transfer_savings(store):
@@ -333,7 +376,6 @@ def test_headline_shows_transfer_savings(store):
     assert '<span class="ledger-value is-ok">$3</span>' in html
     assert "<span>1 free</span></span>" in html
     assert "<span>0 reduced</span>" not in html
-    assert "$3 saved" in html
     assert "journey" not in html.lower().split("<section")[0]
 
 
