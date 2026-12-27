@@ -14,6 +14,7 @@ from clippertv.web.auth_routes import router as auth_router
 from clippertv.web.deps import read_over_http
 from clippertv.web.inbound import router as inbound_router
 from clippertv.web.race_routes import router as race_router
+from clippertv.web.recap import router as recap_router
 from clippertv.web.request_log import RequestLogMiddleware
 from clippertv.web.rides import router as rides_router
 from clippertv.web.routes import router
@@ -69,6 +70,7 @@ app.include_router(settings_router)
 app.include_router(router)
 app.include_router(rides_router)
 app.include_router(share_router)
+app.include_router(recap_router)
 app.include_router(inbound_router)
 
 

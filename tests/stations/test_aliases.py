@@ -1,5 +1,7 @@
 """Clipper location strings against the checked-in station files."""
 
+from datetime import date
+
 import pytest
 
 from clippertv.stations.aliases import ALIASES, Resolver, normalize
@@ -179,6 +181,31 @@ def test_golden_gate_route_code_names_the_end(resolver):
         "sfbayferry:7209",
         None,
     )
+
+
+@pytest.mark.parametrize(
+    ("location", "fare", "day", "ends"),
+    [
+        # Every boat has San Francisco at one end.
+        ("Larkspur Ferry Dock", 8.75, "2023-09-01", ("LFT", "SFFT")),
+        ("Angel Island", 1.0, "2025-04-01", ("AIFT", "SFFT")),
+        ("San Francisco - Sausalito", 8.5, "2026-11-01", ("SFFT", "SFT")),
+        # From there, some fares are only one route's, that year.
+        ("San Francisco Ferry Dock", 9.5, "2026-11-01", ("SFFT", "LFT")),
+        ("San Francisco Ferry Dock", 9.75, "2026-06-30", ("SFFT", "AIFT")),
+        ("San Francisco Ferry Dock", 9.5, "2026-06-30", ("SFFT", None)),
+        ("San Francisco Ferry Dock", 9.5, "2025-04-01", ("SFFT", None)),
+        ("San Francisco Ferry Dock", 9.5, "2027-07-01", ("SFFT", None)),
+        # Sausalito or Tiburon.
+        ("San Francisco Ferry Dock", 8.5, "2026-11-01", ("SFFT", None)),
+        ("San Francisco - Nowhere", 9.5, "2026-11-01", (None, None)),
+        ("Nowhere", 9.5, "2026-11-01", (None, None)),
+    ],
+)
+def test_golden_gate_ends_without_a_code(resolver, location, fare, day, ends):
+    assert resolver.pair(
+        "Golden Gate Ferry", location, None, None, fare, date.fromisoformat(day)
+    ) == tuple(e and f"ggferry:{e}" for e in ends)
 
 
 def test_ferries_keep_to_their_own_terminals(resolver):

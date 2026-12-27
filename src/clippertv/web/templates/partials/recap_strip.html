@@ -1,0 +1,18 @@
+{# The way in to last year's season recap (web/recap.py), until it's closed. #}
+<div id="recap" class="banners">
+{%- if recap_year %}
+<aside class="news is-recap" style="--news: #0b202b" aria-label="Season recap">
+    <span class="news-stub">{{ recap_year }}</span>
+    <div class="news-body">
+        <p class="news-title"><a class="cell-link" href="/recap/{{ recap_year }}">Previously on ClipperTV</a></p>
+        <p class="news-detail">Your season recap</p>
+    </div>
+    <div class="news-actions">
+        <form hx-post="/news/seen" hx-target="closest .news" hx-swap="delete">
+            <input type="hidden" name="keys" value="recap:{{ recap_year }}">
+            <button type="submit" class="news-close" aria-label="Dismiss" title="Dismiss"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+        </form>
+    </div>
+</aside>
+{% endif -%}
+</div>
