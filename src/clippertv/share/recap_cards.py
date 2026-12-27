@@ -880,7 +880,6 @@ def _transfers(savings) -> str:
 
 _PLACES = ("FIRST", "SECOND", "THIRD", "FOURTH", "FIFTH", "SIXTH", "SEVENTH")
 _MAX_LANES = 6
-RIVAL_GOLD = "#FDB813"  # one of the friends' colors (web/rider_colors.py)
 
 
 def _lifted(color: str) -> str:
@@ -916,9 +915,8 @@ def _race(r: Recap) -> Card:
     for i, row in enumerate(lanes):
         y = 850 + i * pitch
         end = start + (finish - start) * row.rides / most
-        # Gold is the rider's own.
-        theirs = MINT if row.color == RIVAL_GOLD else _lifted(row.color)
-        color, ink = (GOLD, GOLD) if row.me else (theirs, CREAM)
+        # Gold is the rider's own, as on the Race tab.
+        color, ink = (GOLD, GOLD) if row.me else (_lifted(row.color), CREAM)
         rides = f"{row.rides:,}"
         room = IN - _wide(rides, 64) - 40
         name = "YOU" if row.me else row.name.upper()

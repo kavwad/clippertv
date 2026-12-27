@@ -625,7 +625,7 @@ def get_comparison_data(
     if (transit.viewer_rode or bike.viewer_rode) and not (transit.own or bike.own):
         # Their first month isn't over: there is nothing to compare yet.
         return {**nothing, "bike": nothing, "friends": True}
-    colors = _race_colors(transit.counts, bike.counts)
+    colors = _race_colors(user, transit.counts, bike.counts)
     return {
         **_race_chart(transit, viewer_window(transit.own, bike.own), colors),
         "bike": _race_chart(bike, viewer_window(bike.own, transit.own), colors),
@@ -633,9 +633,13 @@ def get_comparison_data(
     }
 
 
-def _race_colors(*races: Iterable[str]) -> dict[str, str]:
-    """A color for everyone in these races, the same one in each."""
-    names = dict.fromkeys(name for race in races for name in race)
+def _race_colors(user: User, *races: Iterable[str]) -> dict[str, str]:
+    """A color for everyone in these races, the same one in each.
+
+    The first is the viewer's, even when they aren't in the first race.
+    """
+    own = _rider_label(user, {})
+    names = dict.fromkeys([own, *(name for race in races for name in race)])
     return {name: rider_color(i) for i, name in enumerate(names)}
 
 
@@ -732,7 +736,7 @@ def _racers(
     start = (today - timedelta(days=CURRENT_DAYS)).replace(day=1)
     daily = ql.daily_rides_by_card(accounts, start)
     races = [_people_racing(people, lyft=kind) for kind in (False, True)]
-    colors = _race_colors(*races)
+    colors = _race_colors(user, *races)
     racers = []
     for name, (person, cards) in races[lyft].items():
         if import_state(person):
