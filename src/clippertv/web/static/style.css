@@ -4218,6 +4218,11 @@ table:not(.show-all):not(.only-new) .row-more,
     text-decoration: none;
 }
 
+/* All time's line is short enough for one line on any phone. */
+.race-link[data-open-race="all"] {
+    white-space: nowrap;
+}
+
 .race-link:focus-visible {
     outline: 2px solid var(--clipper);
     outline-offset: 3px;
@@ -4351,6 +4356,14 @@ table:not(.show-all):not(.only-new) .row-more,
 
 .race-invite {
     margin-top: 16px;
+}
+
+.months-won {
+    margin-top: 14px;
+}
+
+.months-won span {
+    white-space: nowrap; /* a name stays with its count */
 }
 
 .race-won {

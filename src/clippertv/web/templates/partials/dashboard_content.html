@@ -1,5 +1,5 @@
 {% from "partials/_share.html" import share_icon %}
-{% from "partials/_race.html" import invite_link, place_tag, race_link %}
+{% from "partials/_race.html" import all_time_line, all_time_words, invite_link, place_tag, race_link %}
 <div id="freshness" hidden data-version="{{ version }}" data-pending="{{ 1 if pending else '' }}" data-import="{{ import_state or '' }}" data-back-to="{{ back_to or '' }}" data-banners="{{ banners }}"></div>
 {% if stats is none %}
 {% include "partials/welcome.html" %}
@@ -74,6 +74,8 @@
             {{ delta(view, view.ride_diff) }}
             {% if view.race %}
             <dd class="totals-note race-line">{% call race_link(view.key, view.race.place ~ ", " ~ view.race.gap) %}{{ place_tag(view.race) }}<span><u>{{ view.race.gap }}</u></span>{% endcall %}</dd>
+            {% elif view.led %}
+            <dd class="totals-note race-line">{% call race_link("all", all_time_words(view.led)) %}{{ all_time_line(view.led, stats.year) }}{% endcall %}</dd>
             {% endif %}
         </div>
         <div>

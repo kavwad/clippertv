@@ -6,7 +6,7 @@ import dataclasses
 import hashlib
 import json
 from collections import Counter, defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Literal
 
@@ -38,6 +38,7 @@ from clippertv.analytics.standings import (
     CURRENT_DAYS,
     Racer,
     Standing,
+    all_time,
     headline_period,
     live_month,
     passes,
@@ -644,7 +645,7 @@ def _standings(
     people: list[tuple[User, list[ClipperCard]]],
     ql: QueryLayer,
     current_period: str,
-    months: Iterable[str],
+    months: Sequence[str],
     lyft: bool,
 ) -> dict:
     """Where the rider stands among friends, for each spot that says so.
@@ -662,6 +663,7 @@ def _standings(
         "headline": None,
         "year": None,
         "boards": [],
+        "all_time": None,
         "passes": [],
         "won": None,
     }
@@ -689,6 +691,9 @@ def _standings(
     year = int(current_period[:4]) - current_period.endswith("-01")
     race["headline"] = headline
     race["year"] = race["places"].get(current_period[:4])
+    # Like the switch at the top: not for someone with nothing before this year.
+    if min(months) < str(year):
+        race["all_time"] = all_time(s for p, s in race["places"].items() if len(p) == 7)
     race["passes"] = passes(racers, today)
     last_month = race["places"].get(f"{today.replace(day=1) - timedelta(days=1):%Y-%m}")
     race["won"] = last_month if last_month and last_month.won else None
@@ -1110,6 +1115,7 @@ def _top_views(
         views.append(this)
     if first < f"{year}-01":
         ever = view(ALL_TIME, "All time", "", date.fromisoformat(f"{first}-01"), until)
+        ever["led"] = race["all_time"]
         ever["since"] = datetime.strptime(first, "%Y-%m").strftime("%b %Y")
         views.append(ever)
     return views

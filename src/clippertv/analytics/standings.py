@@ -8,7 +8,8 @@ sit out until theirs are.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections import Counter
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
@@ -81,6 +82,24 @@ class Standing:
         """Whether the period is over and the viewer finished first, alone."""
         firsts = sum(row.place == "1st" for row in self.rows)
         return self.first and firsts == 1 and not self.live
+
+
+@dataclass(frozen=True)
+class Leader:
+    """How many months someone was in first place."""
+
+    name: str
+    months: int
+    me: bool
+
+
+@dataclass(frozen=True)
+class AllTime:
+    """Months in first place, over all the finished ones."""
+
+    leaders: list[Leader]  # most months first: the viewer, and whoever ever led
+    months: int  # the viewer's in first place, ties included
+    best: Standing  # the viewer's best finish, the latest of them
 
 
 @dataclass(frozen=True)
@@ -198,6 +217,28 @@ def standing(racers: Sequence[Racer], period: str, today: date) -> Standing | No
         place=next(row.place for row in rows if row.me),
         gap=_gap(rows),
         sitting_out=[r.name for r in racers if r not in entered] if live else [],
+    )
+
+
+def all_time(months: Iterable[Standing]) -> AllTime | None:
+    """How often each person led, over the finished ones of ``months``.
+
+    Every month ranks only the people whose data covers it, so nobody is
+    behind for months we don't have. People tied for first both led.
+    """
+    done = sorted((m for m in months if not m.live), key=lambda m: m.period)
+    if not done:
+        return None
+    led = Counter(r.name for m in done for r in m.rows if r.place == "1st")
+    me = next(row.name for row in done[-1].rows if row.me)
+    leaders = [Leader(name, led[name], name == me) for name in {me, *led}]
+    leaders.sort(key=lambda r: (-r.months, not r.me, r.name))
+    # The latest of their best: min keeps the first it meets.
+    best = min(reversed(done), key=lambda m: int(m.place[:-2]))
+    return AllTime(
+        leaders=leaders,
+        months=led[me],
+        best=best,
     )
 
 
