@@ -3,7 +3,17 @@
 <span class="place">{{ standing.place }}</span>
 {%- endmacro %}
 
-{# A link to the Race tab, open at one of its boards: "month" or "year". #}
+{# All time: the months they won (or tied), or else their best finish (AllTime). #}
+{% macro all_time_line(led, year) -%}
+{% if led.months %}<span class="place">{{ led.months }}</span><span><u>{{ "month" if led.months == 1 else "months" }} won</u></span>
+{%- else %}<span>Best:</span>{{ place_tag(led.best) }}<span><u>in {{ month_name(led.best.period)[:3] }}{% if led.best.period[:4] != year %} {{ led.best.period[:4] }}{% endif %}</u></span>{% endif %}
+{%- endmacro %}
+
+{% macro all_time_words(led) -%}
+{% if led.months %}{{ led.months }} {{ "month" if led.months == 1 else "months" }} won{% else %}Best: {{ led.best.place }} in {{ month_name(led.best.period) }} {{ led.best.period[:4] }}{% endif %}
+{%- endmacro %}
+
+{# A link to the Race tab, open at one of its boards: "month", "year" or "all". #}
 {% macro race_link(board, label) -%}
 <button type="button" class="race-link" data-open-race="{{ board }}" aria-label="{{ label }}">{{ caller() }}</button>
 {%- endmacro %}

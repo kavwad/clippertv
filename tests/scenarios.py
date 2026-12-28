@@ -566,7 +566,12 @@ def _(w: World) -> User:
     return user
 
 
-@scenario("winning", "First of three", shows=("1st", "ahead of"))
+@scenario(
+    "winning",
+    "First of three",
+    shows=("1st", "ahead of", "months won"),
+    page=("Months won: you",),
+)
 def _(w: World) -> User:
     user = _regular(w)
     maya, theo = w.rider("Maya"), w.rider("Theo")
@@ -598,6 +603,20 @@ def _(w: World) -> User:
 def _(w: World) -> User:
     user = _regular(w)
     w.race(user, w.rider("Maya", imported=False))
+    return user
+
+
+@scenario(
+    "never-first",
+    "Always behind: all time shows their best finish",
+    shows=("Best:",),
+)
+def _(w: World) -> User:
+    user = _regular(w)
+    maya, theo = w.rider("Maya"), w.rider("Theo")
+    w.rides(maya, date(2024, 9, 3), date(2026, 12, 26), 1)
+    w.rides(theo, date(2025, 9, 1), date(2026, 12, 26), 1)
+    w.race(user, maya, theo)
     return user
 
 
