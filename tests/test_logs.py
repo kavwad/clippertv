@@ -191,6 +191,16 @@ def test_an_ok_event_with_an_error_inside_pages(pages):
     assert '"alerts": [\n  "spawn.failed"\n ]' in page["text"]
 
 
+def test_an_error_deep_inside_pages_through_the_outermost_event(pages):
+    with logs.event("ingest.cron"), logs.event("ingest.run"):
+        for _ in range(2):
+            with logs.event("ingest.user"):
+                logs.error("clipper.day_full", day="2026-12-01")
+    [page] = pages
+    assert '"event": "ingest.cron"' in page["text"]
+    assert page["text"].count("clipper.day_full") == 1
+
+
 def test_the_same_error_pages_once_an_hour(pages):
     from clippertv import paging
 

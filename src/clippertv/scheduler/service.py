@@ -55,15 +55,19 @@ HISTORY_START = date(2023, 1, 1)
 # extra tries are in first_import.py.
 EMPTY_HISTORY_DAYS = 14
 
-# Seconds (jittered) between one account's CSV chunks. A first import asks for
-# ~48 thirty-day chunks; spacing them keeps the load on Clipper gentle.
+# Seconds (jittered) between one account's CSV chunks, to go easy on Clipper.
 CHUNK_SPACING_SECONDS = 2.0
+
+# A first import asks for about three months at a time (the newest month on its
+# own): 17 requests back to 2023, instead of 48 by the month. A rider with
+# 100 rides or more in three months takes a few more (clipper.ROW_CAP).
+FIRST_IMPORT_CHUNK_DAYS = 91
 
 # During a first import (newest month first), rebuild the derived tables after
 # these chunks and then every ``REBUILD_EVERY`` chunks, so the dashboard fills
 # in while the older months are still downloading. A rebuild takes seconds.
 EARLY_REBUILDS = (1, 3)
-REBUILD_EVERY = 6
+REBUILD_EVERY = 3
 
 
 # Order history unread for this long while rides keep coming needs a look.
@@ -478,7 +482,12 @@ def _fetch(
             # Before any rides, so a card shows up even if none have come yet.
             store.sync_listed_cards(user.id, session.cards)
         chunks = iter_transactions(
-            session, start, today.isoformat(), pause=chunk_pause, newest_first=first
+            session,
+            start,
+            today.isoformat(),
+            pause=chunk_pause,
+            newest_first=first,
+            chunk_days=FIRST_IMPORT_CHUNK_DAYS if first else 30,
         )
         for n, text in enumerate(chunks, start=1):
             if not still_connected():

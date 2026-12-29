@@ -238,7 +238,7 @@ def test_cli_exit_code_failure(mock_run):
 def test_store_failure_fails_only_that_account(
     mock_build, mock_login, mock_download, mock_db, _no_run_log
 ):
-    """A database error while storing fails one account, not the whole run."""
+    """An unknown file or a database error fails one account, not the run."""
     store = _mock_user_store()
     other = User(
         id="user-2",
@@ -267,7 +267,8 @@ def test_store_failure_fails_only_that_account(
 
     results = run_ingestion(days=30)
 
-    assert [r.error for r in results] == [None, None]
+    assert results[0].error and "ride history has no" in results[0].error
+    assert results[1].error is None
     assert [r.new_rows for r in results] == [0, 1]
 
     mock_download.side_effect = [
@@ -596,6 +597,7 @@ def test_first_import_reaches_back_to_history_start(
 
     assert mock_download.call_args.args[1] == HISTORY_START.isoformat()
     assert mock_download.call_args.kwargs["pause"] > 0
+    assert mock_download.call_args.kwargs["chunk_days"] > 30
 
 
 @pytest.mark.parametrize(

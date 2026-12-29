@@ -218,9 +218,21 @@ def event(name: str, **fields: Any) -> Generator[Event]:
         ev["duration_ms"] = round((time.perf_counter() - start) * 1000, 1)
         error = ev["outcome"] == "error"
         _emit(dict(ev), error=error)
-        # Only the outermost event pages, so one incident is one page.
-        if (error or "alerts" in ev) and _current.get() is None:
+        # Only the outermost event pages, so one incident is one page: an inner
+        # one hands its alerts to the event around it.
+        outer = _current.get()
+        if outer is not None:
+            for alert in ev.get("alerts", []):
+                _alert(outer, alert)
+        elif error or "alerts" in ev:
             _page(dict(ev))
+
+
+def _alert(ev: Event, name: str) -> None:
+    """Mark an event so the outermost one pages, once per kind of alert."""
+    alerts = ev.setdefault("alerts", [])
+    if name not in alerts:
+        alerts.append(name)
 
 
 def current() -> Event | None:
@@ -250,8 +262,9 @@ def info(name: str, **fields: Any) -> None:
 def error(name: str, exc: BaseException | None = None, **fields: Any) -> None:
     """A one-off error event: something went wrong beside the work itself.
 
-    Inside an open event, that event is marked (``alerts``) so it pages when
-    it ends even if its own work succeeded; outside one, this pages itself.
+    Inside an open event, that event and those around it are marked
+    (``alerts``), so the outermost pages when it ends even if its own work
+    succeeded; outside one, this pages itself.
     """
     if exc is not None:
         fields["error"] = _error_fields(exc)
@@ -259,7 +272,7 @@ def error(name: str, exc: BaseException | None = None, **fields: Any) -> None:
     _emit(line, error=True)
     ev = _current.get()
     if ev is not None:
-        ev.setdefault("alerts", []).append(name)
+        _alert(ev, name)
     else:
         _page(line)
 
