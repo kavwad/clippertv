@@ -100,3 +100,13 @@ def is_cash(product: str) -> bool:
 def is_pass(product: str) -> bool:
     """Whether a product is a pass, going by its name."""
     return not is_cash(product) and bool(_PASS_WORDS.search(product))
+
+
+# Orders that move what a card already has, or cost nothing. A pass moved to a
+# new card was paid for once.
+_NOT_SALES = {"transfer", "conversion", "issue virtual card", "autoloadenrollment"}
+
+
+def is_sale(order_type: str) -> bool:
+    """Whether an order of this type can be something bought (or refunded)."""
+    return order_type.casefold() not in _NOT_SALES

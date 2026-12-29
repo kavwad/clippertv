@@ -102,6 +102,17 @@ def test_an_unknown_order_format_is_an_error():
         parse_orders('"ACCOUNT NUMBER","ORDER #","AMOUNT","PRODUCTS"\n')
 
 
+def test_moving_a_card_to_clippers_new_system_is_nothing_new_to_check():
+    db = Database(lambda: libsql.connect(":memory:"))
+    migrate(db.conn)
+    moved = order_row(
+        kind="Conversion",
+        products="LegacyConversionFee; Open Transit Regular; Cash Value; ",
+    )
+    stored = store_orders(db, parse_orders(HEADER + moved))
+    assert (stored.new, stored.first_sightings) == (1, [])
+
+
 def test_orders_are_stored_once_and_corrected_without_payment_details():
     db = Database(lambda: libsql.connect(":memory:"))
     migrate(db.conn)

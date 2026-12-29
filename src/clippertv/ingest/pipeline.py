@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from clippertv.data.db import Database, insert_rows
-from clippertv.derive.passes import is_cash, ordered_products
+from clippertv.derive.passes import is_cash, is_sale, ordered_products
 from clippertv.ingest.clipper import CsvRide, Order
 
 _COLUMNS = (
@@ -204,7 +204,8 @@ def store_orders(db: Database, orders: Sequence[Order]) -> OrdersResult:
             {
                 row[4]
                 for row in new
-                if not all(is_cash(p) for p in ordered_products(row[4]))
+                if is_sale(row[3])
+                and not all(is_cash(p) for p in ordered_products(row[4]))
             },
             "raw_orders",
         )
