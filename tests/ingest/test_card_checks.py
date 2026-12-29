@@ -19,36 +19,72 @@ from clippertv.ingest.card_checks import (
 
 JAN_1, JAN_10, JAN_31 = date(2026, 1, 1), date(2026, 1, 10), date(2026, 1, 31)
 TODAY = date(2026, 2, 1)
-TOMORROW = date(2026, 2, 2)
+
+
+def rides(start: date, end: date, *cards: str) -> Answer:
+    """What Clipper sent for some days: rides on these cards, or none at all."""
+    return Answer(start, end, frozenset(cards))
+
+
+def after(days: int) -> date:
+    return TODAY + timedelta(days=days)
 
 
 def test_days_never_asked_for_are_gaps():
-    checks = add_answers([], [Answer(JAN_10, JAN_31, 5)], JAN_31, TODAY)
+    checks = add_answers([], [rides(JAN_10, JAN_31, "1")], "1", JAN_31, TODAY)
     assert checks == [Check(JAN_10, JAN_31)]
     assert gaps([checks], JAN_1, JAN_31, TODAY) == [(JAN_1, date(2026, 1, 9))]
 
 
-def test_an_empty_answer_is_believed_the_second_day_it_comes():
-    empty = Answer(JAN_1, JAN_31, 0)
-    once = add_answers([], [empty], JAN_31, TODAY)
-    # Asking again the same day proves nothing, and isn't due either.
-    assert add_answers(once, [empty], JAN_31, TODAY) == once
-    assert gaps([once], JAN_1, JAN_31, TODAY) == []
-    assert gaps([once], JAN_1, JAN_31, TOMORROW) == [(JAN_1, JAN_31)]
+def test_an_empty_answer_is_asked_for_again_over_a_month():
+    empty = rides(JAN_1, JAN_31)
+    checks: list[Check] = []
+    asked = []
+    for day in range(100):
+        if gaps([checks], JAN_1, JAN_31, after(day)):
+            checks = add_answers(checks, [empty], "1", JAN_31, after(day))
+            asked.append(day)
+    assert asked == [0, 1, 15, 29]
 
-    twice = add_answers(once, [empty], JAN_31, TOMORROW)
-    assert gaps([twice], JAN_1, JAN_31, TOMORROW + timedelta(days=9)) == []
+
+def test_asking_again_too_soon_does_not_count():
+    empty = rides(JAN_1, JAN_31)
+    once = add_answers([], [empty], "1", JAN_31, TODAY)
+    assert add_answers(once, [empty], "1", JAN_31, TODAY) == once
+    twice = add_answers(once, [empty], "1", JAN_31, after(1))
+    assert twice != once
+    assert add_answers(twice, [empty], "1", JAN_31, after(2)) == twice
+
+
+def test_the_usual_runs_settle_days_without_rides():
+    """Someone who rarely rides costs no more requests than anyone else."""
+    checks = [Check(date(2023, 1, 1), after(-30))]
+    for n in range(-20, 100):
+        today = after(n)
+        back = 65 if today.weekday() == 0 else 7
+        window = rides(today - timedelta(days=back), today)
+        yesterday = today - timedelta(days=1)
+        checks = add_answers(checks, [window], "1", yesterday, today)
+        first = date(2023, 1, 1) if n > -10 else yesterday
+        if n > 60:
+            assert gaps([checks], first, yesterday, today) == []
 
 
 def test_rides_settle_a_day_for_good():
-    empty, rides = Answer(JAN_1, JAN_31, 0), Answer(JAN_1, JAN_31, 3)
-    checks = add_answers([], [empty, rides], JAN_31, TODAY)
+    empty, some = rides(JAN_1, JAN_31), rides(JAN_1, JAN_31, "1")
+    checks = add_answers([], [empty, some], "1", JAN_31, TODAY)
     assert checks == [Check(JAN_1, JAN_31)]
-    assert add_answers(checks, [empty], JAN_31, TOMORROW) == checks
+    assert add_answers(checks, [empty], "1", JAN_31, after(1)) == checks
+
+
+def test_another_cards_rides_settle_nothing():
+    answer = rides(JAN_1, JAN_31, "1")
+    checks = add_answers([], [answer], "2", JAN_31, TODAY)
+    assert gaps([checks], JAN_1, JAN_31, after(1)) == [(JAN_1, JAN_31)]
 
 
 def test_days_still_under_way_are_left_out():
-    checks = add_answers([], [Answer(JAN_1, TODAY, 3)], JAN_31, TODAY)
+    checks = add_answers([], [rides(JAN_1, TODAY, "1")], "1", JAN_31, TODAY)
     assert checks == [Check(JAN_1, JAN_31)]
 
 
@@ -77,8 +113,8 @@ def db():
 
 
 def test_answers_are_kept_for_every_card_and_join_up(db):
-    record_answers(db, ["1", "2"], [Answer(JAN_1, JAN_10, 4)], JAN_31, TODAY)
-    record_answers(db, ["1"], [Answer(JAN_10, JAN_31, 1)], JAN_31, TODAY)
+    record_answers(db, ["1", "2"], [rides(JAN_1, JAN_10, "1", "2")], JAN_31, TODAY)
+    record_answers(db, ["1"], [rides(JAN_10, JAN_31, "1")], JAN_31, TODAY)
     assert load_checks(db, ["1", "2", "3"]) == {
         "1": [Check(JAN_1, JAN_31)],
         "2": [Check(JAN_1, JAN_10)],
@@ -87,7 +123,7 @@ def test_answers_are_kept_for_every_card_and_join_up(db):
 
 
 def test_an_unchanged_answer_writes_nothing(db, monkeypatch):
-    answers = [Answer(JAN_1, JAN_10, 0), Answer(date(2026, 1, 11), JAN_31, 2)]
+    answers = [rides(JAN_1, JAN_10), rides(date(2026, 1, 11), JAN_31, "1")]
     record_answers(db, ["1"], answers, JAN_31, TODAY)
     before = load_checks(db, ["1"])
     written = []

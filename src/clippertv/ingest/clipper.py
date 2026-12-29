@@ -586,7 +586,8 @@ def iter_transactions(
     newest_first: bool = False,
     chunk_days: int = 30,
     history: str = "trip",
-    on_answer: Callable[[date, date, int], None] | None = None,
+    on_answer: Callable[[date, date, str], None] | None = None,
+    skip_failed: Callable[[date, date, Exception], bool] | None = None,
 ) -> Iterator[str]:
     """Download ride (or order) history between two dates, one CSV text per chunk.
 
@@ -599,8 +600,9 @@ def iter_transactions(
     A chunk that comes back full (``ROW_CAP``) may be missing its oldest rows,
     so its two halves are asked for instead, and theirs if they're full too.
 
-    ``on_answer`` is told each window's first and last day and how many rows
-    came back, empty ones included, before its text is yielded.
+    ``on_answer`` is told each window's first and last day and its text,
+    empty ones included, before the text is yielded. ``skip_failed`` is asked
+    whether to go on without a window Clipper or the network failed.
     """
     if newest_first:
         chunks = _chunks(start_date, end_date, chunk_days)
@@ -614,9 +616,14 @@ def iter_transactions(
             time.sleep(random.uniform(pause / 2, pause * 1.5))
         asked = True
         logs.incr("clipper.chunks" if history == "trip" else "orders.chunks")
-        text = download_csv(session, chunk_start, chunk_end, history=history)
-        rows = _row_count(text)
-        if rows >= ROW_CAP:
+        try:
+            text = download_csv(session, chunk_start, chunk_end, history=history)
+        except (ClipperUnavailable, requests.RequestException) as e:
+            window = (date.fromisoformat(chunk_start), date.fromisoformat(chunk_end))
+            if skip_failed and skip_failed(*window, e):
+                continue
+            raise
+        if _row_count(text) >= ROW_CAP:
             if chunk_start < chunk_end:
                 logs.incr("clipper.chunks_split")
                 first, last = map(date.fromisoformat, (chunk_start, chunk_end))
@@ -628,7 +635,7 @@ def iter_transactions(
             logs.error("clipper.day_full", history=history, day=chunk_start)
         if on_answer:
             on_answer(
-                date.fromisoformat(chunk_start), date.fromisoformat(chunk_end), rows
+                date.fromisoformat(chunk_start), date.fromisoformat(chunk_end), text
             )
         if text:
             yield text

@@ -4,9 +4,9 @@ CREATE TABLE card_checks (
     account_number  TEXT NOT NULL,
     start_date      TEXT NOT NULL,
     end_date        TEXT NOT NULL,             -- inclusive
-    -- 0: rides came back. 1: nothing did, so it's asked for once more on a
-    -- later day. 2: nothing twice, taken as no rides.
+    -- 0: this card's rides came back. Otherwise, how many times none did; it's
+    -- asked for again later until there have been enough (card_checks.py).
     blanks          INTEGER NOT NULL,
-    last_blank      TEXT,                      -- when, while blanks is 1
+    last_blank      TEXT,                      -- when, while it is still to be asked for
     PRIMARY KEY (account_number, start_date)
 );

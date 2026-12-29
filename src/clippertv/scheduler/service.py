@@ -77,10 +77,17 @@ FIRST_IMPORT_CHUNK_DAYS = 91
 EARLY_REBUILDS = (1, 3)
 REBUILD_EVERY = 3
 
+# Stretches a first import may leave for later runs when Clipper fails them.
+MAX_SKIPPED = 3
+
 # After its regular fetch, a run asks for up to this many windows of history a
 # card has no answer for (card_checks.py), newest first: back to 2023 in 3 runs.
 GAP_WINDOWS = 6
 GAP_WINDOW_DAYS = 92
+# The whole run spends at most about this long on gaps, so a slow Clipper can't
+# keep the other riders' new rides, or the rebuild, from happening before Modal
+# ends the job (an hour).
+GAP_SECONDS = 900
 
 # Order history unread for this long while rides keep coming needs a look.
 ORDERS_STALE = timedelta(days=7)
@@ -96,8 +103,10 @@ class _StoreFailed(Exception):
 REAUTH_AFTER_FAILURES = 3
 
 # After the first pass, accounts that failed on Clipper's side get one more
-# try this long after, so a short outage doesn't cost a day.
+# try this long after, so a short outage doesn't cost a day. Not when the first
+# pass took this long already: Clipper is timing out, and Modal's hour is limited.
 RETRY_AFTER_SECONDS = 120
+RETRY_WITHIN_SECONDS = 1200
 
 
 @dataclass
@@ -333,6 +342,8 @@ def _run(
         return []
 
     today = date.today()
+    began = time.monotonic()
+    gap_time = _GapTime(GAP_SECONDS)
     by_user: dict[str, IngestionResult] = {}
     for i, user in enumerate(users):
         if i and pause:
@@ -346,12 +357,14 @@ def _run(
             dry_run,
             chunk_pause=chunk_pause,
             whole_gap=whole_gap,
+            gap_time=gap_time,
         )
 
     # One more try for accounts Clipper or the network let down. A second
     # failure isn't counted again: one bad morning is one failure.
     retry = [u for u in users if by_user[u.id].retryable]
-    if retry and retry_after >= 0:
+    quick = time.monotonic() - began < RETRY_WITHIN_SECONDS
+    if retry and retry_after >= 0 and quick:
         logs.annotate(retried_user_ids=[u.id for u in retry])
         time.sleep(retry_after)
         for user in retry:
@@ -364,6 +377,7 @@ def _run(
                 count=False,
                 chunk_pause=chunk_pause,
                 whole_gap=whole_gap,
+                gap_time=gap_time,
             )
             # Keep the first outcome only if Clipper failed the same way
             # again; success, or a different kind of error (our parse, the
@@ -390,6 +404,7 @@ def _fetch_user(
     count: bool = True,
     chunk_pause: float = 0.0,
     whole_gap: bool = False,
+    gap_time: _GapTime,
 ) -> IngestionResult:
     """Log in as one user, download their recent rides and store them.
 
@@ -401,7 +416,7 @@ def _fetch_user(
         "ingest.user", user_id=user.id, attempt=1 if count else 2, dry_run=dry_run
     ) as ev:
         result = _fetch(
-            store, user, today, days, dry_run, count, chunk_pause, whole_gap
+            store, user, today, days, dry_run, count, chunk_pause, whole_gap, gap_time
         )
         ev.update(
             rows={"seen": result.seen_rows, "new": result.new_rows},
@@ -422,6 +437,7 @@ def _fetch(
     count: bool,
     chunk_pause: float,
     whole_gap: bool,
+    gap_time: _GapTime,
 ) -> IngestionResult:
     result = IngestionResult(account=user.id, new_rows=0, user_id=user.id)
 
@@ -484,6 +500,26 @@ def _fetch(
     # from the present backwards while the rest downloads.
     stored = StoreResult()
     answers: list[Answer] = []
+    skipped: list[str] = []
+    answered_since_skip = False
+
+    def keep(start: date, end: date, text: str) -> None:
+        nonlocal answered_since_skip
+        answered_since_skip = True
+        note(start, end, text)
+
+    def skip_failed(start: date, end: date, exc: Exception) -> bool:
+        # One stretch Clipper can't serve would otherwise stop a first import at
+        # the same place every time. It stays a gap, asked for from the next run
+        # on. Two in a row, or the newest month, means Clipper is down.
+        nonlocal answered_since_skip
+        if not first or not answered_since_skip or len(skipped) == MAX_SKIPPED:
+            return False
+        answered_since_skip = False
+        skipped.append(f"{start} to {end}: {type(exc).__name__}: {exc}")
+        return True
+
+    note = _answers_into(answers)
     session = ClipperSession()
     try:
         began = time.perf_counter()
@@ -501,7 +537,9 @@ def _fetch(
             pause=chunk_pause,
             newest_first=first,
             chunk_days=FIRST_IMPORT_CHUNK_DAYS if first else 30,
-            on_answer=lambda *answer: answers.append(Answer(*answer)),
+            on_answer=keep,
+            # Only if we'd know to come back for it.
+            skip_failed=skip_failed if session.cards else None,
         )
         for n, text in enumerate(chunks, start=1):
             if not still_connected():
@@ -518,6 +556,8 @@ def _fetch(
         # What's left came back empty, so the check above hasn't run for it.
         if answers and still_connected():
             _record_answers(session, answers, today)
+        if skipped:
+            logs.annotate(skipped_windows=skipped)
     except _StoreFailed as e:
         # A bad CSV or a database error fails this account, not the run.
         return failed(str(e), auth=None, exc=e.__cause__ or e)
@@ -538,7 +578,9 @@ def _fetch(
 
     if not first and not whole_gap and still_connected():
         # Not when a rider is waiting on this run (whole_gap).
-        found = _fill_gaps(store, user, session, today, chunk_pause, still_connected)
+        found = _fill_gaps(
+            store, user, session, today, days, chunk_pause, still_connected, gap_time
+        )
         _add(stored, found)
     if still_connected():
         _read_card_types(store, user, session, again=days >= MAX_CATCHUP_DAYS)
@@ -552,6 +594,26 @@ def _fetch(
     result.new_operators = stored.new_operators
     result.new_passes = stored.new_passes
     return result
+
+
+@dataclass
+class _GapTime:
+    """Seconds a run has left for filling gaps, over all its riders."""
+
+    left: float
+
+
+def _answers_into(answers: list[Answer]) -> Callable[[date, date, str], None]:
+    """An ``on_answer`` that keeps each window and the cards with rides in it."""
+
+    def keep(start: date, end: date, text: str) -> None:
+        try:
+            cards = frozenset(ride.account_number for ride in parse_csv(text))
+        except ValueError:
+            return  # storing it says what's wrong
+        answers.append(Answer(start, end, cards))
+
+    return keep
 
 
 def _last_full_day() -> date:
@@ -584,14 +646,17 @@ def _fill_gaps(
     user: User,
     session: ClipperSession,
     today: date,
+    days: int,
     pause: float,
     still_connected: Callable[[], bool],
+    gap_time: _GapTime,
 ) -> StoreResult:
-    """Ask for days a card has no answer for, or only one empty one.
+    """Ask for days a card has no answer for, or too few empty ones to believe.
 
     The recent rides are already in, so a failure doesn't fail the fetch: what
     wasn't answered is still a gap on the next run. One window failing doesn't
     stop the others, or a range Clipper can't serve would block all before it.
+    Two in a row do: then it's Clipper, not the range.
     """
     from clippertv.data.db import get_database
 
@@ -606,8 +671,12 @@ def _fill_gaps(
     except Exception as e:
         logs.annotate(gaps={"errors": [f"{type(e).__name__}: {e}"]})
         return found
-    asking = windows(missing, GAP_WINDOW_DAYS, GAP_WINDOWS)
-    for start, end in asking:
+    asked = failed_in_a_row = 0
+    for start, end in windows(missing, GAP_WINDOW_DAYS, GAP_WINDOWS):
+        if gap_time.left <= 0 or failed_in_a_row == 2:
+            break
+        asked += 1
+        began = time.monotonic()
         if pause:
             time.sleep(random.uniform(pause / 2, pause * 1.5))
         answers: list[Answer] = []
@@ -618,7 +687,7 @@ def _fill_gaps(
                 end.isoformat(),
                 pause=pause,
                 chunk_days=GAP_WINDOW_DAYS,
-                on_answer=lambda *a, into=answers: into.append(Answer(*a)),
+                on_answer=_answers_into(answers),
             ):
                 if not still_connected():
                     return found
@@ -628,16 +697,24 @@ def _fill_gaps(
                 if not still_connected():
                     return found
                 _record_answers(session, answers, today)
+            failed_in_a_row = 0
         except ClipperAuthError as e:
             errors.append(f"{type(e).__name__}: {e}")
             break  # the session is gone: the rest would fail too
         except Exception as e:
             errors.append(f"{type(e).__name__}: {e}")
+            failed_in_a_row += 1
+        finally:
+            gap_time.left -= time.monotonic() - began
+    settled_in = user.news_from and (today - user.news_from.date()).days > 7
+    if errors and settled_in and days >= MAX_CATCHUP_DAYS:
+        # On the weekly run only: a stretch that keeps failing needs a look.
+        logs.error("history gap can't be filled", user_id=user.id, errors=errors)
     if missing:
         logs.annotate(
             gaps={
                 "days": sum((end - start).days + 1 for start, end in missing),
-                "windows_asked": len(asking),
+                "windows_asked": asked,
                 "new_rides": found.new,
                 "errors": errors,
             }

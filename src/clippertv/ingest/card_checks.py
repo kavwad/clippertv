@@ -4,10 +4,12 @@ An empty download looks the same whether nobody rode or Clipper sent nothing
 by mistake (seen 2026-12-29: a rider's whole history came back empty, then had
 603 rides hours later). So ``card_checks`` keeps, per card, the days asked for
 and whether anything came back. A day never asked for is a gap: a card added
-to an account later, or an outage longer than a run reaches back. One that came
-back empty is asked for once more on a later day before it's believed.
+to an account later, or an outage longer than a run reaches back. Days that came
+back empty are asked for again: the next day, then twice more, weeks apart. Only
+then is no rides believed, since Clipper can take days to load a card's history.
 
-A download is for a whole account, so its answer counts for every card in it.
+A download covers every card in an account, but each card is judged by its own
+rides: one card's history can be there while another's is still loading.
 """
 
 from __future__ import annotations
@@ -18,8 +20,14 @@ from datetime import date, timedelta
 
 from clippertv.data.db import Database, insert_rows, lock_for_writing
 
-# Empty answers, on different days, before no rides is taken as the truth.
-BLANKS_BELIEVED = 2
+# Empty answers before no rides is taken as the truth.
+BLANKS_BELIEVED = 4
+# After this many empty answers, another one counts only this many days later...
+_COUNTS_AFTER = {1: 1, 2: 7, 3: 7}
+# ...and is asked for on purpose only this many. Runs ask for the last week every
+# day and the last two months every Monday, so days without rides are normally
+# settled by those and cost no extra requests.
+_ASK_AFTER = {1: 1, 2: 14, 3: 14}
 
 _DAY = timedelta(days=1)
 _COLUMNS = ("account_number", "start_date", "end_date", "blanks", "last_blank")
@@ -27,11 +35,11 @@ _COLUMNS = ("account_number", "start_date", "end_date", "blanks", "last_blank")
 
 @dataclass(frozen=True)
 class Answer:
-    """One download: the days asked for (inclusive) and the rows sent."""
+    """One download: the days asked for (inclusive), and which cards had rides."""
 
     start: date
     end: date
-    rows: int
+    cards: frozenset[str]
 
 
 @dataclass(frozen=True)
@@ -44,8 +52,10 @@ class Check:
     last_blank: date | None = None
 
     def settled(self, today: date) -> bool:
-        """Nothing left to ask, or not before another day."""
-        return self.blanks != 1 or self.last_blank == today
+        """Nothing left to ask, or not yet."""
+        if self.last_blank is None:
+            return True
+        return (today - self.last_blank).days < _ASK_AFTER[self.blanks]
 
 
 def _days(start: date, end: date) -> Iterable[date]:
@@ -53,23 +63,27 @@ def _days(start: date, end: date) -> Iterable[date]:
 
 
 def add_answers(
-    checks: Iterable[Check], answers: Iterable[Answer], through: date, today: date
+    checks: Iterable[Check],
+    answers: Iterable[Answer],
+    card: str,
+    through: date,
+    today: date,
 ) -> list[Check]:
-    """``checks`` with new answers in, oldest first, neighbors joined.
+    """A card's ``checks`` with new answers in, oldest first, neighbors joined.
 
     Days after ``through`` are left out: their rides may not be in yet.
     """
     days = {d: (c.blanks, c.last_blank) for c in checks for d in _days(c.start, c.end)}
     for answer in answers:
         for day in _days(answer.start, min(answer.end, through)):
-            if answer.rows:
+            blanks, last = days.get(day, (0, None))
+            if card in answer.cards:
                 days[day] = (0, None)
-                continue
-            blanks, last = days.get(day, (None, None))
-            if blanks is None:
+            elif day not in days:
                 days[day] = (1, today)
-            elif blanks == 1 and last != today:
-                days[day] = (BLANKS_BELIEVED, None)
+            elif last and (today - last).days >= _COUNTS_AFTER[blanks]:
+                believed = blanks + 1 == BLANKS_BELIEVED
+                days[day] = (blanks + 1, None if believed else today)
     joined: list[Check] = []
     for day in sorted(days):
         blanks, last = days[day]
@@ -152,7 +166,7 @@ def record_answers(
         lock_for_writing(db, "card_checks")
         new_rows = []
         for account, old in load_checks(db, accounts).items():
-            new = add_answers(old, answers, through, today)
+            new = add_answers(old, answers, account, through, today)
             for check in set(old) - set(new):
                 db.execute(
                     "DELETE FROM card_checks"

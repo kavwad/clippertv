@@ -13,6 +13,7 @@ from clippertv.ingest import clipper
 from clippertv.ingest.card_checks import gaps, load_checks
 from clippertv.ingest.clipper import AccountCard, ClipperUnavailable
 from clippertv.scheduler.service import GAP_WINDOWS, HISTORY_START, run_ingestion
+from tests.scheduler.import_simulation import simulate
 
 SERVICE = "clippertv.scheduler.service"
 HEADER = (
@@ -131,7 +132,9 @@ def test_a_wrongly_empty_answer_is_asked_for_again(env):
     run_ingestion(days=7)
     assert stored(db, OLD) == 2  # the same day: not asked again yet
 
-    db.execute("UPDATE card_checks SET last_blank = '2026-01-01' WHERE blanks = 1")
+    db.execute(
+        "UPDATE card_checks SET last_blank = '2026-01-01' WHERE last_blank IS NOT NULL"
+    )
     db.commit()
     run_until_caught_up(fake)
     assert stored(db, OLD) == len(rides)
@@ -142,6 +145,7 @@ def test_a_window_clipper_cannot_serve_does_not_block_the_rest(env):
     db, _, fake = env
     run_ingestion(days=7)
     fake.cards.append(NEW)
+    fake.rides += [(NEW, day) for _, day in list(fake.rides)]
     fake.broken = datetime.now(UTC).date() - timedelta(days=30)
     for _ in range(8):
         [result] = run_ingestion(days=7)
@@ -185,3 +189,60 @@ def test_deleting_an_account_mid_download_leaves_nothing(env, monkeypatch, runs_
     assert db.execute("SELECT COUNT(*) FROM card_checks").fetchone()[0] == 0
     if runs_before:
         assert len(fake.asked) == 2  # no more windows after that
+
+
+def test_one_bad_stretch_does_not_stop_a_first_import(env):
+    db, store, fake = env
+    fake.broken = datetime.now(UTC).date() - timedelta(days=400)
+    [result] = run_ingestion(days=7)
+    assert result.error is None
+    assert store.has_clipper_rides(result.user_id)
+    [(start, end)] = missing(db, OLD)
+    assert start <= fake.broken <= end
+
+    fake.broken = None
+    run_until_caught_up(fake)
+    assert stored(db, OLD) == len(fake.rides)
+
+
+def test_a_first_import_fails_if_the_newest_month_does(env):
+    _, _, fake = env
+    fake.broken = datetime.now(UTC).date() - timedelta(days=2)
+    [result] = run_ingestion(days=7, retry_after=-1)
+    assert result.error and "500" in result.error
+
+
+def test_a_slow_clipper_does_not_use_up_the_run(env, monkeypatch):
+    _, _, fake = env
+    run_ingestion(days=7)
+    fake.cards.append(NEW)
+    fake.asked.clear()
+    monkeypatch.setattr(f"{SERVICE}.GAP_SECONDS", 0)
+    run_ingestion(days=7)
+    assert len(fake.asked) == 1  # the last week still came
+
+
+def test_a_stretch_that_keeps_failing_is_reported_weekly(env, monkeypatch):
+    db, _, fake = env
+    run_ingestion(days=7)
+    errors = []
+    monkeypatch.setattr(
+        f"{SERVICE}.logs.error", lambda name, *_a, **_k: errors.append(name)
+    )
+    fake.cards.append(NEW)
+    fake.broken = datetime.now(UTC).date() - timedelta(days=200)
+    run_ingestion(days=65)
+    assert errors == []  # a rider who just joined: not yet
+    db.execute("UPDATE users SET news_from = '2026-01-01 00:00:00'")
+    db.commit()
+    run_ingestion(days=7)
+    assert errors == []
+    run_ingestion(days=65)
+    assert errors == ["history gap can't be filled"]
+
+
+@pytest.mark.parametrize("seed", [4, 9, 17, 42])
+def test_every_ride_arrives_however_clipper_misbehaves(seed):
+    """Each seed lost rides, or ran for over an hour, before a fix."""
+    report = simulate(seed)
+    assert report.ok, (len(report.missing), report.unexpected[:3], report.longest_run)
