@@ -25,8 +25,8 @@ class Limit:
 
 LIMITS = (
     Limit(
-        "friends-10",
-        10,
+        "friends-25",
+        25,
         """
         SELECT MAX(n) FROM (
             SELECT COUNT(*) AS n FROM (
@@ -38,8 +38,9 @@ LIMITS = (
             ) GROUP BY u
         )
         """,
-        "Someone has this many friends. The Friends chart draws a line each and"
-        " gets hard to read around here: it needs a new design.",
+        "Someone has this many friends. The Race tab lists every one and draws a"
+        " line each: check that the standings aren't too long and the chart still"
+        " reads.",
     ),
     Limit(
         "riders-40",

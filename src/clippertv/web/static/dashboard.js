@@ -83,6 +83,7 @@ window.addEventListener('themechange', () => {
             scale.grid.color = Chart.defaults.borderColor;
         }
         chart.data.datasets.forEach(colorSeries);
+        chart.paintRace?.();
         chart.update('none');
     }
 });
@@ -322,8 +323,8 @@ function loadComparisonChart() {
             const bike = data.bike.labels.length > 0;
             document.getElementById('race-transit').hidden = !transit;
             document.getElementById('race-bike').hidden = !bike;
-            if (transit) raceChart('comparison', 'race-transit', data, 2.4, 1.1);
-            if (bike) raceChart('bikeComparison', 'race-bike', data.bike, 4, 1.6);
+            if (transit) raceChart('comparison', 'race-transit', data, data.me, 2.4, 1.1);
+            if (bike) raceChart('bikeComparison', 'race-bike', data.bike, data.me, 4, 1.6);
             if (transit && bike) {
                 panel.querySelector('#race-transit h3').textContent = 'Transit rides per month';
             }
@@ -347,7 +348,24 @@ function loadComparisonChart() {
         });
 }
 
-function raceChart(name, sectionId, data, wide, narrow) {
+// More lines than this and the race fades all but the viewer's, the top three
+// in the standings above it, and whoever is tapped.
+const CROWD = 6;
+const racePicks = new Map();  // name -> lit or not, once tapped
+
+function raceLeaders() {
+    const board = document.querySelector('[data-board-for]:not([hidden])');
+    return [...board?.querySelectorAll('.lane-name') ?? []].slice(0, 3).map(e => e.title);
+}
+
+function repaintRaces() {
+    for (const chart of [charts.comparison, charts.bikeComparison]) {
+        chart?.paintRace();
+        chart?.update('none');
+    }
+}
+
+function raceChart(name, sectionId, data, own, wide, narrow) {
     // Already drawn once: this is newer data, so skip the entrance.
     const quiet = Boolean(charts[name]);
     destroyChart(name);
@@ -359,6 +377,35 @@ function raceChart(name, sectionId, data, wide, narrow) {
         ...themedSeries(series),
         pointRadius: series.data.filter(count => count !== null).length === 1 ? 4 : 0,
     }));
+    const crowded = datasets.length > CROWD;
+    // The standings are about transit; the bike race goes by its own rides.
+    const total = series => series.data.reduce((sum, count) => sum + count, 0);
+    const riders = [...datasets].sort((a, b) => total(b) - total(a)).slice(0, 3).map(d => d.label);
+    const leaders = () => name === 'bikeComparison' ? riders : raceLeaders();
+    const stands = label => !crowded || label === own
+        || (racePicks.get(label) ?? leaders().includes(label));
+    const toggle = label => {
+        if (label === own) return;
+        racePicks.set(label, !stands(label));
+        repaintRaces();
+    };
+    const paint = () => {
+        if (!crowded) return;
+        for (const series of datasets) {
+            const mine = series.label === own;
+            const lit = stands(series.label);
+            // backgroundColor keeps their own color, for the legend.
+            const color = lit ? series.backgroundColor : Chart.defaults.color + '40';
+            Object.assign(series, {
+                borderColor: color,
+                pointBackgroundColor: color,
+                borderWidth: mine ? 4 : lit ? 3 : 1.5,
+                pointHoverRadius: lit ? 4 : 0,
+                order: mine ? 0 : lit ? 1 : 2,
+            });
+        }
+    };
+    paint();
     charts[name] = new Chart(section.querySelector('canvas'), {
         type: 'line',
         data: { labels: data.labels, datasets },
@@ -367,6 +414,16 @@ function raceChart(name, sectionId, data, wide, narrow) {
             ...(quiet && { animation: false }),
             maintainAspectRatio: true,
             aspectRatio: window.innerWidth < 640 ? narrow : wide,
+            ...(crowded && {
+                onClick(event, _, chart) {
+                    if (event.y > chart.chartArea.bottom) return;
+                    const near = chart.getElementsAtEventForMode(
+                        event.native, 'nearest', { axis: 'xy', intersect: false }, false)[0];
+                    if (near && Math.hypot(near.element.x - event.x, near.element.y - event.y) < 16) {
+                        toggle(datasets[near.datasetIndex].label);
+                    }
+                },
+            }),
             elements: {
                 line: { cubicInterpolationMode: 'monotone', borderWidth: 2.5 },
                 point: { radius: 0, hoverRadius: 4 },
@@ -379,8 +436,22 @@ function raceChart(name, sectionId, data, wide, narrow) {
                 legend: {
                     position: 'bottom',
                     align: 'start',
-                    labels: { boxWidth: 8, boxHeight: 8, padding: 14 },
-                }
+                    labels: {
+                        boxWidth: 8, boxHeight: 8, padding: 14,
+                        ...(crowded && {
+                            generateLabels: () => datasets.map((series, i) => ({
+                                text: series.label, datasetIndex: i, lineWidth: 0,
+                                fillStyle: series.backgroundColor, pointStyle: 'rectRounded',
+                                fontColor: stands(series.label)
+                                    ? getComputedStyle(document.body).color : Chart.defaults.color,
+                            })),
+                        }),
+                    },
+                    ...(crowded && {
+                        onClick: (event, item) => toggle(item.text),
+                    }),
+                },
+                tooltip: { filter: item => stands(item.dataset.label) },
             },
             scales: {
                 x: {
@@ -396,6 +467,7 @@ function raceChart(name, sectionId, data, wide, narrow) {
             }
         }
     });
+    charts[name].paintRace = paint;
 }
 
 // Rides panel: chart bars, table cells and stops all open it with filters.
@@ -760,6 +832,7 @@ function showBoard(key) {
     document.querySelectorAll('[data-board]').forEach(btn => {
         btn.setAttribute('aria-pressed', String(btn.dataset.board === key));
     });
+    repaintRaces();
 }
 
 document.body.addEventListener('click', event => {

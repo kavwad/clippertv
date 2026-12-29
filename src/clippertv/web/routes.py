@@ -631,6 +631,7 @@ def get_comparison_data(
         **_race_chart(transit, viewer_window(transit.own, bike.own), colors),
         "bike": _race_chart(bike, viewer_window(bike.own, transit.own), colors),
         "friends": True,
+        "me": _rider_label(user, {}),
     }
 
 

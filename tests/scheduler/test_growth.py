@@ -49,20 +49,20 @@ def _run(db, trigger: str, minutes: int) -> None:
 
 
 def test_nothing_pages_below_the_limits(db, pages):
-    _friends(db, 9)
+    _friends(db, 24)
     _run(db, "daily", 4)
     assert check_growth(db) == []
     assert pages == []
 
 
 def test_a_limit_pages_once_and_says_why(db, pages):
-    _friends(db, 10)
-    assert check_growth(db) == ["friends-10"]
+    _friends(db, 25)
+    assert check_growth(db) == ["friends-25"]
     [page] = pages
     assert page["event"] == "growth.check"
     [limit] = page["limits"]
-    assert limit["value"] == 10
-    assert "Friends chart" in limit["why"]
+    assert limit["value"] == 25
+    assert "Race tab" in limit["why"]
     assert check_growth(db) == []
     assert len(pages) == 1
 
