@@ -1499,10 +1499,16 @@ h2 {
     display: none !important;
 }
 
-.chart-skeleton {
+/* Where something is on its way */
+.chart-skeleton,
+.waiting,
+.share-frame.is-loading {
     background: linear-gradient(90deg, var(--hairline) 25%, var(--border) 50%, var(--hairline) 75%);
     background-size: 200% 100%;
     animation: skeleton-pulse 1.5s ease-in-out infinite;
+}
+
+.chart-skeleton {
     border-radius: var(--radius-sm);
     height: 280px;
 }
@@ -1671,6 +1677,13 @@ h2 {
     list-style: none;
     margin: 0;
     padding: 0;
+}
+
+/* Fetching other rides: the list fades back, if it takes long enough to see */
+.rides.htmx-request .ride-list,
+.rides:has(.ride-filters.htmx-request) .ride-list {
+    opacity: .4;
+    transition: opacity 200ms ease 250ms;
 }
 
 .ride-day h3 {
@@ -3846,6 +3859,17 @@ table:not(.show-all):not(.only-new) .row-more,
 .share-image:not([src]) {
     opacity: .25;
 }
+
+/* The dialogs' grey shapes, about as tall as what replaces them */
+.waiting-control,
+.waiting-poster,
+.waiting-tiles {
+    height: 40px;
+    border-radius: var(--radius-sm);
+}
+
+.waiting-poster { height: 110px; }
+.waiting-tiles { height: 200px; }
 
 .share-actions {
     display: grid;

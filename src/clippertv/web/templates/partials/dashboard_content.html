@@ -241,4 +241,27 @@
 </section>
 <dialog id="share" class="share-dialog" aria-label="Share an image"></dialog>
 <dialog id="reach" class="share-dialog reach-dialog" aria-label="Where you’ve been"></dialog>
+{# What the dialogs show if the server is slow to answer (fillDialog in dashboard.js). #}
+<template id="share-waiting">
+    <div class="share-body" aria-busy="true">
+        <div class="share-head">
+            <h2>Share your rides</h2>
+            <button type="button" class="button-text" data-share-close>Close</button>
+        </div>
+        <div class="waiting waiting-control"></div>
+        <div class="waiting waiting-control"></div>
+        <div class="share-frame is-loading"></div>
+        <div class="waiting waiting-control"></div>
+    </div>
+</template>
+<template id="reach-waiting">
+    <div class="share-body" aria-busy="true">
+        <div class="share-head">
+            <span></span>
+            <button type="button" class="button-text" data-reach-close>Close</button>
+        </div>
+        <div class="waiting waiting-poster"></div>
+        <div class="waiting waiting-tiles"></div>
+    </div>
+</template>
 {% endif %}
