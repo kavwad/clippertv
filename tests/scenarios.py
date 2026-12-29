@@ -25,6 +25,7 @@ import argparse
 import contextlib
 import logging
 import os
+import random
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -644,6 +645,28 @@ def _(w: World) -> User:
     w.rides(maya, date(2024, 9, 3), date(2026, 12, 26), 1)
     w.rides(theo, date(2025, 9, 1), date(2026, 12, 26), 1)
     w.race(user, maya, theo)
+    return user
+
+
+@scenario(
+    "many-friends",
+    "Ten friends: the Race chart lights up the top three and fades the rest",
+    shows=("7th", "behind"),
+)
+def _(w: World) -> User:
+    user = _regular(w)
+    names = ["Maya", "Theo", "Priya", "Owen", "Lucia"]
+    names += ["Desmond", "Hana", "Felix", "Imani", "Jonah"]
+    friends = [w.rider(name) for name in names]
+    luck = random.Random(1)  # the same every time
+    for n, friend in enumerate(friends):
+        rate = 0.3 + n * 0.08
+        for day in range((date(2026, 12, 26) - date(2025, 1, 1)).days + 1):
+            if day % 30 == 0:
+                busy = rate * luck.uniform(0.6, 1.4)
+            if luck.random() < busy:
+                w.ride(friend, date(2025, 1, 1) + timedelta(days=day))
+    w.race(user, *friends)
     return user
 
 
