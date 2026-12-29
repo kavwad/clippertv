@@ -132,14 +132,21 @@ def test_a_full_single_day_is_reported_and_kept(monkeypatch):
     assert (len(texts), errors) == (1, ["clipper.day_full"])
 
 
-def test_every_day_is_asked_for_whatever_the_length():
+@pytest.mark.parametrize("days", [30, 91])
+def test_every_day_is_asked_for_once_whatever_the_length(days):
     first = date(2026, 1, 1)
-    for length in range(100):
+    for length in range(200):
         last = first + timedelta(days=length)
         covered = []
-        for start, end in clipper._monthly_chunks(first.isoformat(), last.isoformat()):
+        for start, end in clipper._chunks(first.isoformat(), last.isoformat(), days):
             day = date.fromisoformat(start)
             while day <= date.fromisoformat(end):
                 covered.append(day)
                 day += timedelta(days=1)
         assert covered == [first + timedelta(days=n) for n in range(length + 1)]
+
+
+def test_long_chunks_still_ask_for_the_newest_month_alone():
+    chunks = clipper._chunks("2023-01-01", "2026-12-29", 91)
+    assert chunks[-1] == ("2026-11-29", "2026-12-29")
+    assert len(chunks) == 17

@@ -546,13 +546,27 @@ def download_csv(
     return resp.text
 
 
-def _monthly_chunks(start_date: str, end_date: str) -> list[tuple[str, str]]:
-    """Split a date range into monthly chunks of at most 30 days."""
+def _chunks(start_date: str, end_date: str, days: int = 30) -> list[tuple[str, str]]:
+    """Split a date range into chunks of ``days`` days (and one more), oldest first.
+
+    With chunks longer than a month, the newest month is still one of its own,
+    so the rides a new rider sees first come quickly.
+    """
+    if days > 30:
+        newest = date.fromisoformat(end_date) - timedelta(days=30)
+        if newest > date.fromisoformat(start_date):
+            before = (newest - timedelta(days=1)).isoformat()
+            older = _even_chunks(start_date, before, days)
+            return [*older, (newest.isoformat(), end_date)]
+    return _even_chunks(start_date, end_date, days)
+
+
+def _even_chunks(start_date: str, end_date: str, days: int) -> list[tuple[str, str]]:
     start = date.fromisoformat(start_date)
     end = date.fromisoformat(end_date)
     chunks = []
     while start <= end:
-        chunk_end = min(start + timedelta(days=30), end)
+        chunk_end = min(start + timedelta(days=days), end)
         chunks.append((start.isoformat(), chunk_end.isoformat()))
         start = chunk_end + timedelta(days=1)
     return chunks
@@ -570,12 +584,13 @@ def iter_transactions(
     *,
     pause: float = 0.0,
     newest_first: bool = False,
+    chunk_days: int = 30,
     history: str = "trip",
 ) -> Iterator[str]:
     """Download ride (or order) history between two dates, one CSV text per chunk.
 
-    Ranges longer than 30 days are asked for in monthly chunks, since Clipper
-    times out on long ones, with ``pause`` seconds (jittered) between chunks.
+    Ranges longer than ``chunk_days`` are asked for in chunks that long, with
+    ``pause`` seconds (jittered) between them.
     ``newest_first`` asks for the latest month first, so a caller storing as
     it goes has the recent rides early. Each chunk keeps its own header;
     chunks with no text are skipped, and nothing is written to disk.
@@ -583,7 +598,7 @@ def iter_transactions(
     A chunk that comes back full (``ROW_CAP``) may be missing its oldest rows,
     so its two halves are asked for instead, and theirs if they're full too.
     """
-    chunks = _monthly_chunks(start_date, end_date)
+    chunks = _chunks(start_date, end_date, chunk_days)
     if not newest_first:
         chunks.reverse()  # taken from the end of the list
     asked = False

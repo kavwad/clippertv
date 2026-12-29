@@ -597,6 +597,7 @@ def test_first_import_reaches_back_to_history_start(
 
     assert mock_download.call_args.args[1] == HISTORY_START.isoformat()
     assert mock_download.call_args.kwargs["pause"] > 0
+    assert mock_download.call_args.kwargs["chunk_days"] > 30
 
 
 @pytest.mark.parametrize(
