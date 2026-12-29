@@ -668,6 +668,16 @@ class UserStore:
         )
         return [_row_to_card(row) for row in result.fetchall()]
 
+    def has_clipper_rides(self, user_id: str) -> bool:
+        """Whether Clipper has ever sent this user a ride (hidden cards count)."""
+        row = self.client.execute(
+            "SELECT EXISTS (SELECT 1 FROM clipper_cards c"
+            " JOIN raw_csv r ON r.account_number = c.account_number"
+            " WHERE c.user_id = ? AND c.kind = 'clipper')",
+            [user_id],
+        ).fetchone()
+        return bool(row and row[0])
+
     def update_card_name(self, card_id: str, card_name: str) -> None:
         """Rename a Clipper card."""
         self.client.execute(

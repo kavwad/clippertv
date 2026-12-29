@@ -1,6 +1,6 @@
 """Connecting Clipper starts the first import; the empty dashboard says so."""
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from unittest.mock import patch
 
 import libsql
@@ -13,7 +13,10 @@ from clippertv.data.migrate import migrate
 from clippertv.data.queries import QueryLayer
 from clippertv.data.user_store import UserStore
 from clippertv.derive.rebuild import rebuild
-from clippertv.scheduler.first_import import request_first_import
+from clippertv.scheduler.first_import import (
+    request_first_import,
+    retry_empty_histories,
+)
 from clippertv.web import auth as web_auth
 from clippertv.web.cf_access import HEADER_NAME, AccessVerifier
 from clippertv.web.deps import get_queries, get_user_store
@@ -76,11 +79,69 @@ def test_connecting_starts_the_first_import(_validate, start, store):
     assert client.post("/settings/clipper", data=form).status_code == 200
     start.assert_called_once_with(user.id)
 
-    # Reconnecting once rides have been fetched leaves it to the daily run.
+    # Nothing came, but Clipper has a card for them now: the whole history again.
     start.reset_mock()
     store.record_fetch_success(user.id, datetime.now(UTC))
     assert client.post("/settings/clipper", data=form).status_code == 200
+    start.assert_called_once_with(user.id)
+    assert store.get_user_by_id(user.id).last_fetched_at is None
+
+    # Reconnecting once rides have been fetched leaves it to the daily run.
+    start.reset_mock()
+    _add_ride(store, "1")
+    store.record_fetch_success(user.id, datetime.now(UTC))
+    assert client.post("/settings/clipper", data=form).status_code == 200
     start.assert_not_called()
+
+
+def _add_ride(store, account: str) -> None:
+    store.client.execute(
+        "INSERT INTO raw_csv (trip_id, account_number, start_datetime, operator)"
+        " VALUES ('ride', ?, '2026-11-03T08:00:00', 'Muni')",
+        [account],
+    )
+    store.client.commit()
+
+
+def test_an_empty_history_is_asked_for_again_at_growing_gaps(store):
+    """15 minutes after the first import, then 30, an hour, ... for a day."""
+    user = store.create_user("a@example.com")
+    store.set_clipper_credentials(user.id, "c@example.com", "pw")
+    began = datetime(2026, 12, 29, 8, 0)
+    tried = []
+    with patch(
+        "clippertv.scheduler.first_import.request_first_import", return_value=True
+    ) as start:
+        assert retry_empty_histories(store, began) == []  # still importing
+        store.record_fetch_success(user.id, began)
+        for n in range(1, 4 * 48):
+            now = began + timedelta(minutes=15 * n)
+            if retry_empty_histories(store, now):
+                tried.append(15 * n)
+                store.record_fetch_success(user.id, now)
+    assert tried == [15, 30, 60, 120, 240, 480, 960]
+    start.assert_called_with(user.id)
+
+
+def test_a_history_is_not_asked_for_again_once_rides_are_in(store):
+    user = store.create_user("a@example.com")
+    store.set_clipper_credentials(user.id, "c@example.com", "pw")
+    began = datetime(2026, 12, 29, 8, 0)
+    later = began + timedelta(hours=1)
+    store.record_fetch_success(user.id, began)
+    with patch(
+        "clippertv.scheduler.first_import.request_first_import", return_value=True
+    ):
+        # Clipper failed the last try: the morning run has the next one.
+        store.record_fetch_failure(user.id, flag_reauth_at=None)
+        assert retry_empty_histories(store, later) == []
+        store.clear_fetch_failures(user.id)
+        assert retry_empty_histories(store, later) == [user.id]
+
+        store.discover_and_sync_cards(user.id, ["900"])
+        assert retry_empty_histories(store, later) == [user.id]  # a card, no rides
+        _add_ride(store, "900")
+        assert retry_empty_histories(store, later) == []
 
 
 def test_empty_dashboard_says_the_import_is_running(store):
@@ -134,7 +195,15 @@ def test_import_status_and_stalled_state(store):
 def test_no_rides_found_mentions_bank_cards(store):
     user = store.create_user("a@example.com")
     store.set_clipper_credentials(user.id, "c@example.com", "pw")
-    store.record_fetch_success(user.id, datetime.now(UTC))
+    now = datetime.now(UTC)
+    store.record_fetch_success(user.id, now)
+    page = _client(user).get("/").text
+    assert "Clipper hasn't sent any rides yet" in page
+    assert "Tap a bank card or phone instead?" in page
+
+    store.client.execute(
+        "UPDATE users SET news_from = ?", [f"{now - timedelta(days=2):%F %T}"]
+    )
     page = _client(user).get("/").text
     assert "No rides found" in page
     assert "Tap a bank card or phone instead?" in page

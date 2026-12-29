@@ -599,13 +599,12 @@ def test_first_import_reaches_back_to_history_start(
 
 
 @pytest.mark.parametrize(
-    ("kinds", "first_fetched_days_ago", "days", "whole_history"),
+    ("has_rides", "first_fetched_days_ago", "days", "whole_history"),
     [
-        ([], 1, 7, True),  # nothing yet: Clipper may only be late
-        (["bank"], 1, 7, True),  # a bank card says nothing about Clipper
-        (["clipper"], 1, 7, False),
-        ([], 30, 7, False),  # still nothing after weeks: not every day
-        ([], 30, 65, True),  # but on the weekly run
+        (False, 1, 7, True),  # nothing yet: Clipper may only be late
+        (True, 1, 7, False),
+        (False, 30, 7, False),  # still nothing after weeks: not every day
+        (False, 30, 65, True),  # but on the weekly run
     ],
 )
 @patch("clippertv.data.db.get_database")
@@ -617,7 +616,7 @@ def test_an_empty_first_import_is_asked_for_again(
     mock_login,
     mock_download,
     mock_turso,
-    kinds,
+    has_rides,
     first_fetched_days_ago,
     days,
     whole_history,
@@ -632,7 +631,7 @@ def test_an_empty_first_import_is_asked_for_again(
         }
     )
     store.get_all_users_with_credentials.return_value = [user]
-    store.get_user_clipper_cards.return_value = [MagicMock(kind=k) for k in kinds]
+    store.has_clipper_rides.return_value = has_rides
     mock_build.return_value = store
     mock_download.return_value = [_SAMPLE_CSV]
     mock_turso.return_value = _memory_db()

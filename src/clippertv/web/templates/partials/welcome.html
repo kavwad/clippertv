@@ -44,8 +44,13 @@
     <p class="text-muted">New rides show up the morning after you take them.</p>
     <a class="button" href="/settings">Settings</a>
     {% else %}
+    {% if still_checking %}
+    <h2>Clipper hasn't sent any rides yet</h2>
+    <p class="text-muted">Your sign-in worked, but no rides came back. We'll keep checking, and any we find will show up here. You can also see if they're on <a href="https://www.clippercard.com/web-login" target="_blank" rel="noopener">clippercard.com</a>.</p>
+    {% else %}
     <h2>No rides found</h2>
-    <p class="text-muted">Clipper hasn't sent us any rides yet. A new account can take a few hours, so we'll check again every morning.</p>
+    <p class="text-muted">Clipper hasn't sent us any rides, but we'll keep checking. You can also see if they're on <a href="https://www.clippercard.com/web-login" target="_blank" rel="noopener">clippercard.com</a>.</p>
+    {% endif %}
     <p class="text-muted">Tap a bank card or phone instead? <a href="/settings#bank-cards">Upload those rides</a>.</p>
     {% endif %}
 </div>

@@ -293,6 +293,9 @@ def connect_clipper(
         return _error_banner(request, "Clipper didn't accept that email and password.")
 
     another = _another_account(store, user, clipper_email, account_numbers)
+    if account_numbers and user.last_fetched_at and not another:
+        # Clipper had nothing for their first import, and now it does.
+        another = not store.has_clipper_rides(user.id)
     store.set_clipper_credentials(user.id, clipper_email, clipper_password)
     if account_numbers:
         store.discover_and_sync_cards(user.id, account_numbers)

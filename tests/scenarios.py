@@ -540,6 +540,20 @@ def _(w: World) -> User:
     return user
 
 
+@scenario(
+    "clipper-sent-nothing",
+    "First import just finished with nothing: we keep asking",
+    views=(),
+    page=("Clipper hasn't sent any rides yet",),
+)
+def _(w: World) -> User:
+    user = w.store.create_user("robin@example.com")
+    w.store.update_user_name(user.id, "Robin")
+    w.store.set_clipper_credentials(user.id, "c@example.com", "pw")
+    w.store.record_fetch_success(user.id, datetime.now(UTC))
+    return user
+
+
 @scenario("nobody-yet", "Signed in, nothing connected", views=(), page=("Clipper",))
 def _(w: World) -> User:
     return w.store.create_user("robin@example.com")

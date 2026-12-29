@@ -41,7 +41,8 @@ HISTORY_START = date(2023, 1, 1)
 # A first import that finds no rides at all isn't proof there are none: Clipper
 # can send nothing for every month, then have years of rides hours later (seen
 # 2026-12-29). So the whole history is asked for again on each run this many
-# days, then only on the weekly run, until a ride turns up.
+# days, then only on the weekly run, until a ride turns up. The first day's
+# extra tries are in first_import.py.
 EMPTY_HISTORY_DAYS = 14
 
 # Seconds (jittered) between one account's CSV chunks. A first import asks for
@@ -118,16 +119,15 @@ def lookback_start(
 def _history_still_empty(store, user, today: date, days: int) -> bool:
     """Whether to ask for a fetched user's whole history again.
 
-    True while Clipper has never sent them a ride (so they have no Clipper
-    card): daily at first, then only on runs as long as the weekly one.
+    True while Clipper has never sent them a ride: daily at first, then only
+    on runs as long as the weekly one.
     """
     if user.last_fetched_at is None or user.news_from is None:
         return False
     recent = (today - user.news_from.date()).days <= EMPTY_HISTORY_DAYS
     if not recent and days < MAX_CATCHUP_DAYS:
         return False
-    cards = store.get_user_clipper_cards(user.id, include_hidden=True)
-    return not any(c.kind == "clipper" for c in cards)
+    return not store.has_clipper_rides(user.id)
 
 
 def _build_user_store():

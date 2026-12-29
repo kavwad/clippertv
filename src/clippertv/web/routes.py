@@ -61,6 +61,7 @@ from clippertv.data.queries import Freshness, QueryLayer, RideFilter, to_yearly
 from clippertv.data.user_store import Sharing, UserStore
 from clippertv.derive.modes import LYFT_BIKE
 from clippertv.ingest.bankcard import due_for_upload
+from clippertv.scheduler.first_import import still_checking
 from clippertv.scheduler.service import HISTORY_START
 from clippertv.web.auth import all_cards, require_auth, visible_cards
 from clippertv.web.deps import get_queries, get_user_store
@@ -324,6 +325,8 @@ def dashboard(
     if ctx["stats"] is None:
         # Hidden cards count: "no rides found" is only for an account without.
         ctx["has_cards"] = bool(cards)
+        now = datetime.now(UTC).replace(tzinfo=None)
+        ctx["still_checking"] = still_checking(user, now)
     # Friends with nothing to count yet: linked, so say why they're not racing.
     racing = {p.id for p, _ in people if not import_state(p)}
     waiting = [v.other_label for v in sharing.links if v.other_id not in racing]
