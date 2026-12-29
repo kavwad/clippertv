@@ -1703,8 +1703,15 @@ h2 {
     border-top: 1px solid var(--hairline);
 }
 
-.ride:hover {
-    background-color: color-mix(in srgb, var(--surface) 70%, var(--bg));
+/* A phone keeps :hover on whatever was tapped last, so only a mouse gets it. */
+@media (hover: hover) {
+    .ride:hover {
+        background-color: color-mix(in srgb, var(--surface) 70%, var(--bg));
+    }
+
+    .ride:hover .ride-toggle {
+        color: var(--ink);
+    }
 }
 
 .ride.is-open {
@@ -1748,6 +1755,11 @@ h2 {
     min-height: 22px;
     color: var(--ink);
     line-height: 1.35;
+}
+
+/* A ride with no line or stop to name takes one line, not an empty second. */
+.ride-where:empty {
+    min-height: 0;
 }
 
 .ride-stop,
@@ -1899,7 +1911,6 @@ h2 {
     transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), color 140ms ease;
 }
 
-.ride:hover .ride-toggle,
 .ride.is-open .ride-toggle {
     color: var(--ink);
 }
@@ -2011,6 +2022,14 @@ h2 {
         grid-row: 2;
         font-size: 0.88rem;
         padding-top: 0;
+    }
+
+    .ride:has(> .ride-where:empty) {
+        grid-template-rows: auto;
+    }
+
+    .ride-where:empty {
+        display: none;
     }
 
     .ride-detail {

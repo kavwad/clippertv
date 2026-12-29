@@ -137,6 +137,19 @@ class World:
         ]
         store_download(Database(lambda: self.conn), user.id, rows)
 
+    def bike_from_history(self, user: User, day: date) -> None:
+        """A Lyft Bike ride known only from the history page, so with no stops."""
+        from clippertv.ingest.lyft_bike import store_history
+
+        row = {
+            "day": f"{day:%B} {day.day}, {day.year}",
+            "start_time": "1:21 PM",
+            "duration": "6 min",
+            "price": "$1.11",
+            "bike": "111-2222",
+        }
+        store_history(Database(lambda: self.conn), user.id, [row])
+
     def bank(self, user: User, uploaded: date, *days: date) -> None:
         card = self.store.create_bank_card(user.id, "Visa")
         rides = [
@@ -224,6 +237,18 @@ def _(w: World) -> User:
 def _(w: World) -> User:
     user = _regular(w)
     w.bike(user, date(2026, 5, 2), date(2026, 12, 3), date(2026, 12, 9))
+    return user
+
+
+@scenario(
+    "bike-without-stops",
+    "Latest ride is a Lyft Bike with a price but no stops: a one-line row",
+    shows=("Lyft Bike",),
+    page=("$1.11",),
+)
+def _(w: World) -> User:
+    user = _regular(w)
+    w.bike_from_history(user, date(2026, 12, 26))
     return user
 
 
