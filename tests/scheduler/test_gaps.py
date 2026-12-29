@@ -113,14 +113,47 @@ def test_a_card_added_later_gets_its_whole_history(env):
     run_ingestion(days=7)
     fake.cards.append(NEW)
     fake.rides += [(NEW, day) for _, day in list(fake.rides)]
+    run_ingestion(days=7)
+    assert stored(db, NEW) == stored(db, OLD)
+    run_until_caught_up(fake)
+    assert missing(db, OLD, NEW) == []
 
+
+@pytest.mark.parametrize("wait", [1, 3, 10])
+def test_a_new_card_clipper_loads_late_is_complete_the_next_morning(
+    env, monkeypatch, wait
+):
+    db, _, fake = env
+    run_ingestion(days=7)
+    fake.cards.append(NEW)
+    late = [(NEW, day) for _, day in fake.rides if day < date.today()]
+    # Not ridden this week, so only a look further back can find it.
+    late = [(card, day) for card, day in late if (date.today() - day).days > 9]
+    start = date.today()
+
+    for n in range(wait + 1):
+
+        class Later(date):
+            @classmethod
+            def today(cls, _n=n) -> date:
+                return start + timedelta(days=_n)
+
+        monkeypatch.setattr(f"{SERVICE}.date", Later)
+        if n == wait:
+            fake.rides += late
+        run_ingestion(days=7)
+        assert stored(db, NEW) == (len(late) if n == wait else 0)
+
+
+def test_an_old_cards_gap_is_filled_a_few_windows_a_run(env):
+    db, _, fake = env
+    run_ingestion(days=7)
+    db.execute("DELETE FROM card_checks")
+    db.execute("UPDATE clipper_cards SET created_at = '2026-01-01T00:00:00'")
+    db.commit()
     fake.asked.clear()
     run_ingestion(days=7)
     assert len(fake.asked) == 1 + GAP_WINDOWS
-    assert 0 < stored(db, NEW) < stored(db, OLD)
-    run_until_caught_up(fake)
-    assert stored(db, NEW) == stored(db, OLD)
-    assert missing(db, OLD, NEW) == []
 
 
 def test_a_wrongly_empty_answer_is_asked_for_again(env):

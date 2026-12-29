@@ -237,6 +237,7 @@ def simulate(seed: int) -> Report:
     with (
         patch(f"{name}.date", FakeDate),
         patch(f"{name}.datetime", FakeDatetime),
+        patch("clippertv.data.user_store.datetime", FakeDatetime),
         patch(f"{name}.time", fake_time),
         patch("clippertv.ingest.clipper.time", fake_time),
         patch(f"{name}.login", fake.login),

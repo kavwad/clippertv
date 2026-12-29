@@ -77,6 +77,18 @@ def test_rides_settle_a_day_for_good():
     assert add_answers(checks, [empty], "1", JAN_31, after(1)) == checks
 
 
+def test_a_cards_first_rides_undo_its_empty_answers():
+    """Clipper has loaded its history now; it hadn't when it sent nothing."""
+    checks: list[Check] = []
+    for day in (0, 1, 15, 29):
+        checks = add_answers(checks, [rides(JAN_1, JAN_31)], "1", JAN_31, after(day))
+    assert gaps([checks], JAN_1, JAN_31, after(99)) == []
+    week = date(2026, 1, 25)
+    checks = add_answers(checks, [rides(week, JAN_31, "1")], "1", JAN_31, after(30))
+    assert checks == [Check(week, JAN_31)]
+    assert gaps([checks], JAN_1, JAN_31, after(30)) == [(JAN_1, date(2026, 1, 24))]
+
+
 def test_another_cards_rides_settle_nothing():
     answer = rides(JAN_1, JAN_31, "1")
     checks = add_answers([], [answer], "2", JAN_31, TODAY)
