@@ -74,6 +74,7 @@ from clippertv.derive.modes import (
     TI_FERRY,
     csv_bus_route,
     csv_muni_route,
+    line_code,
     manual_mode,
     mode,
     operator,
@@ -642,6 +643,19 @@ def _pass_system(product: str) -> str:
     return "Caltrain" if product.startswith("Caltrain") else MUNI_BUS
 
 
+def _name_lines(boardings: Iterable[Boarding]) -> None:
+    """Put each ride under its line's own code (see ``modes.line_code``)."""
+    for b in boardings:
+        op, route = line_code(b.operator, b.route)
+        if (op, route) == (b.operator, b.route):
+            continue
+        if b.location == b.route:  # the ride CSV gives a bus's line as its stop
+            b.location = route
+        if b.mode == b.operator:
+            b.mode = op
+        b.operator, b.route = op, route
+
+
 def inferred_passes(
     rows: Iterable[CsvRow], bought: Sequence[Purchase], owners: dict[str, str]
 ) -> list[Purchase]:
@@ -1003,6 +1017,7 @@ def build(
     kept.extend(bike_b)
     purchases.extend(bike_p)
 
+    _name_lines(kept)
     add_journeys(kept)
     return Built(kept, purchases, monthly_totals(kept, purchases))
 
