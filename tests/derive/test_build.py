@@ -831,7 +831,9 @@ def test_rides_go_under_their_lines_own_name():
             tap("2024-04-01T12:00:00", "SF Muni", "CC60", "$8.00"),
             tap("2024-01-01T12:00:00", "SF Muni", "15BH"),
             tap("2024-06-01T12:00:00", "AC Transit", "137", "$6.00"),
-            tap("2024-06-02T12:00:00", "AC Transit", "124"),
+            tap("2024-06-02T12:00:00", "AC Transit", "372"),
+            tap("2024-06-04T12:00:00", "AC Transit", "124", "$6.00"),
+            tap("2024-06-05T12:00:00", "AC Transit", "129", "$6.00"),
             tap("2024-06-03T12:00:00", "Golden Gate Transit", "61", "$1.80"),
         ],
     )
@@ -840,7 +842,9 @@ def test_rides_go_under_their_lines_own_name():
         "2024-04-01": ("Muni", "Cable Car", "PH"),
         "2024-01-01": ("Muni", "Muni Bus", "15"),
         "2024-06-01": ("Dumbarton Express", "Dumbarton Express", None),
-        "2024-06-02": ("AC Transit", "AC Transit", "124"),
+        "2024-06-02": ("AC Transit", "AC Transit", "372"),
+        "2024-06-04": ("AC Transit", "AC Transit", "NL"),
+        "2024-06-05": ("AC Transit", "AC Transit", "NX"),
         "2024-06-03": ("Marin Transit", "Marin Transit", "61"),
         "2026-03-01": ("AC Transit", "AC Transit", "1T"),
     }

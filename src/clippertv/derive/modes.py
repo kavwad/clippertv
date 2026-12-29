@@ -199,8 +199,11 @@ NO_LINE = {"", "MTANONE", "NONE", "NBUS", "FERRY", "9999", "LOC", "LRV"}
 # Muni's come from its internal numbers: 59, 60 and 61 are the cable cars.
 # AC Transit publishes no list, so its codes were read off the rides: 301 is
 # tapped on the 1T's platforms, 105 and 106 charge the transbay fare to and from
-# Berkeley, 151 leaves from Rockridge and Downtown Berkeley. Codes that could be
-# more than one line (124, 129, 372, 51) stay as they come.
+# Berkeley, 151 leaves from Rockridge and Downtown Berkeley. One-letter lines sit
+# at their letter's place (E is 105, F is 106), so 124 and 129 have longer names:
+# 124 runs on weekends too, which leaves only the NL, and 129 is tapped at weekday
+# rush hour, which fits the NX. Codes that could be more than one line (372, 51)
+# stay as they come.
 _LINE_CODES = {
     ("Muni", "CC59"): "PM",
     ("Muni", "CC60"): "PH",
@@ -208,6 +211,8 @@ _LINE_CODES = {
     ("Muni", "15BH"): "15",
     ("AC Transit", "105"): "E",
     ("AC Transit", "106"): "F",
+    ("AC Transit", "124"): "NL",
+    ("AC Transit", "129"): "NX",
     ("AC Transit", "151"): "51B",
     ("AC Transit", "301"): "1T",
 }
