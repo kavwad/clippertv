@@ -515,7 +515,9 @@ def _fetch(
             result.seen_rows = stored.seen
             if first and (n in EARLY_REBUILDS or n % REBUILD_EVERY == 0):
                 _rebuild()
-        _record_answers(session, answers, today)
+        # What's left came back empty, so the check above hasn't run for it.
+        if answers and still_connected():
+            _record_answers(session, answers, today)
     except _StoreFailed as e:
         # A bad CSV or a database error fails this account, not the run.
         return failed(str(e), auth=None, exc=e.__cause__ or e)
@@ -622,7 +624,10 @@ def _fill_gaps(
                     return found
                 _add(found, _store_downloads(store, user.id, [text]))
                 _record_answers(session, answers, today)
-            _record_answers(session, answers, today)
+            if answers:  # empty ones, which the check above hasn't run for
+                if not still_connected():
+                    return found
+                _record_answers(session, answers, today)
         except ClipperAuthError as e:
             errors.append(f"{type(e).__name__}: {e}")
             break  # the session is gone: the rest would fail too

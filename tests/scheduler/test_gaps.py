@@ -158,3 +158,30 @@ def test_deleting_an_account_deletes_its_checks(env):
     assert db.execute("SELECT COUNT(*) FROM card_checks").fetchone()[0]
     store.delete_user(user)
     assert db.execute("SELECT COUNT(*) FROM card_checks").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("runs_before", [0, 1])
+def test_deleting_an_account_mid_download_leaves_nothing(env, monkeypatch, runs_before):
+    """Blank answers too: during a first import, and while filling gaps."""
+    db, store, fake = env
+    fake.rides = []
+    # A ride keeps the second run from being a first import all over again.
+    if runs_before:
+        fake.rides = [(OLD, datetime.now(UTC).date() - timedelta(days=3))]
+        run_ingestion(days=7)
+        fake.cards.append(NEW)
+        fake.rides = []
+        fake.asked.clear()
+    [user] = store.get_all_users_with_credentials()
+
+    def download(*args, **kwargs):
+        text = fake.download(*args, **kwargs)
+        if len(fake.asked) == 1 + runs_before:
+            store.delete_user(user)
+        return text
+
+    monkeypatch.setattr(clipper, "download_csv", download)
+    run_ingestion(days=7)
+    assert db.execute("SELECT COUNT(*) FROM card_checks").fetchone()[0] == 0
+    if runs_before:
+        assert len(fake.asked) == 2  # no more windows after that
