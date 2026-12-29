@@ -5,6 +5,7 @@ from unittest.mock import patch
 import pytest
 
 from clippertv.ingest.clipper import (
+    AccountCard,
     ClipperAuthError,
     ClipperUnavailable,
     validate_and_discover,
@@ -28,7 +29,7 @@ def test_validate_success_with_cards(mock_login, mock_download):
 
     result = validate_and_discover("user@example.com", "password")
 
-    assert result == ["100000000002", "100000000003"]
+    assert result == [AccountCard("100000000002"), AccountCard("100000000003")]
     mock_login.assert_called_once()
 
 
@@ -78,7 +79,7 @@ def test_validate_deduplicates_accounts(mock_login, mock_download):
     mock_download.return_value = csv
 
     result = validate_and_discover("user@example.com", "password")
-    assert result == ["1234"]
+    assert result == [AccountCard("1234")]
 
 
 @patch("clippertv.ingest.clipper.download_csv")

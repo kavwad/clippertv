@@ -1,4 +1,4 @@
-"""Monthly passes the ride CSV shows being used but never shows being bought.
+"""Passes the ride CSV shows being used but never shows being bought.
 
 Clipper's ride CSV has no purchase rows. A ride on a pass comes with a $0 fare
 and the pass's name in PASS ("Muni-Only Pass (Adult)", "Caltrain Adult 3 Zone
@@ -31,6 +31,17 @@ _MUNI = {
     ],
 }
 
+# AC Transit's pass is for 31 days in a row, not a calendar month. Prices from
+# its fare schedules: $84.60 held until July 2025.
+_AC_TRANSIT = {
+    "AC Transit 31-day Adult Local": [
+        (date(2020, 1, 1), 84.60),
+        (date(2025, 7, 1), 90.00),
+        (date(2026, 7, 1), 99.00),
+    ],
+}
+_DAYS = {"AC Transit 31-day Adult Local": 31}
+
 # A Caltrain monthly pass costs 24 one-way Clipper fares for its zones (3 zones
 # was $184.80 in 2023-24: 24 x $7.70). One-way: base + $2.25 per extra zone,
 # the same steps as stations/data/fares.csv.
@@ -53,9 +64,9 @@ def _as_of(prices: list[tuple[date, float]], day: date) -> float | None:
 
 
 def pass_price(product: str, day: date) -> float | None:
-    """What the pass named ``product`` cost for the month of ``day``, if known."""
-    if product in _MUNI:
-        return _as_of(_MUNI[product], day)
+    """What the pass named ``product`` cost on ``day``, if known."""
+    if prices := _MUNI.get(product) or _AC_TRANSIT.get(product):
+        return _as_of(prices, day)
     m = _CALTRAIN_ADULT.match(product)
     if m:
         base = _as_of(_CALTRAIN_BASE, day)
@@ -64,3 +75,28 @@ def pass_price(product: str, day: date) -> float | None:
         zones = int(m.group(1))
         return round(_CALTRAIN_RIDES * (base + _CALTRAIN_ZONE_STEP * (zones - 1)), 2)
     return None
+
+
+def pass_days(product: str) -> int | None:
+    """How many days in a row a pass lasts; None for a calendar month's."""
+    return _DAYS.get(product)
+
+
+def ordered_products(text: str) -> list[str]:
+    """The products on one order: "Cash Value; X Monthly Pass; " is two."""
+    return [p.strip() for p in text.split(";") if p.strip()]
+
+
+_PASS_WORDS = re.compile(
+    r"\b(pass|fastpass|month(ly)?|(\d+|one|seven)[- ]?day)\b", re.I
+)
+
+
+def is_cash(product: str) -> bool:
+    """Whether a product is money to ride with, a BART discount purse included."""
+    return bool(re.search(r"cash|value|HVD", product, re.I))
+
+
+def is_pass(product: str) -> bool:
+    """Whether a product is a pass, going by its name."""
+    return not is_cash(product) and bool(_PASS_WORDS.search(product))

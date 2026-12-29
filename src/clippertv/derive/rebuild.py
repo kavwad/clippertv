@@ -31,10 +31,12 @@ from clippertv.derive.build import (
     CsvRow,
     ManualRow,
     MonthlyRow,
+    OrderRow,
     StatementRow,
     bike_place,
     build,
 )
+from clippertv.ingest.clipper import ORDERS_START
 from clippertv.ingest.lyft_bike import (
     BAY_AREA_KM,
     BAY_AREA_TAXES,
@@ -66,6 +68,15 @@ def _owners(db: Database) -> dict[str, str]:
         " ORDER BY created_at DESC, user_id DESC"
     ).fetchall()
     return {account: user for account, user in rows}
+
+
+def _discount_cards(db: Database) -> set[str]:
+    """Cards known to pay other than adult fares (Senior, Youth...)."""
+    rows = db.execute(
+        "SELECT account_number, card_type FROM clipper_cards"
+        " WHERE card_type IS NOT NULL"
+    ).fetchall()
+    return {account for account, kind in rows if kind.casefold() != "adult"}
 
 
 def _own_rider(first_name: str | None, riders: list[str]) -> str | None:
@@ -303,6 +314,14 @@ def load(db: Database, stations: list[Station] | None = None) -> Built:
             "SELECT id, account_number, start_datetime, operator FROM manual_trips"
         ).fetchall()
     ]
+    order_rows = [
+        OrderRow(r[0], r[1], _ts(r[2]), *r[3:])
+        for r in db.execute(
+            "SELECT id, account_number, ordered_at, order_type, products,"
+            " order_status, amount FROM raw_orders WHERE ordered_at >= ?",
+            [ORDERS_START.isoformat()],
+        ).fetchall()
+    ]
     bike_rides, bike_memberships = _bikes(db, stations)
     return build(
         csv_rows=csv_rows,
@@ -315,6 +334,7 @@ def load(db: Database, stations: list[Station] | None = None) -> Built:
         bike_rides=bike_rides,
         bike_memberships=bike_memberships,
         bike_member_since=_bike_member_since(db),
+        order_rows=order_rows,
     )
 
 
@@ -341,6 +361,8 @@ def _rebuild(db: Database) -> tuple[Built, int]:
     table = FareTable(read_list_fares())
     # Read and priced before the write lock is taken, to hold it only briefly.
     built = load(db, stations)
+    # Our published fares are adult ones, so they say nothing about these.
+    discount = _discount_cards(db)
     ends = [
         (b.station_id, b.end_station_id)
         if b.station_id or b.end_station_id
@@ -389,7 +411,9 @@ def _rebuild(db: Database) -> tuple[Built, int]:
                     int(b.transfer),
                     int(b.operator_seen),
                     *stops,
-                    table.price(*stops, b.ts.date()),
+                    None
+                    if b.account_number in discount
+                    else table.price(*stops, b.ts.date()),
                     int(b.fare_estimated),
                 )
                 for b, stops in zip(built.boardings, ends, strict=True)

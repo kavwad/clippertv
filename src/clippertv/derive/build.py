@@ -38,9 +38,11 @@ Where sources overlap, each boarding is counted once:
    for display ("VIRTUAL STATION: X" -> "X", a full street address -> its
    street line).
 
-A month of CSV rides on a monthly pass that no statement purchase of that
-system covers (see ``inferred_passes``) gets one pass purchase
-priced from published prices (``passes.py``): the CSV never shows the sale.
+Passes and reloads bought since December 2025 come from Clipper's order
+history (``from_orders``). A month of CSV rides on a monthly pass that no
+purchase of that system covers (see ``inferred_passes``) gets one pass
+purchase priced from published prices (``passes.py``): the CSV never shows the
+sale. So does each 31 days ridden on a 31-day pass.
 
 Exit taps are not boardings: their charge or rebate goes to the entry they
 close. A rebate Clipper booked late ("Missing Credit Transaction" from MTC)
@@ -79,7 +81,13 @@ from clippertv.derive.modes import (
     mode,
     operator,
 )
-from clippertv.derive.passes import pass_price
+from clippertv.derive.passes import (
+    is_cash,
+    is_pass,
+    ordered_products,
+    pass_days,
+    pass_price,
+)
 
 MATCH_WINDOW = timedelta(minutes=3)
 JOURNEY_WINDOW = timedelta(minutes=120)
@@ -184,6 +192,19 @@ class BikeMembership:
     kind: str = "pass"
 
 
+@dataclass(frozen=True)
+class OrderRow:
+    """A row of Clipper's order history: something bought for a card."""
+
+    id: int
+    account_number: str
+    ts: datetime
+    order_type: str
+    products: str  # "Cash Value; "
+    status: str
+    amount: float | None
+
+
 BIKE_ACCOUNT_PREFIX = "lyftbike:"
 # Lyft Bike charges that are spend but not rides (purchases.product).
 BIKE_RESERVATION = "Lyft Bike reservation"  # held, then cancelled
@@ -226,7 +247,7 @@ class Purchase:
     account_number: str
     owner: str
     ts: datetime
-    kind: str  # pass | reload | bart hvd | adjustment
+    kind: str  # pass | reload | bart hvd | adjustment | refund
     product: str
     amount: float
     category: str
@@ -640,7 +661,70 @@ def _next_month(day: date) -> date:
 
 def _pass_system(product: str) -> str:
     """The category a pass's spend goes under, from its name alone."""
-    return "Caltrain" if product.startswith("Caltrain") else MUNI_BUS
+    if "Muni" in product or "Fast Pass" in product or "Fastpass" in product:
+        return MUNI_BUS
+    named = {name for name in OPERATORS if product.startswith(name)}
+    return OPERATORS[max(named, key=len)] if named else "Other"
+
+
+# Orders that move what a card already has, or cost nothing. A pass moved to a
+# new card was paid for once.
+_NOT_BOUGHT = {"transfer", "conversion", "issue virtual card", "autoloadenrollment"}
+_NOT_DONE = ("fail", "cancel", "declin", "reject", "error", "void")
+# One sale can be listed as the order and again as its load onto the card.
+_SAME_SALE = timedelta(days=3)
+
+
+def from_orders(rows: Iterable[OrderRow], owners: dict[str, str]) -> list[Purchase]:
+    """Passes, reloads and refunds from Clipper's order history.
+
+    A refund is kept apart from spend: Clipper may also have corrected the
+    ride's fare, and taking it off twice would be wrong.
+    """
+    out: list[Purchase] = []
+    passes: dict[tuple[str, str], datetime] = {}
+
+    def add(r: OrderRow, kind: str, product: str, amount: float, category: str) -> None:
+        owner = owners.get(r.account_number, r.account_number)
+        ref = f"order:{r.id}" if kind != "pass" else f"order:{r.id}:{product}"
+        out.append(
+            Purchase(
+                r.account_number,
+                owner,
+                r.ts,
+                kind,
+                product,
+                amount,
+                category,
+                "order",
+                ref,
+            )
+        )
+
+    for r in sorted(rows, key=lambda r: (r.ts, r.id)):
+        kind, status = r.order_type.casefold(), r.status.casefold()
+        if kind in _NOT_BOUGHT or any(word in status for word in _NOT_DONE):
+            continue
+        if "refund" in kind:
+            if r.amount:
+                add(r, "refund", r.order_type, -abs(r.amount), "Other")
+            continue
+        products = ordered_products(r.products)
+        bought = [p for p in products if is_pass(p)]
+        for product in bought:
+            last = passes.get((r.account_number, product))
+            if last is not None and r.ts - last <= _SAME_SALE:
+                continue
+            # The amount is the whole order's.
+            price = (
+                r.amount if len(products) == 1 else pass_price(product, r.ts.date())
+            ) or pass_price(product, r.ts.date())
+            if price:
+                passes[(r.account_number, product)] = r.ts
+                add(r, "pass", product, price, _pass_system(product))
+        if products and all(is_cash(p) for p in products) and r.amount:
+            add(r, "reload", "; ".join(products), r.amount, "Other")
+    return out
 
 
 def _name_lines(boardings: Iterable[Boarding]) -> None:
@@ -661,7 +745,7 @@ def inferred_passes(
 ) -> list[Purchase]:
     """One pass purchase per card, month and system ridden but never seen bought.
 
-    Each pass bought on a statement covers one month: the month it was bought
+    Each pass bought covers one month: the month it was bought
     in, or the next if bought from the 10th on. Months are matched in order,
     the card's own purchases first, then any of the owner's (a replaced card,
     or a monthly-statement row filed under another card). A month left over
@@ -673,6 +757,7 @@ def inferred_passes(
             r.pass_type
             and (r.fare or 0) == 0
             and pass_price(r.pass_type, r.start.date())
+            and pass_days(r.pass_type) is None
         ):
             month = r.start.date().replace(day=1)
             first.setdefault((r.account_number, month, _pass_system(r.pass_type)), r)
@@ -716,6 +801,61 @@ def inferred_passes(
                 f"csv-pass:{account}:{month:%Y-%m}:{category}",
             )
         )
+    return out
+
+
+# A pass can be bought this long before the first ride on it.
+_BOUGHT_AHEAD = timedelta(days=60)
+
+
+def inferred_day_passes(
+    rows: Iterable[CsvRow], bought: Sequence[Purchase], owners: dict[str, str]
+) -> list[Purchase]:
+    """One purchase per run of days a 31-day pass must have covered.
+
+    The first ride on one starts it; the next ride after it has run out starts
+    another. One that matches a pass we saw bought isn't added again.
+    """
+    unused = [p for p in bought if p.kind == "pass"]
+    ends: dict[tuple[str, str], date] = {}  # each card's pass: its last day
+    out = []
+    for r in sorted(rows, key=lambda r: r.start):
+        product = r.pass_type or ""
+        days = pass_days(product)
+        day = r.start.date()
+        key = (r.account_number, product)
+        if not days or r.fare or day <= ends.get(key, date.min):
+            continue
+        ends[key] = day + timedelta(days=days - 1)
+        category = _pass_system(product)
+        match = next(
+            (
+                p
+                for p in unused
+                if p.account_number == r.account_number
+                and p.category == category
+                and p.ts.date() <= day <= (p.ts + _BOUGHT_AHEAD).date()
+            ),
+            None,
+        )
+        if match is not None:
+            unused.remove(match)
+            continue
+        price = pass_price(product, day)
+        if price is not None:
+            out.append(
+                Purchase(
+                    r.account_number,
+                    owners.get(r.account_number, r.account_number),
+                    r.start,
+                    "pass",
+                    product,
+                    price,
+                    category,
+                    "csv",
+                    f"csv-pass:{r.account_number}:{day}:{category}",
+                )
+            )
     return out
 
 
@@ -956,6 +1096,7 @@ def build(
     bike_rides: Sequence[BikeRide] = (),
     bike_memberships: Sequence[BikeMembership] = (),
     bike_member_since: Mapping[str, date] | None = None,
+    order_rows: Sequence[OrderRow] = (),
 ) -> Built:
     stmt_b, stmt_p = from_statements(statement_rows, owners)
     kept: list[Boarding] = list(stmt_b)
@@ -1005,7 +1146,10 @@ def build(
         dup = _match(p_owner[owner], [p.ts for p in group], MATCH_WINDOW)
         purchases.extend(p for i, p in enumerate(group) if i not in dup)
 
-    purchases.extend(inferred_passes(csv_rows, purchases, owners))
+    purchases.extend(from_orders(order_rows, owners))
+    inferred = inferred_passes(csv_rows, purchases, owners)
+    inferred += inferred_day_passes(csv_rows, purchases, owners)
+    purchases.extend(inferred)
 
     # 4. Hand-entered rides.
     kept.extend(manual_boardings(manual_rows, monthly_rows, kept, owners))

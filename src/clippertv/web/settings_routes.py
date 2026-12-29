@@ -280,7 +280,7 @@ def connect_clipper(
     try:
         # The first import finds the cards itself, so a new rider only waits
         # for Clipper to check the password.
-        account_numbers = validate_and_discover(
+        found = validate_and_discover(
             clipper_email, clipper_password, user.last_fetched_at is not None
         )
     except ClipperUnavailable:
@@ -289,16 +289,18 @@ def connect_clipper(
             "Clipper isn't responding right now, so we couldn't check your"
             " account. Please try again in a few minutes.",
         )
-    if account_numbers is None:
+    if found is None:
         return _error_banner(request, "Clipper didn't accept that email and password.")
 
+    account_numbers = [c.account_number for c in found]
+    names = {c.account_number: c.nickname for c in found}
     another = _another_account(store, user, clipper_email, account_numbers)
     if account_numbers and user.last_fetched_at and not another:
         # Clipper had nothing for their first import, and now it does.
         another = not store.has_clipper_rides(user.id)
     store.set_clipper_credentials(user.id, clipper_email, clipper_password)
     if account_numbers:
-        store.discover_and_sync_cards(user.id, account_numbers)
+        store.discover_and_sync_cards(user.id, account_numbers, names)
     if another:
         store.forget_last_fetch(user.id)
     if user.last_fetched_at is None or another:
@@ -430,14 +432,14 @@ def refresh_cards(
         return card_list(_TOO_MANY)
 
     try:
-        account_numbers = validate_and_discover(creds["username"], creds["password"])
+        found = validate_and_discover(creds["username"], creds["password"])
     except ClipperUnavailable:
         # Clipper's problem, not the password: don't flag a re-login.
         return card_list(
             "Clipper isn't responding right now. Please try again in a few minutes."
         )
 
-    if account_numbers is None:
+    if found is None:
         # Same rule as the daily import: one refused login can be Clipper's
         # doing, so ask for a reconnect only after several in a row.
         store.record_fetch_failure(user.id, flag_reauth_at=REAUTH_AFTER_FAILURES)
@@ -446,8 +448,12 @@ def refresh_cards(
             " update it below; otherwise try again later."
         )
 
-    if account_numbers:
-        store.discover_and_sync_cards(user.id, account_numbers)
+    if found:
+        store.discover_and_sync_cards(
+            user.id,
+            [c.account_number for c in found],
+            {c.account_number: c.nickname for c in found},
+        )
     return card_list()
 
 

@@ -282,8 +282,7 @@ def test_dashboard_with_card_before_first_import(store):
     user = _connected_user(store, "new@example.com")
     store.discover_and_sync_cards(user.id, ["444"])
     html = _client(store, user).get("/").text
-    assert "No rides yet" in html
-    assert 'href="/settings">Settings</a>' in html
+    assert "No rides found" in html
     assert "Monthly activity" not in html
 
 

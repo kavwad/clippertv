@@ -8,6 +8,7 @@ import pytest
 from bs4 import BeautifulSoup
 
 from clippertv.derive.modes import LYFT_BIKE
+from clippertv.ingest.clipper import AccountCard
 from clippertv.scheduler.first_import import import_user
 from clippertv.scheduler.service import IngestionResult
 from clippertv.web.routes import catch_up_state
@@ -111,7 +112,8 @@ def start():
             "clippertv.web.settings_routes.request_first_import", return_value=True
         ) as start,
         patch(
-            "clippertv.web.settings_routes.validate_and_discover", return_value=["900"]
+            "clippertv.web.settings_routes.validate_and_discover",
+            return_value=[AccountCard("900")],
         ),
     ):
         yield start
@@ -180,7 +182,8 @@ def test_another_clipper_account_gets_its_whole_history(env, rider, start):  # n
     assert store.get_user_by_id(rider.id).last_fetched_at is not None
     store.disconnect_clipper(rider.id)
     with patch(
-        "clippertv.web.settings_routes.validate_and_discover", return_value=["901"]
+        "clippertv.web.settings_routes.validate_and_discover",
+        return_value=[AccountCard("901")],
     ):
         client.post("/settings/clipper", data=FORM)
     assert store.get_user_by_id(rider.id).last_fetched_at is None

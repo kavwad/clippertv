@@ -189,7 +189,7 @@ def test_long_ranges_come_back_one_csv_per_chunk(monkeypatch) -> None:
 
     asked = []
 
-    def fake_download(session, start, end):
+    def fake_download(session, start, end, **_):
         asked.append((start, end))
         return "ACCOUNT NUMBER,TRIP ID\n1,t\n" if len(asked) == 1 else ""
 
@@ -208,7 +208,7 @@ def test_chunks_are_spaced_out(monkeypatch) -> None:
     from clippertv.ingest import clipper
 
     waits: list[float] = []
-    monkeypatch.setattr(clipper, "download_csv", lambda s, a, b: "H\n")
+    monkeypatch.setattr(clipper, "download_csv", lambda s, a, b, **_: "H\n")
     monkeypatch.setattr(clipper.time, "sleep", waits.append)
     clipper.download_transactions(
         ClipperSession(), "2026-10-01", "2026-12-15", pause=2.0
@@ -224,7 +224,7 @@ def test_newest_first_reverses_the_chunks(monkeypatch) -> None:
 
     asked = []
     monkeypatch.setattr(
-        clipper, "download_csv", lambda s, a, b: asked.append(a) or "H\n"
+        clipper, "download_csv", lambda s, a, b, **_: asked.append(a) or "H\n"
     )
     chunks = clipper.iter_transactions(
         ClipperSession(), "2026-10-01", "2026-12-15", newest_first=True

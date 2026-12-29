@@ -13,6 +13,7 @@ from clippertv.data.migrate import migrate
 from clippertv.data.queries import QueryLayer
 from clippertv.data.user_store import UserStore
 from clippertv.derive.rebuild import rebuild
+from clippertv.ingest.clipper import AccountCard
 from clippertv.scheduler.first_import import (
     request_first_import,
     retry_empty_histories,
@@ -70,7 +71,10 @@ def _client(user) -> TestClient:
 
 
 @patch("clippertv.web.settings_routes.request_first_import")
-@patch("clippertv.web.settings_routes.validate_and_discover", return_value=["1"])
+@patch(
+    "clippertv.web.settings_routes.validate_and_discover",
+    return_value=[AccountCard("1")],
+)
 def test_connecting_starts_the_first_import(_validate, start, store):
     user = store.create_user("a@example.com")
     client = _client(user)
@@ -207,6 +211,27 @@ def test_no_rides_found_mentions_bank_cards(store):
     page = _client(user).get("/").text
     assert "No rides found" in page
     assert "Tap a bank card or phone instead?" in page
+
+
+def test_an_empty_import_says_what_clipper_lists(store):
+    """Only what the account page showed: no card, a card, or nothing known."""
+    user = store.create_user("a@example.com")
+    store.set_clipper_credentials(user.id, "c@example.com", "pw")
+    store.record_fetch_success(user.id, datetime.now(UTC))
+    store.sync_listed_cards(user.id, [])
+    page = _client(user).get("/").text
+    assert "There's no card in your Clipper account" in page
+    assert "Tap a bank card or phone instead?" in page
+
+    store.sync_listed_cards(user.id, [AccountCard("900", "Work")])
+    page = _client(user).get("/").text
+    assert "Clipper hasn't sent any rides yet" in page
+    assert "Clipper lists your card, but no rides came back" in page
+
+    store.sync_listed_cards(user.id, [AccountCard("900"), AccountCard("901")])
+    store.client.execute("UPDATE users SET news_from = '2026-01-01 00:00:00'")
+    page = _client(user).get("/").text
+    assert "Clipper lists your cards, but hasn't sent us any rides" in page
 
 
 def test_banner_while_older_rides_arrive(store):

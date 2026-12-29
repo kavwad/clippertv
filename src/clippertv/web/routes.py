@@ -325,6 +325,7 @@ def dashboard(
     if ctx["stats"] is None:
         # Hidden cards count: "no rides found" is only for an account without.
         ctx["has_cards"] = bool(cards)
+        ctx["clipper_cards"] = sum(c.kind == "clipper" for c in cards)
         now = datetime.now(UTC).replace(tzinfo=None)
         ctx["still_checking"] = still_checking(user, now)
     # Friends with nothing to count yet: linked, so say why they're not racing.
