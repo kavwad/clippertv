@@ -84,6 +84,7 @@ from clippertv.derive.modes import (
 from clippertv.derive.passes import (
     is_cash,
     is_pass,
+    is_sale,
     ordered_products,
     pass_days,
     pass_price,
@@ -667,9 +668,6 @@ def _pass_system(product: str) -> str:
     return OPERATORS[max(named, key=len)] if named else "Other"
 
 
-# Orders that move what a card already has, or cost nothing. A pass moved to a
-# new card was paid for once.
-_NOT_BOUGHT = {"transfer", "conversion", "issue virtual card", "autoloadenrollment"}
 _NOT_DONE = ("fail", "cancel", "declin", "reject", "error", "void")
 # One sale can be listed as the order and again as its load onto the card.
 _SAME_SALE = timedelta(days=3)
@@ -703,7 +701,7 @@ def from_orders(rows: Iterable[OrderRow], owners: dict[str, str]) -> list[Purcha
 
     for r in sorted(rows, key=lambda r: (r.ts, r.id)):
         kind, status = r.order_type.casefold(), r.status.casefold()
-        if kind in _NOT_BOUGHT or any(word in status for word in _NOT_DONE):
+        if not is_sale(kind) or any(word in status for word in _NOT_DONE):
             continue
         if "refund" in kind:
             if r.amount:
