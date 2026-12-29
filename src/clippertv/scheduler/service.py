@@ -12,21 +12,31 @@ import logging
 import random
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime, timedelta
+from typing import TYPE_CHECKING
 
 import requests
 
 from clippertv import logs
 from clippertv.ingest.clipper import (
+    ORDERS_START,
     ClipperAuthError,
     ClipperSession,
     ClipperUnavailable,
+    fetch_card_type,
+    iter_orders,
     iter_transactions,
     login,
     parse_csv,
+    parse_orders,
 )
-from clippertv.ingest.pipeline import StoreResult, store_rides
+from clippertv.ingest.pipeline import StoreResult, store_orders, store_rides
+
+if TYPE_CHECKING:
+    from clippertv.data.models import User
+    from clippertv.data.user_store import UserStore
 
 # A run reaches back at least ``days``, and further when the last successful
 # fetch is older, so a missed day (or week) backfills on its own. Capped so a
@@ -38,6 +48,13 @@ MAX_CATCHUP_DAYS = 65
 # earlier window is empty, and the start is fixed rather than rolling.
 HISTORY_START = date(2023, 1, 1)
 
+# A first import that finds no rides at all isn't proof there are none: Clipper
+# can send nothing for every month, then have years of rides hours later (seen
+# 2026-12-29). So the whole history is asked for again on each run this many
+# days, then only on the weekly run, until a ride turns up. The first day's
+# extra tries are in first_import.py.
+EMPTY_HISTORY_DAYS = 14
+
 # Seconds (jittered) between one account's CSV chunks. A first import asks for
 # ~48 thirty-day chunks; spacing them keeps the load on Clipper gentle.
 CHUNK_SPACING_SECONDS = 2.0
@@ -47,6 +64,10 @@ CHUNK_SPACING_SECONDS = 2.0
 # in while the older months are still downloading. A rebuild takes seconds.
 EARLY_REBUILDS = (1, 3)
 REBUILD_EVERY = 6
+
+
+# Order history unread for this long while rides keep coming needs a look.
+ORDERS_STALE = timedelta(days=7)
 
 
 class _StoreFailed(Exception):
@@ -80,13 +101,16 @@ class IngestionResult:
     # Operator and PASS names never stored before this run (see StoreResult).
     new_operators: list[str] = field(default_factory=list)
     new_passes: list[str] = field(default_factory=list)
+    new_orders: list[str] = field(default_factory=list)
 
     @property
     def first_sightings(self) -> list[str]:
         """'operator X' / 'pass Y' for each name seen for the first time."""
-        return [f"operator {o!r}" for o in self.new_operators] + [
-            f"pass {p!r}" for p in self.new_passes
-        ]
+        return (
+            [f"operator {o!r}" for o in self.new_operators]
+            + [f"pass {p!r}" for p in self.new_passes]
+            + [f"order {o!r}" for o in self.new_orders]
+        )
 
 
 def lookback_start(
@@ -107,6 +131,20 @@ def lookback_start(
         floor = today - timedelta(days=MAX_CATCHUP_DAYS) if capped else HISTORY_START
         start = min(start, max(catch_up, floor))
     return start
+
+
+def _history_still_empty(store, user, today: date, days: int) -> bool:
+    """Whether to ask for a fetched user's whole history again.
+
+    True while Clipper has never sent them a ride: daily at first, then only
+    on runs as long as the weekly one.
+    """
+    if user.last_fetched_at is None or user.news_from is None:
+        return False
+    recent = (today - user.news_from.date()).days <= EMPTY_HISTORY_DAYS
+    if not recent and days < MAX_CATCHUP_DAYS:
+        return False
+    return not store.has_clipper_rides(user.id)
 
 
 def _build_user_store():
@@ -413,12 +451,14 @@ def _fetch(
     # The Clipper email stays out of logs and ingest_runs: they use the user id.
     email = creds["username"]
     result.account = email
-    first = user.last_fetched_at is None
+    still_empty = _history_still_empty(store, user, today, days)
+    first = user.last_fetched_at is None or still_empty
     start = lookback_start(
-        today, days, user.last_fetched_at, capped=not whole_gap
+        today, days, None if first else user.last_fetched_at, capped=not whole_gap
     ).isoformat()
     logs.annotate(
         first_import=first,
+        history_still_empty=still_empty,
         window={"start": start, "end": today.isoformat()},
         last_fetched_at=user.last_fetched_at,
     )
@@ -434,6 +474,9 @@ def _fetch(
         logs.annotate(login_ms=round((time.perf_counter() - began) * 1000))
         if dry_run:
             return result
+        if session.cards is not None:
+            # Before any rides, so a card shows up even if none have come yet.
+            store.sync_listed_cards(user.id, session.cards)
         chunks = iter_transactions(
             session, start, today.isoformat(), pause=chunk_pause, newest_first=first
         )
@@ -466,6 +509,11 @@ def _fetch(
     except Exception as e:
         return failed(f"{type(e).__name__}: {e}", auth=None, exc=e)
 
+    if still_connected():
+        _read_card_types(store, user, session, again=days >= MAX_CATCHUP_DAYS)
+        result.new_orders = _read_orders(
+            store, user, session, today, days, chunk_pause, still_connected
+        )
     logs.annotate(updated_rows=stored.updated, cards=len(stored.accounts))
     result.new_rows = stored.new
     result.seen_rows = stored.seen
@@ -473,6 +521,71 @@ def _fetch(
     result.new_operators = stored.new_operators
     result.new_passes = stored.new_passes
     return result
+
+
+def _read_card_types(
+    store: UserStore, user: User, session: ClipperSession, *, again: bool
+) -> None:
+    """Ask Clipper what type each card is, once; ``again`` re-reads them all,
+    since a card can change (a youth card's rider turns 19).
+
+    Nothing a rider sees waits on this, so a failure is only noted.
+    """
+    try:
+        listed = {c.account_number for c in session.cards or ()}
+        for card in store.get_user_clipper_cards(user.id, include_hidden=True):
+            if card.account_number not in listed or (card.card_type and not again):
+                continue
+            kind = fetch_card_type(session, card.account_number)
+            logs.incr("card_types.read" if kind else "card_types.unreadable")
+            if kind and kind != card.card_type:
+                store.set_card_type(card.id, kind)
+    except Exception as e:
+        logs.annotate(card_types_error=f"{type(e).__name__}: {e}")
+
+
+def _read_orders(
+    store: UserStore,
+    user: User,
+    session: ClipperSession,
+    today: date,
+    days: int,
+    pause: float,
+    still_connected: Callable[[], bool],
+) -> list[str]:
+    """Store what the rider bought since their orders were last read.
+
+    Returns passes and refunds never seen before. The rides are already in, so
+    a failure doesn't fail the fetch: the next run reaches back to the last
+    read. Only one that goes on for ``ORDERS_STALE`` is an error.
+    """
+    from clippertv.data.db import get_database
+
+    last = user.orders_fetched_at
+    start = ORDERS_START
+    if last is not None:
+        back = min(last.date() - timedelta(days=1), today - timedelta(days=days))
+        start = max(start, back)
+    sightings: list[str] = []
+    try:
+        for text in iter_orders(
+            session, start.isoformat(), today.isoformat(), pause=pause
+        ):
+            if not still_connected():
+                return sightings
+            stored = store_orders(get_database(), parse_orders(text))
+            logs.incr("orders.seen", stored.seen)
+            logs.incr("orders.new", stored.new)
+            sightings += stored.first_sightings
+        store.record_orders_fetched(user.id, datetime.now(UTC))
+    except Exception as e:
+        logs.annotate(orders_error=f"{type(e).__name__}: {e}")
+        now = datetime.now(UTC).replace(tzinfo=None)
+        if last is not None and now - last > ORDERS_STALE:
+            logs.error(
+                "orders unread for a week", user_id=user.id, error=type(e).__name__
+            )
+    return sightings
 
 
 def ingest_files(paths: list[str]) -> list[IngestionResult]:

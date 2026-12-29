@@ -1,6 +1,6 @@
 """Tests for the scheduler service."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
 import libsql
@@ -596,6 +596,51 @@ def test_first_import_reaches_back_to_history_start(
 
     assert mock_download.call_args.args[1] == HISTORY_START.isoformat()
     assert mock_download.call_args.kwargs["pause"] > 0
+
+
+@pytest.mark.parametrize(
+    ("has_rides", "first_fetched_days_ago", "days", "whole_history"),
+    [
+        (False, 1, 7, True),  # nothing yet: Clipper may only be late
+        (True, 1, 7, False),
+        (False, 30, 7, False),  # still nothing after weeks: not every day
+        (False, 30, 65, True),  # but on the weekly run
+    ],
+)
+@patch("clippertv.data.db.get_database")
+@patch("clippertv.scheduler.service.iter_transactions")
+@patch("clippertv.scheduler.service.login")
+@patch("clippertv.scheduler.service._build_user_store")
+def test_an_empty_first_import_is_asked_for_again(
+    mock_build,
+    mock_login,
+    mock_download,
+    mock_turso,
+    has_rides,
+    first_fetched_days_ago,
+    days,
+    whole_history,
+):
+    """Clipper can send an empty history, then all of it hours later."""
+    store = _mock_user_store()
+    now = datetime.now()
+    user = _SAMPLE_USER.model_copy(
+        update={
+            "last_fetched_at": now,
+            "news_from": now - timedelta(days=first_fetched_days_ago),
+        }
+    )
+    store.get_all_users_with_credentials.return_value = [user]
+    store.has_clipper_rides.return_value = has_rides
+    mock_build.return_value = store
+    mock_download.return_value = [_SAMPLE_CSV]
+    mock_turso.return_value = _memory_db()
+
+    run_ingestion(days=days, retry_after=-1)
+
+    asked_from = mock_download.call_args.args[1]
+    assert (asked_from == HISTORY_START.isoformat()) is whole_history
+    assert mock_download.call_args.kwargs["newest_first"] is whole_history
 
 
 @patch("clippertv.data.db.get_database")

@@ -540,6 +540,33 @@ def _(w: World) -> User:
     return user
 
 
+@scenario(
+    "clipper-sent-nothing",
+    "First import just finished with nothing: we keep asking",
+    views=(),
+    page=("Clipper hasn't sent any rides yet",),
+)
+def _(w: World) -> User:
+    user = w.store.create_user("robin@example.com")
+    w.store.update_user_name(user.id, "Robin")
+    w.store.set_clipper_credentials(user.id, "c@example.com", "pw")
+    w.store.record_fetch_success(user.id, datetime.now(UTC))
+    return user
+
+
+@scenario(
+    "no-card-at-clipper",
+    "First import just finished: the Clipper account has no card",
+    views=(),
+    page=("There's no card in your Clipper account",),
+)
+def _(w: World) -> User:
+    user = w.rider()
+    w.conn.execute("DELETE FROM clipper_cards")
+    w.store.sync_listed_cards(user.id, [])
+    return user
+
+
 @scenario("nobody-yet", "Signed in, nothing connected", views=(), page=("Clipper",))
 def _(w: World) -> User:
     return w.store.create_user("robin@example.com")

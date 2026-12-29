@@ -4,11 +4,13 @@ import json
 import re
 import unicodedata
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
 from ..auth.crypto import CredentialEncryption
+from ..ingest.clipper import AccountCard
 from .db import Read, read_all
 from .models import ClipperCard, ComparisonShare, ShareView, User
 
@@ -39,7 +41,7 @@ def _row_to_user(row) -> User:
     Expected columns: id, email, name, credentials_encrypted,
     needs_reauth, created_at, updated_at,
     last_fetched_at, fetch_failures, handle, news_from, news_seen, catch_up_at,
-    bike_member_since
+    bike_member_since, clipper_card_count, orders_fetched_at
     """
     return User(
         id=row[0],
@@ -56,13 +58,16 @@ def _row_to_user(row) -> User:
         news_seen=_parse_list(row[11]) or [],
         catch_up_at=_parse_optional_dt(row[12]),
         bike_member_since=row[13],
+        clipper_card_count=row[14],
+        orders_fetched_at=_parse_optional_dt(row[15]),
     )
 
 
 _USER_COLUMNS = (
     "id, email, name, credentials_encrypted, needs_reauth,"
     " created_at, updated_at, last_fetched_at, fetch_failures,"
-    " handle, news_from, news_seen, catch_up_at, bike_member_since"
+    " handle, news_from, news_seen, catch_up_at, bike_member_since,"
+    " clipper_card_count, orders_fetched_at"
 )
 
 
@@ -76,11 +81,13 @@ def _row_to_card(row) -> ClipperCard:
         hidden=bool(row[5]),
         kind=row[6],
         uploaded_at=_parse_optional_dt(row[7]),
+        card_type=row[8],
     )
 
 
 _CARD_COLUMNS = (
-    "id, user_id, account_number, card_name, created_at, hidden, kind, uploaded_at"
+    "id, user_id, account_number, card_name, created_at, hidden, kind, uploaded_at,"
+    " card_type"
 )
 
 
@@ -127,6 +134,10 @@ _HANDLE = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?")
 _DEFAULT_HANDLE = re.compile(r"rider\d*")
 
 
+# What a card is called until its rider names it.
+_UNNAMED_CARD = re.compile(r"Card \d+")
+
+
 class HandleError(ValueError):
     """Why a race link name can't be used, in words for the rider."""
 
@@ -137,6 +148,7 @@ _RIDE_TABLES = (
     "raw_statement",
     "raw_monthly",
     "raw_bankcard",
+    "raw_orders",
     "manual_trips",
     "trips",
     "boardings",
@@ -313,7 +325,8 @@ class UserStore:
         now = datetime.now().isoformat()
         self.client.execute(
             "UPDATE users SET credentials_encrypted = NULL, needs_reauth = 0,"
-            " fetch_failures = 0, updated_at = ? WHERE id = ?",
+            " fetch_failures = 0, clipper_card_count = NULL, updated_at = ?"
+            " WHERE id = ?",
             [now, user_id],
         )
         self.client.commit()
@@ -508,7 +521,8 @@ class UserStore:
     def forget_last_fetch(self, user_id: str) -> None:
         """Start over: a different Clipper account needs its whole history."""
         self.client.execute(
-            "UPDATE users SET last_fetched_at = NULL, catch_up_at = NULL WHERE id = ?",
+            "UPDATE users SET last_fetched_at = NULL, catch_up_at = NULL,"
+            " clipper_card_count = NULL, orders_fetched_at = NULL WHERE id = ?",
             [user_id],
         )
         self.client.commit()
@@ -559,19 +573,36 @@ class UserStore:
     # --- Clipper Cards ---
 
     def discover_and_sync_cards(
-        self, user_id: str, account_numbers: list[str]
+        self,
+        user_id: str,
+        account_numbers: list[str],
+        names: Mapping[str, str | None] | None = None,
     ) -> list[ClipperCard]:
         """Create card records for newly discovered account numbers.
 
         Skips account numbers that already exist for this user.
-        New cards get generated names ("Card 1", "Card 2", ...). A hidden card
-        counts as existing, so the import never brings it back.
+        A card goes by its name at Clipper (``names``), else a generated one
+        ("Card 1", "Card 2", ...); one renamed here keeps that name. A hidden
+        card counts as existing, so the import never brings it back.
         Returns all cards for the user after sync.
         """
         if self.get_user_by_id(user_id) is None:
             return []  # deleted while an import was running
         existing = self.get_user_clipper_cards(user_id, include_hidden=True)
         existing_accounts = {c.account_number for c in existing}
+        names = names or {}
+        for card in existing:
+            name = names.get(card.account_number)
+            if (
+                name
+                and card.kind == "clipper"
+                and _UNNAMED_CARD.fullmatch(card.card_name)
+                and name != card.card_name
+            ):
+                self.client.execute(
+                    "UPDATE clipper_cards SET card_name = ? WHERE id = ?",
+                    [name, card.id],
+                )
         next_num = sum(1 for c in existing if c.kind == "clipper") + 1
 
         for acct in account_numbers:
@@ -585,12 +616,42 @@ class UserStore:
                     (id, user_id, account_number, card_name, created_at)
                 VALUES (?, ?, ?, ?, ?)
                 """,
-                [card_id, user_id, acct, f"Card {next_num}", now],
+                [card_id, user_id, acct, names.get(acct) or f"Card {next_num}", now],
             )
             next_num += 1
 
         self.client.commit()
         return self.get_user_clipper_cards(user_id, include_hidden=True)
+
+    def sync_listed_cards(self, user_id: str, listed: list[AccountCard]) -> None:
+        """Match a rider's cards to the ones their Clipper account lists."""
+        self.discover_and_sync_cards(
+            user_id,
+            [c.account_number for c in listed],
+            {c.account_number: c.nickname for c in listed},
+        )
+        self.client.execute(
+            "UPDATE users SET clipper_card_count = ?"
+            " WHERE id = ? AND clipper_card_count IS NOT ?",
+            [len(listed), user_id, len(listed)],
+        )
+        self.client.commit()
+
+    def set_card_type(self, card_id: str, card_type: str) -> None:
+        """Keep Clipper's name for the fares a card gets."""
+        self.client.execute(
+            "UPDATE clipper_cards SET card_type = ? WHERE id = ?",
+            [card_type, card_id],
+        )
+        self.client.commit()
+
+    def record_orders_fetched(self, user_id: str, at: datetime) -> None:
+        """Note when a rider's Clipper order history was last read."""
+        self.client.execute(
+            "UPDATE users SET orders_fetched_at = ? WHERE id = ?",
+            [at.strftime("%Y-%m-%d %H:%M:%S"), user_id],
+        )
+        self.client.commit()
 
     def create_bank_card(self, user_id: str, card_name: str) -> ClipperCard:
         """Add a contactless bank card, named by the rider.
@@ -667,6 +728,16 @@ class UserStore:
             [user_id],
         )
         return [_row_to_card(row) for row in result.fetchall()]
+
+    def has_clipper_rides(self, user_id: str) -> bool:
+        """Whether Clipper has ever sent this user a ride (hidden cards count)."""
+        row = self.client.execute(
+            "SELECT EXISTS (SELECT 1 FROM clipper_cards c"
+            " JOIN raw_csv r ON r.account_number = c.account_number"
+            " WHERE c.user_id = ? AND c.kind = 'clipper')",
+            [user_id],
+        ).fetchone()
+        return bool(row and row[0])
 
     def update_card_name(self, card_id: str, card_name: str) -> None:
         """Rename a Clipper card."""

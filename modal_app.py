@@ -7,6 +7,8 @@ portable ``clippertv`` package; this file just wires these workloads onto Modal:
 - ``keep_warm`` — cron that drops the dashboard's warm container overnight.
 - ``ingest`` — the daily Clipper ingestion as a native scheduled function.
 - ``backup`` — a nightly encrypted copy of the database in R2, after the ingest.
+- ``retry_empty_imports`` — every 15 minutes, asks again for a history that came
+  back empty.
 - ``first_import`` — a new user's whole history, started when they connect Clipper.
 
 Deploy:   uv run modal deploy modal_app.py    # CI does this on push to main
@@ -299,6 +301,30 @@ def first_import(user_id: str) -> dict[str, int]:
         "new_rows": sum(r.new_rows for r in results),
         "failures": sum(1 for r in results if r.error),
     }
+
+
+@app.function(
+    image=image,
+    secrets=[clippertv_secret],
+    region=DB_REGION,
+    # As often as the shortest wait (scheduler/first_import.py, FIRST_GAP).
+    # Nearly always one query and nothing to do.
+    schedule=modal.Cron("*/15 * * * *"),
+)
+def retry_empty_imports() -> int:
+    """Ask Clipper again for new riders whose whole history came back empty."""
+    from datetime import UTC, datetime
+
+    from clippertv import logs
+    from clippertv.data.user_store import UserStore
+    from clippertv.scheduler.first_import import retry_empty_histories
+
+    logs.configure("retry_empty_imports")
+    with logs.event("import.retry") as ev:
+        now = datetime.now(UTC).replace(tzinfo=None)
+        started = retry_empty_histories(UserStore.from_env(), now)
+        ev["started_user_ids"] = started
+    return len(started)
 
 
 @app.function(

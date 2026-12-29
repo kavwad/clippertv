@@ -52,6 +52,12 @@ class User(BaseModel):
         " day it started (YYYY-MM-DD) or 'never'; None means every ride was a"
         " member's",
     )
+    clipper_card_count: int | None = Field(
+        None, description="Cards their Clipper account lists; None if never read"
+    )
+    orders_fetched_at: datetime | None = Field(
+        None, description="Last read of their Clipper order history (naive UTC)"
+    )
     linked_at: datetime | None = Field(
         None, description="On a viewer's friend: when the two linked (not stored)"
     )
@@ -145,6 +151,9 @@ class ClipperCard(BaseModel):
     )
     uploaded_at: datetime | None = Field(
         None, description="A bank card's last uploaded trip history (UTC)"
+    )
+    card_type: str | None = Field(
+        None, description="Clipper's name for its fares ('Adult', 'Senior'), if read"
     )
     created_at: datetime = Field(
         default_factory=datetime.now, description="Card registration timestamp"

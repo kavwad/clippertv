@@ -4,7 +4,7 @@
     <h1>Welcome <em>aboard!</em></h1>
     <div class="panorama-art">{% include "partials/bay_svg.html" %}</div>
     <div class="welcome-body">
-        <p class="splash-lead">Connect Clipper to see your rides since January 2023. Your password is encrypted and used only to download them.</p>
+        <p class="splash-lead">Connect Clipper to see your rides since January 2023. Your password is encrypted and used only to download them and your purchases.</p>
         {% include "partials/connect_form.html" %}
     </div>
 </div>
@@ -39,13 +39,20 @@
     <h2>{{ "Your card is" if hidden_cards|length == 1 else "All your cards are" }} hidden</h2>
     <p class="text-muted">Show {{ "it" if hidden_cards|length == 1 else "one" }} in Settings to see its rides.</p>
     <a class="button" href="/settings#{{ {"bank": "bank-cards", "lyft": "lyft-bike"}.get(hidden_cards[0].kind, "clipper-account") }}">Show cards</a>
-    {% elif has_cards %}
-    <h2>No rides yet</h2>
-    <p class="text-muted">New rides show up the morning after you take them.</p>
-    <a class="button" href="/settings">Settings</a>
+    {% elif user.clipper_card_count == 0 and not clipper_cards %}
+    <h2>There's no card in your Clipper account</h2>
+    <p class="text-muted">Your sign-in worked, but Clipper doesn't list a card. Add yours on <a href="https://www.clippercard.com/web-login" target="_blank" rel="noopener">clippercard.com</a>. We'll keep checking, and its rides will show up here once Clipper sends them.</p>
+    <p class="text-muted">Tap a bank card or phone instead? <a href="/settings#bank-cards">Upload those rides</a>.</p>
+    {% else %}
+    {% set your_card = "your card" if clipper_cards == 1 else "your cards" %}
+    {% set listed = user.clipper_card_count and clipper_cards %}
+    {% if still_checking %}
+    <h2>Clipper hasn't sent any rides yet</h2>
+    <p class="text-muted">Your sign-in worked{% if listed %} and Clipper lists {{ your_card }}{% endif %}, but no rides came back. We'll keep checking, and any we find will show up here. You can also see if they're on <a href="https://www.clippercard.com/web-login" target="_blank" rel="noopener">clippercard.com</a>.</p>
     {% else %}
     <h2>No rides found</h2>
-    <p class="text-muted">Your Clipper account has no rides since January 2023. New ones show up the morning after you take them.</p>
+    <p class="text-muted">{% if listed %}Clipper lists {{ your_card }}, but hasn't sent us any rides. We'll keep checking.{% else %}Clipper hasn't sent us any rides, but we'll keep checking.{% endif %} You can also see if they're on <a href="https://www.clippercard.com/web-login" target="_blank" rel="noopener">clippercard.com</a>.</p>
+    {% endif %}
     <p class="text-muted">Tap a bank card or phone instead? <a href="/settings#bank-cards">Upload those rides</a>.</p>
     {% endif %}
 </div>
