@@ -93,6 +93,9 @@ _NA_VALUES = {"N/A", "NONE", ""}
 # sends orders from other dates and leaves amounts out (seen Dec 2026).
 ORDERS_START = date(2025, 12, 1)
 _DATE_FMT = "%m/%d/%Y %H:%M:%S"
+# A download holds at most this many rows. Asked for more, Clipper sends the
+# newest 100 and says nothing (checked against the live site, 2026-12-29).
+ROW_CAP = 100
 
 # ---------------------------------------------------------------------------
 # CSV parsing
@@ -149,30 +152,51 @@ def _amount(value: str | None) -> float | None:
     return _fare(text)
 
 
+_RIDE_COLUMNS = {
+    "ACCOUNT NUMBER",
+    "END DATE/TIME",
+    "END LOCATION",
+    "FARE",
+    "OPERATOR",
+    "PASS",
+    "START DATE/TIME",
+    "START LOCATION",
+    "TRIP ID",
+}
+
+
 def parse_csv(csv_content: str) -> list[CsvRide]:
     """Parse Clipper's ride-history CSV into one CsvRide per row.
 
     Values are kept as Clipper sent them: only blanks become None, dates
     become datetimes and "$2.85" becomes 2.85. Rows without a TRIP ID are
     skipped, since nothing could tell a re-sent row from a new one.
+
+    Raises ValueError for a file without the columns we know, or a start time
+    we can't read, so a changed format isn't taken for no rides.
     """
     if not csv_content or not csv_content.strip():
         return []
 
     rides = []
     # A UTF-8 byte-order mark would otherwise stick to the first header.
-    text = csv_content.removeprefix("\ufeff")
-    for row in csv.DictReader(io.StringIO(text)):
+    reader = csv.DictReader(io.StringIO(csv_content.removeprefix("\ufeff")))
+    if missing := _RIDE_COLUMNS - set(reader.fieldnames or ()):
+        raise ValueError(f"ride history has no {', '.join(sorted(missing))}")
+    for row in reader:
         trip_id = _text(row.get("TRIP ID"))
         account = _text(row.get("ACCOUNT NUMBER"))
         if not trip_id or not account:
             logs.incr("csv.rows_skipped")
             continue
+        start = _when(row["START DATE/TIME"])
+        if start is None and _text(row["START DATE/TIME"]):
+            raise ValueError("ride history has a START DATE/TIME we can't read")
         rides.append(
             CsvRide(
                 trip_id=trip_id,
                 account_number=account,
-                start_datetime=_when(row.get("START DATE/TIME")),
+                start_datetime=start,
                 end_datetime=_when(row.get("END DATE/TIME")),
                 start_location=_text(row.get("START LOCATION")),
                 end_location=_text(row.get("END LOCATION")),
@@ -406,7 +430,12 @@ def validate_and_discover(
         if not csv_content:
             continue
 
-        rides = parse_csv(csv_content)
+        try:
+            rides = parse_csv(csv_content)
+        except ValueError as e:
+            # The login worked, so keep it; the import reports a changed file.
+            logs.annotate(card_search_error=str(e))
+            return []
         if not rides:
             continue
 
@@ -503,6 +532,9 @@ def download_csv(
             f"CSV download failed: {resp.status_code} - {resp.text[:200]}"
         )
 
+    if resp.text.lstrip("\ufeff \t\r\n").startswith("<"):
+        raise ClipperUnavailable("Clipper sent a web page instead of a CSV")
+
     if not resp.text:
         # Clipper answers a window with no rides with an empty 200, no header:
         # before 2023, before the account existed, or a month off transit. A
@@ -519,11 +551,16 @@ def _monthly_chunks(start_date: str, end_date: str) -> list[tuple[str, str]]:
     start = date.fromisoformat(start_date)
     end = date.fromisoformat(end_date)
     chunks = []
-    while start < end:
+    while start <= end:
         chunk_end = min(start + timedelta(days=30), end)
         chunks.append((start.isoformat(), chunk_end.isoformat()))
         start = chunk_end + timedelta(days=1)
     return chunks
+
+
+def _row_count(csv_text: str) -> int:
+    """Rows in a CSV text, not counting its header."""
+    return max(0, sum(1 for row in csv.reader(io.StringIO(csv_text)) if row) - 1)
 
 
 def iter_transactions(
@@ -542,15 +579,31 @@ def iter_transactions(
     ``newest_first`` asks for the latest month first, so a caller storing as
     it goes has the recent rides early. Each chunk keeps its own header;
     chunks with no text are skipped, and nothing is written to disk.
+
+    A chunk that comes back full (``ROW_CAP``) may be missing its oldest rows,
+    so its two halves are asked for instead, and theirs if they're full too.
     """
     chunks = _monthly_chunks(start_date, end_date)
-    if newest_first:
-        chunks.reverse()
-    for i, (chunk_start, chunk_end) in enumerate(chunks):
-        if i and pause:
+    if not newest_first:
+        chunks.reverse()  # taken from the end of the list
+    asked = False
+    while chunks:
+        chunk_start, chunk_end = chunks.pop()
+        if asked and pause:
             time.sleep(random.uniform(pause / 2, pause * 1.5))
+        asked = True
         logs.incr("clipper.chunks" if history == "trip" else "orders.chunks")
         text = download_csv(session, chunk_start, chunk_end, history=history)
+        if _row_count(text) >= ROW_CAP:
+            if chunk_start < chunk_end:
+                logs.incr("clipper.chunks_split")
+                first, last = map(date.fromisoformat, (chunk_start, chunk_end))
+                middle = first + (last - first) // 2
+                older = (chunk_start, middle.isoformat())
+                newer = ((middle + timedelta(days=1)).isoformat(), chunk_end)
+                chunks += [older, newer] if newest_first else [newer, older]
+                continue
+            logs.error("clipper.day_full", history=history, day=chunk_start)
         if text:
             yield text
 

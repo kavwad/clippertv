@@ -241,3 +241,12 @@ def test_empty_download_means_no_rides() -> None:
     session.csrf_token = "token"
 
     assert download_csv(session, "2025-10-20", "2025-11-19") == ""
+
+
+def test_a_web_page_instead_of_a_csv_is_clipper_unavailable(monkeypatch):
+    """A page sent with a 200 isn't a history with no rides in it."""
+    session = ClipperSession()
+    session.csrf_token = "token"
+    session.mount("https://", _StatusAdapter(200, b"\n<!DOCTYPE html><html></html>"))
+    with pytest.raises(ClipperUnavailable, match="web page"):
+        download_csv(session, "2026-11-01", "2026-11-28")
