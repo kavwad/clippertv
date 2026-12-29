@@ -24,6 +24,7 @@ from clippertv.config import LOCAL_TZ
 from clippertv.ingest.card_checks import (
     Answer,
     gaps,
+    has_rides,
     load_checks,
     record_answers,
     windows,
@@ -84,6 +85,11 @@ MAX_SKIPPED = 3
 # card has no answer for (card_checks.py), newest first: back to 2023 in 3 runs.
 GAP_WINDOWS = 6
 GAP_WINDOW_DAYS = 92
+# A card added this recently has its last three months asked for on every run
+# until Clipper sends a ride of its, then its whole history at once (up to this
+# many windows).
+NEW_CARD_DAYS = 14
+NEW_CARD_WINDOWS = 24
 # The whole run spends at most about this long on gaps, so a slow Clipper can't
 # keep the other riders' new rides, or the rebuild, from happening before Modal
 # ends the job (an hour).
@@ -341,6 +347,9 @@ def _run(
     if not users:
         return []
 
+    # Newest riders first: they're the ones waiting for history, and the time
+    # for that is limited (GAP_SECONDS).
+    users = sorted(users, key=lambda u: u.created_at, reverse=True)
     today = date.today()
     began = time.monotonic()
     gap_time = _GapTime(GAP_SECONDS)
@@ -665,16 +674,13 @@ def _fill_gaps(
     if not accounts:
         return found
     errors: list[str] = []
-    try:
-        checks = load_checks(get_database(), accounts).values()
-        missing = gaps(checks, HISTORY_START, _last_full_day(), today)
-    except Exception as e:
-        logs.annotate(gaps={"errors": [f"{type(e).__name__}: {e}"]})
-        return found
     asked = failed_in_a_row = 0
-    for start, end in windows(missing, GAP_WINDOW_DAYS, GAP_WINDOWS):
+
+    def ask(start: date, end: date) -> bool:
+        """Download and store one window; False if there's no point going on."""
+        nonlocal asked, failed_in_a_row
         if gap_time.left <= 0 or failed_in_a_row == 2:
-            break
+            return False
         asked += 1
         began = time.monotonic()
         if pause:
@@ -690,22 +696,48 @@ def _fill_gaps(
                 on_answer=_answers_into(answers),
             ):
                 if not still_connected():
-                    return found
+                    return False
                 _add(found, _store_downloads(store, user.id, [text]))
                 _record_answers(session, answers, today)
             if answers:  # empty ones, which the check above hasn't run for
                 if not still_connected():
-                    return found
+                    return False
                 _record_answers(session, answers, today)
             failed_in_a_row = 0
         except ClipperAuthError as e:
             errors.append(f"{type(e).__name__}: {e}")
-            break  # the session is gone: the rest would fail too
+            return False  # the session is gone: the rest would fail too
         except Exception as e:
             errors.append(f"{type(e).__name__}: {e}")
             failed_in_a_row += 1
         finally:
             gap_time.left -= time.monotonic() - began
+        return True
+
+    through = _last_full_day()
+    limit = GAP_WINDOWS
+    try:
+        new = {
+            c.account_number
+            for c in store.get_user_clipper_cards(user.id, include_hidden=True)
+            if c.account_number in accounts
+            and (today - c.created_at.date()).days <= NEW_CARD_DAYS
+        }
+        checks = load_checks(get_database(), accounts)
+        if any(not has_rides(checks[account]) for account in new):
+            # Clipper can take hours or days to load a card just added.
+            if not ask(through - timedelta(days=GAP_WINDOW_DAYS - 1), through):
+                return found
+            checks = load_checks(get_database(), accounts)
+        if any(has_rides(checks[account]) for account in new):
+            limit = NEW_CARD_WINDOWS
+        missing = gaps(checks.values(), HISTORY_START, through, today)
+    except Exception as e:
+        logs.annotate(gaps={"errors": [*errors, f"{type(e).__name__}: {e}"]})
+        return found
+    for start, end in windows(missing, GAP_WINDOW_DAYS, limit):
+        if not ask(start, end):
+            break
     settled_in = user.news_from and (today - user.news_from.date()).days > 7
     if errors and settled_in and days >= MAX_CATCHUP_DAYS:
         # On the weekly run only: a stretch that keeps failing needs a look.

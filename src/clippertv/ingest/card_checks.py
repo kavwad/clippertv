@@ -62,6 +62,11 @@ def _days(start: date, end: date) -> Iterable[date]:
     return (start + timedelta(days=n) for n in range((end - start).days + 1))
 
 
+def has_rides(checks: Iterable[Check]) -> bool:
+    """Whether Clipper has sent any of this card's rides since we kept track."""
+    return any(c.blanks == 0 for c in checks)
+
+
 def add_answers(
     checks: Iterable[Check],
     answers: Iterable[Answer],
@@ -72,7 +77,13 @@ def add_answers(
     """A card's ``checks`` with new answers in, oldest first, neighbors joined.
 
     Days after ``through`` are left out: their rides may not be in yet.
+
+    A card's first rides mean Clipper has now loaded its history, so its empty
+    answers from earlier days say nothing: those days are as if never asked for.
     """
+    checks, answers = list(checks), list(answers)
+    if not has_rides(checks) and any(card in answer.cards for answer in answers):
+        checks = [c for c in checks if c.last_blank == today]
     days = {d: (c.blanks, c.last_blank) for c in checks for d in _days(c.start, c.end)}
     for answer in answers:
         for day in _days(answer.start, min(answer.end, through)):

@@ -56,7 +56,10 @@ Dev/deploy tooling is in the `dev` dependency-group: `pytest`, `ruff`, `ty`, `mo
   `MAX_CATCHUP_DAYS`, a stretch Clipper failed during a first import, which skips up to
   `MAX_SKIPPED`) are gaps. After each regular fetch `service._fill_gaps()` asks for up to
   `GAP_WINDOWS` 92-day windows of either, newest first, at most `GAP_SECONDS` a run (`gaps` in the
-  `ingest.user` event); one that still fails on the weekly run is an error
+  `ingest.user` event); one that still fails on the weekly run is an error.
+  A card added in the last `NEW_CARD_DAYS` has its last three months asked for on every run until
+  its first ride comes, since Clipper can take days to load it. First rides undo the card's
+  earlier empty answers, and its whole history follows in the same run
 - `bankcard.py` - Contactless bank-card trip history, which riders download themselves from
   clippercard.com/bankcardtriphistory (it needs the card's number, expiry and CVV, which we never
   ask for or keep) and upload in Settings. `parse_bankcard_csv()` (5 columns: no card, no places),
