@@ -832,6 +832,7 @@ def test_rides_go_under_their_lines_own_name():
             tap("2024-01-01T12:00:00", "SF Muni", "15BH"),
             tap("2024-06-01T12:00:00", "AC Transit", "137", "$6.00"),
             tap("2024-06-02T12:00:00", "AC Transit", "124"),
+            tap("2024-06-03T12:00:00", "Golden Gate Transit", "61", "$1.80"),
         ],
     )
     rides = {b.ts.isoformat()[:10]: b for b in built.boardings}
@@ -840,7 +841,15 @@ def test_rides_go_under_their_lines_own_name():
         "2024-01-01": ("Muni", "Muni Bus", "15"),
         "2024-06-01": ("Dumbarton Express", "Dumbarton Express", None),
         "2024-06-02": ("AC Transit", "AC Transit", "124"),
+        "2024-06-03": ("Marin Transit", "Marin Transit", "61"),
         "2026-03-01": ("AC Transit", "AC Transit", "1T"),
     }
     assert rides["2026-03-01"].location == "1T"
     assert built.totals[("111", "2024-06", "Dumbarton Express")].boardings == 1
+
+
+def test_a_tap_at_the_union_square_subway_station_is_metro():
+    (b,) = run(
+        csv=[csv_row("111", "2026-01-01T12:00:00", "Muni", 2.85, loc="Union Square")]
+    ).boardings
+    assert b.mode == "Muni Metro"

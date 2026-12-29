@@ -96,6 +96,7 @@ SUBWAY_STATIONS = {
     "Embarcadero",
     "Embarcadero (Muni)",
     "Chinatown",
+    "Union Square",
     "Union Square/Market St",
     "Yerba Buena/Moscone",
     "4th & Brannan",
@@ -215,6 +216,9 @@ DUMBARTON = "Dumbarton Express"
 # one charges the transbay fare, minutes from Union City BART or on a Palo Alto
 # day. The code doesn't say whether it was the DB or the DB1.
 _DUMBARTON_CODE = ("AC Transit", "137")
+# The 61 is Marin Transit's, at Marin Transit's fare; Golden Gate Transit, which
+# has run some of its buses, has no 61.
+_MARIN_61 = ("Golden Gate Transit", "61")
 
 
 def line_code(op: str, route: str | None) -> tuple[str, str | None]:
@@ -222,6 +226,8 @@ def line_code(op: str, route: str | None) -> tuple[str, str | None]:
     key = (op, (route or "").strip().upper())
     if key == _DUMBARTON_CODE:
         return DUMBARTON, None
+    if key == _MARIN_61:
+        return "Marin Transit", "61"
     return op, _LINE_CODES.get(key, route)
 
 
