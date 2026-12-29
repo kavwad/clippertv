@@ -49,6 +49,14 @@ Dev/deploy tooling is in the `dev` dependency-group: `pytest`, `ruff`, `ty`, `mo
 ### Ingestion (`src/clippertv/ingest/`)
 - `clipper.py` - clippercard.com client: `login()` (a wrong password comes back as a 200 login page and is caught there), `download_transactions()` (one CSV text per 30-day chunk, or `chunk_days`, in memory; Clipper cuts a download at its newest 100 rows without saying so (`ROW_CAP`), so a full one is asked for again in halves), `parse_csv()` → `CsvRide` rows (an unknown format is an error, never "no rides"). `login()` also reads the page it lands on: `session.cards`, the account's cards and their nicknames (None if the page can't be read, so "no card" is only said of a page that would list them; counted in `users.clipper_card_count`). `fetch_card_type()` reads a card's own page ("Adult", "Senior"). `iter_orders()` / `parse_orders()` get the order history CSV: passes, reloads and refunds, right only from `ORDERS_START` (Dec 2025) on. `ClipperSession` retries connection errors, 429 and 5xx itself. `clipper-download` only saves CSVs to files
 - `pipeline.py` - `store_rides()`: upserts CSV rows into `raw_csv` on TRIP ID, exactly as delivered. `store_orders()` does the same for `raw_orders`, leaving out the two payment columns (they describe the rider's bank card)
+- `card_checks.py` - Which days of each card's history Clipper has answered for (table
+  `card_checks`: ranges per card). A blank download is no proof of no rides, so days with none are
+  asked for again (the next day, then two and four weeks on) before they're believed, each card
+  judged by its own rows. Days never asked for (a card added to an account later, an outage past
+  `MAX_CATCHUP_DAYS`, a stretch Clipper failed during a first import, which skips up to
+  `MAX_SKIPPED`) are gaps. After each regular fetch `service._fill_gaps()` asks for up to
+  `GAP_WINDOWS` 92-day windows of either, newest first, at most `GAP_SECONDS` a run (`gaps` in the
+  `ingest.user` event); one that still fails on the weekly run is an error
 - `bankcard.py` - Contactless bank-card trip history, which riders download themselves from
   clippercard.com/bankcardtriphistory (it needs the card's number, expiry and CVV, which we never
   ask for or keep) and upload in Settings. `parse_bankcard_csv()` (5 columns: no card, no places),
@@ -329,7 +337,7 @@ uv run modal run modal_app.py::ingest --only kavwad   # one user only
 
 ## Testing
 - Scenarios: `tests/scenarios.py` is the list of situations the dashboard has to get right (no Lyft Bike, January, first month, tied race, five-digit totals, ...), each a made-up rider on a set day. `tests/web/test_scenarios.py` loads them all. After changing how the dashboard looks, run the script and look at the pictures (also `--width 340` and `--width 1280`); when a new "what about someone who..." comes up, add it there
-- Scheduler: `tests/scheduler/` (service, CLI)
+- Scheduler: `tests/scheduler/` (service, CLI). After changing the import, run `uv run python -m tests.scheduler.import_simulation 100`: months of daily runs for made-up riders against a Clipper that fails, sends blanks by mistake, posts late and goes down, reporting any ride that never arrived. Add each new way Clipper misbehaves to it
 - Data: `tests/data/` (schema, queries)
 - Analytics: `tests/analytics/` (pass costs, categories, comparison, summary)
 - Ingest: `tests/ingest/` (CSV parsing, pipeline)
