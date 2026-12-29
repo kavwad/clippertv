@@ -504,7 +504,7 @@ def _route(r: Ride) -> str | None:
     """The line's number or letter, when the ride has one worth showing.
 
     Muni statement rows also carry codes that aren't lines (subway stations
-    like "POW", cable car fare codes like "CC60"); those are left out.
+    like "POW"); those are left out.
     """
     route = (r.route or "").strip()
     if route.upper() in _NO_ROUTE:

@@ -296,11 +296,11 @@ def _stat(key: tuple, total: int, first: str, by_year, by_mode) -> RouteStat:
 
 @cache
 def system_lines(op: str) -> tuple[frozenset[str], frozenset[str]]:
-    """An operator's listed line codes, and the ones that count toward its
+    """An operator's running line codes, and the ones that count toward its
     total (running, and not school trips or rail-replacement buses)."""
     mine = [ln for (o, _), ln in lines_by_code().items() if o == op]
     return (
-        frozenset(ln.code for ln in mine),
+        frozenset(ln.code for ln in mine if ln.active),
         frozenset(ln.code for ln in mine if ln.counted),
     )
 
@@ -320,10 +320,11 @@ def _collections(
         if key[1] is not None:
             lines.setdefault(key[0], set()).add(key[1])
     for op, codes in lines.items():
-        listed, counted = system_lines(op)
-        # A ridden code the agency doesn't list still counts: its feed may
-        # spell it differently, or the line may be gone.
-        seen = {c for c in codes if c in counted or c not in listed}
+        running, counted = system_lines(op)
+        # A ridden code the agency doesn't list still counts, as does a line
+        # gone from its feed (the L, while buses stood in for it). School trips
+        # and rail-replacement buses don't.
+        seen = {c for c in codes if c not in running - counted}
         total = len(counted | seen) if counted else None
         out.append(
             Collection(
