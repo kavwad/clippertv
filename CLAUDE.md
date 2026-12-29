@@ -49,6 +49,12 @@ Dev/deploy tooling is in the `dev` dependency-group: `pytest`, `ruff`, `ty`, `mo
 ### Ingestion (`src/clippertv/ingest/`)
 - `clipper.py` - clippercard.com client: `login()` (a wrong password comes back as a 200 login page and is caught there), `download_transactions()` (one CSV text per 30-day chunk, or `chunk_days`, in memory; Clipper cuts a download at its newest 100 rows without saying so (`ROW_CAP`), so a full one is asked for again in halves), `parse_csv()` → `CsvRide` rows (an unknown format is an error, never "no rides"). `login()` also reads the page it lands on: `session.cards`, the account's cards and their nicknames (None if the page can't be read, so "no card" is only said of a page that would list them; counted in `users.clipper_card_count`). `fetch_card_type()` reads a card's own page ("Adult", "Senior"). `iter_orders()` / `parse_orders()` get the order history CSV: passes, reloads and refunds, right only from `ORDERS_START` (Dec 2025) on. `ClipperSession` retries connection errors, 429 and 5xx itself. `clipper-download` only saves CSVs to files
 - `pipeline.py` - `store_rides()`: upserts CSV rows into `raw_csv` on TRIP ID, exactly as delivered. `store_orders()` does the same for `raw_orders`, leaving out the two payment columns (they describe the rider's bank card)
+- `card_checks.py` - Which days of each card's history Clipper has answered for (table
+  `card_checks`: ranges per card). A blank download is no proof of no rides, so days that came
+  back empty are asked for once more on a later day, then believed; days never asked for (a card
+  added to an account later, an outage past `MAX_CATCHUP_DAYS`) are gaps. `service._fill_gaps()`
+  asks for up to `GAP_WINDOWS` 92-day windows of either after each regular fetch, newest first
+  (`gaps` in the `ingest.user` event: days left, windows asked, rides found)
 - `bankcard.py` - Contactless bank-card trip history, which riders download themselves from
   clippercard.com/bankcardtriphistory (it needs the card's number, expiry and CVV, which we never
   ask for or keep) and upload in Settings. `parse_bankcard_csv()` (5 columns: no card, no places),

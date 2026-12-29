@@ -20,6 +20,14 @@ from typing import TYPE_CHECKING
 import requests
 
 from clippertv import logs
+from clippertv.config import LOCAL_TZ
+from clippertv.ingest.card_checks import (
+    Answer,
+    gaps,
+    load_checks,
+    record_answers,
+    windows,
+)
 from clippertv.ingest.clipper import (
     ORDERS_START,
     ClipperAuthError,
@@ -69,6 +77,10 @@ FIRST_IMPORT_CHUNK_DAYS = 91
 EARLY_REBUILDS = (1, 3)
 REBUILD_EVERY = 3
 
+# After its regular fetch, a run asks for up to this many windows of history a
+# card has no answer for (card_checks.py), newest first: back to 2023 in 3 runs.
+GAP_WINDOWS = 6
+GAP_WINDOW_DAYS = 92
 
 # Order history unread for this long while rides keep coming needs a look.
 ORDERS_STALE = timedelta(days=7)
@@ -471,6 +483,7 @@ def _fetch(
     # first and rebuilds along the way, so a new user's dashboard fills in
     # from the present backwards while the rest downloads.
     stored = StoreResult()
+    answers: list[Answer] = []
     session = ClipperSession()
     try:
         began = time.perf_counter()
@@ -488,6 +501,7 @@ def _fetch(
             pause=chunk_pause,
             newest_first=first,
             chunk_days=FIRST_IMPORT_CHUNK_DAYS if first else 30,
+            on_answer=lambda *answer: answers.append(Answer(*answer)),
         )
         for n, text in enumerate(chunks, start=1):
             if not still_connected():
@@ -497,9 +511,11 @@ def _fetch(
                 _add(stored, _store_downloads(store, user.id, [text]))
             except Exception as e:
                 raise _StoreFailed(f"{type(e).__name__}: {e}") from e
+            _record_answers(session, answers, today)
             result.seen_rows = stored.seen
             if first and (n in EARLY_REBUILDS or n % REBUILD_EVERY == 0):
                 _rebuild()
+        _record_answers(session, answers, today)
     except _StoreFailed as e:
         # A bad CSV or a database error fails this account, not the run.
         return failed(str(e), auth=None, exc=e.__cause__ or e)
@@ -518,6 +534,10 @@ def _fetch(
     except Exception as e:
         return failed(f"{type(e).__name__}: {e}", auth=None, exc=e)
 
+    if not first and not whole_gap and still_connected():
+        # Not when a rider is waiting on this run (whole_gap).
+        found = _fill_gaps(store, user, session, today, chunk_pause, still_connected)
+        _add(stored, found)
     if still_connected():
         _read_card_types(store, user, session, again=days >= MAX_CATCHUP_DAYS)
         result.new_orders = _read_orders(
@@ -530,6 +550,94 @@ def _fetch(
     result.new_operators = stored.new_operators
     result.new_passes = stored.new_passes
     return result
+
+
+def _last_full_day() -> date:
+    """Yesterday in the Bay Area: today's rides aren't all in yet."""
+    return datetime.now(LOCAL_TZ).date() - timedelta(days=1)
+
+
+def _record_answers(
+    session: ClipperSession, answers: list[Answer], today: date
+) -> None:
+    """Note which days Clipper just answered for, and empty the list.
+
+    Only once their rides are stored. The rides matter more than this note, so
+    a failure is logged and the days are simply asked for again.
+    """
+    from clippertv.data.db import get_database
+
+    accounts = [c.account_number for c in session.cards or ()]
+    if not accounts or not answers:
+        return
+    try:
+        record_answers(get_database(), accounts, answers, _last_full_day(), today)
+    except Exception as e:
+        logs.annotate(card_checks_error=f"{type(e).__name__}: {e}")
+    answers.clear()
+
+
+def _fill_gaps(
+    store: UserStore,
+    user: User,
+    session: ClipperSession,
+    today: date,
+    pause: float,
+    still_connected: Callable[[], bool],
+) -> StoreResult:
+    """Ask for days a card has no answer for, or only one empty one.
+
+    The recent rides are already in, so a failure doesn't fail the fetch: what
+    wasn't answered is still a gap on the next run. One window failing doesn't
+    stop the others, or a range Clipper can't serve would block all before it.
+    """
+    from clippertv.data.db import get_database
+
+    found = StoreResult()
+    accounts = [c.account_number for c in session.cards or ()]
+    if not accounts:
+        return found
+    errors: list[str] = []
+    try:
+        checks = load_checks(get_database(), accounts).values()
+        missing = gaps(checks, HISTORY_START, _last_full_day(), today)
+    except Exception as e:
+        logs.annotate(gaps={"errors": [f"{type(e).__name__}: {e}"]})
+        return found
+    asking = windows(missing, GAP_WINDOW_DAYS, GAP_WINDOWS)
+    for start, end in asking:
+        if pause:
+            time.sleep(random.uniform(pause / 2, pause * 1.5))
+        answers: list[Answer] = []
+        try:
+            for text in iter_transactions(
+                session,
+                start.isoformat(),
+                end.isoformat(),
+                pause=pause,
+                chunk_days=GAP_WINDOW_DAYS,
+                on_answer=lambda *a, into=answers: into.append(Answer(*a)),
+            ):
+                if not still_connected():
+                    return found
+                _add(found, _store_downloads(store, user.id, [text]))
+                _record_answers(session, answers, today)
+            _record_answers(session, answers, today)
+        except ClipperAuthError as e:
+            errors.append(f"{type(e).__name__}: {e}")
+            break  # the session is gone: the rest would fail too
+        except Exception as e:
+            errors.append(f"{type(e).__name__}: {e}")
+    if missing:
+        logs.annotate(
+            gaps={
+                "days": sum((end - start).days + 1 for start, end in missing),
+                "windows_asked": len(asking),
+                "new_rides": found.new,
+                "errors": errors,
+            }
+        )
+    return found
 
 
 def _read_card_types(

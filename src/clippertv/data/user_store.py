@@ -149,6 +149,7 @@ _RIDE_TABLES = (
     "raw_monthly",
     "raw_bankcard",
     "raw_orders",
+    "card_checks",
     "manual_trips",
     "trips",
     "boardings",

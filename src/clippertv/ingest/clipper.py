@@ -14,7 +14,7 @@ import random
 import re
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
@@ -586,6 +586,7 @@ def iter_transactions(
     newest_first: bool = False,
     chunk_days: int = 30,
     history: str = "trip",
+    on_answer: Callable[[date, date, int], None] | None = None,
 ) -> Iterator[str]:
     """Download ride (or order) history between two dates, one CSV text per chunk.
 
@@ -597,9 +598,14 @@ def iter_transactions(
 
     A chunk that comes back full (``ROW_CAP``) may be missing its oldest rows,
     so its two halves are asked for instead, and theirs if they're full too.
+
+    ``on_answer`` is told each window's first and last day and how many rows
+    came back, empty ones included, before its text is yielded.
     """
-    chunks = _chunks(start_date, end_date, chunk_days)
-    if not newest_first:
+    if newest_first:
+        chunks = _chunks(start_date, end_date, chunk_days)
+    else:
+        chunks = _even_chunks(start_date, end_date, chunk_days)
         chunks.reverse()  # taken from the end of the list
     asked = False
     while chunks:
@@ -609,7 +615,8 @@ def iter_transactions(
         asked = True
         logs.incr("clipper.chunks" if history == "trip" else "orders.chunks")
         text = download_csv(session, chunk_start, chunk_end, history=history)
-        if _row_count(text) >= ROW_CAP:
+        rows = _row_count(text)
+        if rows >= ROW_CAP:
             if chunk_start < chunk_end:
                 logs.incr("clipper.chunks_split")
                 first, last = map(date.fromisoformat, (chunk_start, chunk_end))
@@ -619,6 +626,10 @@ def iter_transactions(
                 chunks += [older, newer] if newest_first else [newer, older]
                 continue
             logs.error("clipper.day_full", history=history, day=chunk_start)
+        if on_answer:
+            on_answer(
+                date.fromisoformat(chunk_start), date.fromisoformat(chunk_end), rows
+            )
         if text:
             yield text
 
