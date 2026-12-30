@@ -8,7 +8,7 @@
                 data-copy="{{ tap_email }}">Copy</button>
         <button type="button" class="button-text"
                 hx-post="/settings/tap/renew" hx-target="#tap-status" hx-swap="outerHTML"
-                hx-confirm="Get a new address? Reset your filter, if you have one, because mail to the old one will bounce.">Get a new address</button>
+                hx-confirm="Get a new address? Mail to the old one will bounce, so you'll need to set up forwarding again.">Get a new address</button>
     </div>
     {# A receipt forwarded by hand doesn't mean Gmail forwarding is confirmed. #}
     {% if tap.confirm_url and (not tap.last_receipt_at or tap.confirm_at > tap.last_receipt_at) %}

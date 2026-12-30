@@ -42,7 +42,10 @@ from clippertv.web.race_routes import race_url
 from clippertv.web.routes import catch_up_state, import_state
 from clippertv.web.templating import local_date, make_templates
 
-_TOO_MANY = "Please wait an hour and try again."
+_TOO_MANY = (
+    "ClipperTV has signed in to Clipper too many times in the past hour."
+    " Please try again in an hour."
+)
 
 router = APIRouter(prefix="/settings")
 templates = make_templates()
