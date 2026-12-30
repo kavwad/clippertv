@@ -4381,6 +4381,35 @@ table:not(.show-all):not(.only-new) .row-more,
     margin-top: 16px;
 }
 
+/* Friends' friends to pick from, under the standings or on the race page. */
+.people:not(:empty) {
+    margin-top: 1.75rem;
+}
+
+.people .list {
+    list-style: none;
+    margin: 4px 0 12px;
+}
+
+.names-switch {
+    margin: 0.6rem 0 0.4rem;
+}
+
+.empty-state .people {
+    width: 100%;
+    max-width: 26rem;
+    margin: 0 0 0.5rem;
+}
+
+.empty-state .people .list,
+.empty-state .people .table-heading {
+    text-align: left;
+}
+
+.people .race-actions {
+    margin-top: 1rem;
+}
+
 .months-won {
     margin-top: 14px;
 }

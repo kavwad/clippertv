@@ -36,7 +36,7 @@ def fill(ql: QueryLayer, store: UserStore) -> int:
     riders = store.get_riders()
     for user, cards in riders:
         shown = [c for c in cards if not c.hidden]
-        fresh, _sharing, people = read_now(user, shown, ql, store)
+        fresh, _sharing, people, _known = read_now(user, shown, ql, store)
         dashboard_context(user, shown, ql.snapshot(fresh.rebuilt), fresh, people)
     return len(riders)
 

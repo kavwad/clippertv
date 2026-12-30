@@ -593,6 +593,51 @@ def _(w: World) -> User:
     return user
 
 
+@scenario(
+    "people-you-may-know",
+    "A friend's friends to pick from: one picked them, one hides their name",
+    page=(
+        "Rosa Wants to race you",
+        "Theo Maya's friend",
+        "You'll see 1 more once they let people find them",
+    ),
+)
+def _(w: World) -> User:
+    user, maya = _regular(w), _regular(w, "Maya")
+    theo, rosa, owen = w.rider("Theo"), w.rider("Rosa"), w.rider("Owen")
+    w.race(maya, user, theo, rosa, owen)
+    for person in (user, theo, rosa):
+        w.store.set_name_shown(person.id, True)
+    now = {u.id: u for u in map(w.store.get_user_by_id, (user.id, rosa.id)) if u}
+    w.store.pick(now[rosa.id], user.id)
+    return now[user.id]
+
+
+@scenario(
+    "first-to-show-their-name",
+    "Said yes to seeing friends' friends before any of them did",
+    page=("2 friends of friends are on ClipperTV. You'll see them here",),
+)
+def _(w: World) -> User:
+    user, maya = _regular(w), _regular(w, "Maya")
+    w.race(maya, user, w.rider("Theo"), w.rider("Rosa"))
+    w.store.set_name_shown(user.id, True)
+    found = w.store.get_user_by_id(user.id)
+    assert found is not None
+    return found
+
+
+@scenario(
+    "asked-about-friends-friends",
+    "Hasn't been asked yet whether friends' friends can see their name",
+    page=("1 friend of a friend is on ClipperTV",),
+)
+def _(w: World) -> User:
+    user, maya = _regular(w), _regular(w, "Maya")
+    w.race(maya, user, w.rider("Theo"))
+    return user
+
+
 @scenario("nobody-yet", "Signed in, nothing connected", views=(), page=("Clipper",))
 def _(w: World) -> User:
     return w.store.create_user("robin@example.com")

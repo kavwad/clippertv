@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
@@ -35,6 +36,14 @@ class User(BaseModel):
         default=0, description="Clipper fetches that have failed in a row"
     )
     handle: str | None = Field(None, description="Name in their /race/ link")
+    race_code: str | None = Field(
+        None, description="The link's unguessable half; opening it starts a race"
+    )
+    name_shown: bool | None = Field(
+        None,
+        description="Friends' friends can see their first name and pick them to"
+        " race; None if never asked, which counts as no",
+    )
     catch_up_at: datetime | None = Field(
         None,
         description="When a fetch of missed days was started (naive UTC); None"
@@ -88,10 +97,13 @@ class User(BaseModel):
         return handle.capitalize() if handle.isalpha() else handle
 
     def seen_by_asker(self, via_handle: str) -> User:
-        """This user as shown to someone who asked through their race link.
+        """This user as shown to someone who never learned their email.
 
-        That person never learned the email, so a missing display name falls
-        back to the link's name (the old one if the link is now off).
+        They asked through this user's race link, joined by one, or picked
+        each other from the people they may know.
+
+        A missing display name falls back to the link's name (the old one if
+        the link is now off).
         """
         known = self.model_copy(update={"handle": self.handle or via_handle})
         return known.model_copy(update={"name": known.race_label})
@@ -115,6 +127,14 @@ class ComparisonShare(BaseModel):
     )
     accepted_at: datetime | None = Field(None, description="When it was accepted")
     told: bool = Field(False, description="The inviter has seen that this was accepted")
+    kind: Literal["ask", "link", "pick"] = Field(
+        "ask",
+        description="'ask' shows the inviter's email to the invitee; 'link' (joined"
+        " by a race link's code) and 'pick' (from people they may know) don't",
+    )
+    owner_told: bool = Field(
+        True, description="The link's owner has seen that this person joined"
+    )
 
 
 class ShareView(BaseModel):
@@ -128,6 +148,16 @@ class ShareView(BaseModel):
     other_email: str | None = Field(
         ..., description="Other person's email; None if this user never learned it"
     )
+
+
+class Acquaintance(BaseModel):
+    """Someone a rider may know: a friend's friend who shows their first name."""
+
+    id: str = Field(..., description="Their user id")
+    name: str = Field(..., description="First name")
+    friend: str | None = Field(None, description="A friend they share")
+    state: Literal["open", "picked", "picked_you", "racing"] = "open"
+    share_id: str | None = Field(None, description="The pick, to take it back")
 
 
 class ClipperCard(BaseModel):

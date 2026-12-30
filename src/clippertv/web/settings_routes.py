@@ -38,7 +38,7 @@ from clippertv.web.auth import all_cards, require_auth
 from clippertv.web.auth_routes import ACCESS_LOGOUT_PATH
 from clippertv.web.clipper_limit import LoginLimiter, get_login_limiter
 from clippertv.web.deps import get_db, get_user_store
-from clippertv.web.race_routes import race_url
+from clippertv.web.race_routes import own_race_url, race_url
 from clippertv.web.routes import catch_up_state, import_state
 from clippertv.web.templating import local_date, make_templates
 
@@ -89,7 +89,7 @@ def settings_page(
 
 def _sharing_context(user: User, sharing: Sharing) -> dict:
     return {
-        "race_url": race_url(user.handle) if user.handle else None,
+        "race_url": own_race_url(user),
         "race_prefix": race_url("").split("://")[-1],
         "incoming": sharing.incoming,
         "outgoing": sharing.outgoing,
@@ -186,6 +186,18 @@ def turn_race_link_on(
     """Give a rider whose link is off a new one, named for their first name."""
     if not user.handle:
         store.claim_handle(user.id, user.name or "")
+    return _render_sharing(request, store, store.get_user_by_id(user.id) or user)
+
+
+@router.post("/sharing/names", response_class=HTMLResponse)
+def show_name(
+    request: Request,
+    shown: bool = Form(...),
+    user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
+):
+    """Show the rider's first name to friends' friends, or stop."""
+    store.set_name_shown(user.id, shown)
     return _render_sharing(request, store, store.get_user_by_id(user.id) or user)
 
 

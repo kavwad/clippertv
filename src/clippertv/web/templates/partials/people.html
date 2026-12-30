@@ -1,0 +1,42 @@
+{# Friends' friends to race (web/people_routes.py): under the standings, and on
+   the race page after joining by a link. #}
+<div id="people" class="people">
+    {% if ask_about and user.name_shown is none and people.total %}
+    <p>Know any of {{ ask_about }}'s friends? Let friends of friends find you. Once you both say yes, you'll see each other's first names and can ask to race.</p>
+    {% with form_class = "race-actions", small = "" %}{% include "partials/names_ask.html" %}{% endwith %}
+    {% endif %}
+    {% if raced %}
+    <p class="people-raced" role="status">You're racing {{ raced }}!</p>
+    {% endif %}
+    {% set unnamed = people.unnamed if user.name_shown else 0 %}
+    {% if people.known or unnamed %}
+    <h3 class="table-heading">People you may know</h3>
+    {% endif %}
+    {% if people.known %}
+    <ul class="list">
+        {% for p in people.known %}
+        <li class="list-row">
+            <div class="list-row-main">
+                <strong>{{ p.name }}</strong>
+                <span class="list-row-sub">{% if p.state == "picked_you" %}Wants to race you{% elif p.friend %}{{ p.friend }}'s friend{% endif %}</span>
+            </div>
+            {% if p.state == "picked" %}
+            <button type="button" class="button button-small button-secondary" aria-pressed="true"
+                    aria-label="Asked {{ p.name }}. Undo"
+                    hx-post="/people/{{ p.id }}/unpick" hx-target="#people" hx-swap="outerHTML">Asked</button>
+            {% else %}
+            {% set verb = "Accept" if p.state == "picked_you" else "Race" %}
+            <button type="button" class="button button-small" aria-label="{{ verb }} {{ p.name }}"
+                    hx-post="/people/{{ p.id }}/pick" hx-target="#people" hx-swap="outerHTML">{{ verb }}</button>
+            {% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+    <p class="text-muted fine-print">
+        {%- if people.known|selectattr("state", "ne", "picked_you")|list %}The race starts once they accept. {% endif %}
+        {%- if unnamed %}You'll see {{ unnamed }} more once they let people find them.{% endif -%}
+    </p>
+    {% elif unnamed %}
+    <p class="text-muted">{{ unnamed }} {{ "friend of a friend is" if unnamed == 1 else "friends of friends are" }} on ClipperTV. You'll see them here once they let people find them.</p>
+    {% endif %}
+</div>

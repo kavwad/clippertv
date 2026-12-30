@@ -175,7 +175,9 @@ def test_a_link_can_be_turned_off(store, alice):
 
     store.update_user_name(alice.id, "Alice")
     for _ in range(2):  # pressed twice, it stays the same link
-        assert '/race/alice"' in client.post("/settings/sharing/link/on").text
+        html = client.post("/settings/sharing/link/on").text
+        code = store.get_user_by_id(alice.id).race_code
+        assert f'/race/alice/{code}"' in html
 
 
 def test_your_own_link(store, alice):
@@ -199,9 +201,10 @@ def test_asking_signed_out_goes_to_sign_in(store, alice):
 
 
 def test_sign_in_only_returns_to_this_site(store, alice):
-    evil = "//evil.example/../x"
-    resp = _client(alice.email).get("/login", params={"race": evil})
-    assert resp.headers["location"] == "/race/%2F%2Fevil.example%2F..%2Fx"
+    client = _client(alice.email)
+    for evil in ("//evil.example/../x", "../settings", "a/../../x", "a/b/c"):
+        resp = client.get("/login", params={"race": evil})
+        assert resp.headers["location"] == "/"
 
 
 def test_request_log_leaves_the_handle_out(store, alice, monkeypatch):
@@ -213,4 +216,5 @@ def test_request_log_leaves_the_handle_out(store, alice, monkeypatch):
         lambda name, **fields: seen.append(fields) or real(name, **fields),
     )
     _client().get("/race/alice")
-    assert [f["path"] for f in seen] == ["/race/<handle>"]
+    _client().get("/race/alice/c0de")
+    assert [f["path"] for f in seen] == ["/race/<handle>"] * 2
