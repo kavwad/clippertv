@@ -1,5 +1,9 @@
 # ClipperTV Development Guide
 
+@AGENTS.md
+
+The rules are in AGENTS.md. This file is the reference: how each part works and why.
+
 ## Quick Commands
 ```bash
 # Run FastAPI app
@@ -12,8 +16,9 @@ uv run clippertv-ingest --only kavwad       # one user (sign-in email prefix)
 uv run clippertv-ingest --file rides.csv    # a CSV saved from clippercard.com
 uv run clipper-download --email you@x.com --days 30   # CSVs to ./downloads, no DB
 
-# Tests
-uv run pytest                        # All tests
+# Checks
+uv run python scripts/check.py       # All of them: lint, format, types, comments, tests
+uv run pytest -n auto                # All tests
 uv run pytest -k test_name           # Specific test
 uv run --with playwright python -m tests.scenarios   # pictures of ~30 made-up riders
 
@@ -42,7 +47,7 @@ All runtime deps live in `[project.dependencies]` and install with `uv sync`:
 - Web: `fastapi`, `jinja2`, `uvicorn`, `python-multipart`
 - Share images: `resvg-py` (SVG to PNG)
 
-Dev/deploy tooling is in the `dev` dependency-group: `pytest`, `ruff`, `ty`, `modal`.
+Dev/deploy tooling is in the `dev` dependency-group: `pytest`, `pytest-xdist`, `ruff`, `ty`, `modal`.
 
 ## Architecture
 
@@ -179,7 +184,7 @@ Posters of a rider's own numbers (1080x1350 PNG), first phase of Wrapped (#41, #
 - `templates/partials/bay_svg.html` - The Bay illustration on the dashboard and sign-in page. Generated: edit `scripts/build_bay_scene.py`, run it, commit both. Stacked SVG layers, so what moves is slid by the compositor and not repainted; colors are the `--bay-*` variables in `style.css` (day and night).
 
 ### Logging (`src/clippertv/logs.py`)
-One logger and **wide events** (the `logging-best-practices` skill in `.claude/skills/`): each
+One logger and **wide events**: each
 unit of work emits one structured line when it ends, not a trail of messages. `logs.event(name)`
 opens one (timed; an exception marks it `outcome=error` with the traceback); code underneath adds
 to the open event with `logs.annotate()` / `logs.incr()` / `logs.fail()`. Events: `request` (one
@@ -190,8 +195,11 @@ fetch attempt), `ingest.cron` (what the health check was told), `import.retry`, 
 event is open. Every line carries `service`, `environment` (production/preview/local),
 `commit` (`GIT_COMMIT`, baked into the Modal image at deploy), `region` and `instance`.
 Each process calls `logs.configure(service)` once. JSON lines, or `key=value` text on a terminal
-or with `LOG_FORMAT=text`. Two levels: info, and error for something that needs a look. Never
-log Clipper sign-in emails, passwords, tokens or email bodies: riders are their user id.
+or with `LOG_FORMAT=text`. Three levels: info, warning for trouble the code got past
+(`logs.trouble(field, exc)`), and error for something that needs a look. `logs.EVENTS` lists every
+event's name, and a test holds the code to it. An exception goes in a log only through
+`logs.describe(exc)`, which leaves out what its text can quote (URLs, emails, card numbers, a
+cell of a CSV); events do that by themselves.
 CLI reports (`clippertv-migrate`, `clippertv-stations check`) print for a person, not logs.
 **Paging** (`paging.py`): in production, an outermost event that ends in error (a 5xx request,
 the ingest cron, a rebuild or first import on its own), or one during which `logs.error` was
@@ -318,18 +326,18 @@ uv run modal run modal_app.py::ingest --only kavwad   # one user only
   `APP_URL` must be the public URL: it is the login page's "Tap on" link and the
   trusted origin for state-changing requests. The old `transit.kavehwaddell.com`
   only 301-redirects to `clippertv.app` (a Cloudflare redirect rule, outside Access).
-- **CI** (`.github/workflows/ci.yml`, on every PR and push to `main`): ruff lint,
-  ruff format check, `ty check`, pytest, and a `uv audit` that fails a change only
-  on advisories it adds. Dependabot (`.github/dependabot.yml`, weekly on Mondays)
-  opens uv and GitHub Actions bumps; minor/patch PRs auto-merge once CI is green,
-  majors wait for review. `audit.yml` runs daily and keeps one `security-audit`
+- **CI** (`.github/workflows/ci.yml`, on every push to `main` and every PR that isn't a
+  draft): `scripts/check.py`, and a `uv audit` that fails a change only on advisories it
+  adds. They are two jobs, `test` and `audit`, because main's ruleset requires both by name. Dependabot (`.github/dependabot.yml`, weekly on Mondays)
+  opens uv and GitHub Actions bumps; minor/patch PRs auto-merge once CI is green
+  (a fix someone pushed to one included), majors wait for review. `audit.yml` runs daily and keeps one `security-audit`
   issue open while main's lock has known advisories.
 - **Schema**: the web app never creates or alters tables. Migrations in
   `src/clippertv/data/migrations/` are applied by `modal_migrate.py` (CD runs it
   before each deploy) or locally by `uv run clippertv-migrate`.
 - **CD**: `.github/workflows/deploy.yml` migrates, then runs `modal deploy`, after CI passes on a
   push to `main` (or by hand via workflow_dispatch). It ships the newest commit that has passed,
-  whichever CI run finished last. Needs `MODAL_TOKEN_ID` /
+  whichever CI run finished last. Deploys queue rather than cancel each other. Needs `MODAL_TOKEN_ID` /
   `MODAL_TOKEN_SECRET` GitHub secrets. Dependabot auto-merges don't trigger a
   deploy; they ship with the next push.
 
