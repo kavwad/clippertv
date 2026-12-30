@@ -2,7 +2,7 @@
    the race page after joining by a link. #}
 <div id="people" class="people">
     {% if ask_about and user.name_shown is none and people.total %}
-    <p>Know any of {{ ask_about }}'s friends? See who's here. They'll see your first name too.</p>
+    <p>Know any of {{ ask_about }}'s friends? Share your first name to see theirs.</p>
     {% with form_class = "race-actions", small = "" %}{% include "partials/names_ask.html" %}{% endwith %}
     {% endif %}
     {% if raced %}
