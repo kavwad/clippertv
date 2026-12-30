@@ -8,9 +8,8 @@ from clippertv.web import routes
 from clippertv.web.deps import get_queries
 from clippertv.web.main import app
 from clippertv.web.warm import Heartbeat
-from tests.web.test_dashboard_load import _client, _ride, env, rider
-
-__all__ = ["env", "rider"]
+from tests.web.support import add_ride
+from tests.web.test_dashboard_load import _client
 
 
 def test_first_visit_after_a_beat_reads_only_what_changes(env, rider):
@@ -63,7 +62,7 @@ def test_a_beat_fills_again_only_after_a_rebuild(env, rider, monkeypatch):
     assert db.count == 1  # just the look at the last rebuild
 
     # A first import rebuilds over and over: those wait for the gap.
-    _ride(conn, "t3", "2026-12-03T08:00:00")
+    add_ride(conn, "t3", "2026-12-03T08:00:00")
     db.count = 0
     heart.beat(ql, store)
     assert db.count == 1

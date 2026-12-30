@@ -339,7 +339,8 @@ def main(argv: list[str] | None = None) -> int:
         import libsql
 
         token = os.environ.get("RESTORE_AUTH_TOKEN", "")
-        counts = load(database, libsql.connect(args.into, auth_token=token))  # ty: ignore[missing-attribute]
+        target = libsql.connect(args.into, auth_token=token)  # ty: ignore[missing-attribute] no types
+        counts = load(database, target)
     except (BackupError, OSError, ValueError) as e:
         print(f"not restored: {e}", file=sys.stderr)
         return 1

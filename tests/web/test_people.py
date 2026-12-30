@@ -5,10 +5,10 @@ import pytest
 from clippertv.data.models import User
 from clippertv.data.user_store import UserStore
 from tests.web.test_next_steps import _page, _words
-from tests.web.test_race_links import _client, store  # noqa: F401
+from tests.web.test_race_links import _client
 
 
-def _rider(store: UserStore, name: str, shown: bool | None = None) -> User:  # noqa: F811
+def _rider(store: UserStore, name: str, shown: bool | None = None) -> User:
     """Their email's name differs from their own, to catch it leaking."""
     user = store.create_user(f"{name.lower()}.private@example.com")
     store.set_first_name(user, f"{name} Lastname")
@@ -17,22 +17,22 @@ def _rider(store: UserStore, name: str, shown: bool | None = None) -> User:  # n
     return _now(store, user)
 
 
-def _now(store: UserStore, user: User) -> User:  # noqa: F811
+def _now(store: UserStore, user: User) -> User:
     found = store.get_user_by_id(user.id)
     assert found is not None
     return found
 
 
-def _friends(store: UserStore, user: User) -> list[str]:  # noqa: F811
+def _friends(store: UserStore, user: User) -> list[str]:
     return sorted(v.other_label for v in store.get_links(user))
 
 
-def _known(store: UserStore, user: User) -> dict[str, str]:  # noqa: F811
+def _known(store: UserStore, user: User) -> dict[str, str]:
     return {p.name: p.state for p in store.get_people(_now(store, user)).known}
 
 
 @pytest.fixture
-def circle(store):  # noqa: F811
+def circle(store):
     """Priya races Maya, Theo and Hana, who don't race each other."""
     priya = _rider(store, "Priya", True)
     others = [_rider(store, n, s) for n, s in (("Maya", True), ("Theo", True))]
@@ -45,7 +45,7 @@ def circle(store):  # noqa: F811
 # --- The link ---
 
 
-def test_a_link_with_its_code_starts_the_race(store):  # noqa: F811
+def test_a_link_with_its_code_starts_the_race(store):
     priya = _rider(store, "Priya")
     link = f"/race/{priya.handle}/{priya.race_code}"
     page = _client().get(link).text
@@ -77,7 +77,7 @@ def test_a_link_with_its_code_starts_the_race(store):  # noqa: F811
     assert "You're racing" not in _words(_page(owner).select_one("#banners"))
 
 
-def test_a_guessed_link_still_asks_and_never_gives_the_code(store):  # noqa: F811
+def test_a_guessed_link_still_asks_and_never_gives_the_code(store):
     priya = _rider(store, "Priya")
     code = priya.race_code
     bob = _client("bob@example.com")
@@ -97,7 +97,7 @@ def test_a_guessed_link_still_asks_and_never_gives_the_code(store):  # noqa: F81
     assert not store.join_race(store.get_user_by_email("bob@example.com"), priya)
 
 
-def test_a_new_name_or_turning_it_off_ends_the_old_link(store):  # noqa: F811
+def test_a_new_name_or_turning_it_off_ends_the_old_link(store):
     priya = _rider(store, "Priya")
     store.set_handle(priya.id, "priya")  # saved again unchanged: the same link
     assert _now(store, priya).race_code == priya.race_code
@@ -108,7 +108,7 @@ def test_a_new_name_or_turning_it_off_ends_the_old_link(store):  # noqa: F811
     assert not store.get_links(priya)
 
 
-def test_joining_someone_who_had_asked_you(store):  # noqa: F811
+def test_joining_someone_who_had_asked_you(store):
     priya, bob = _rider(store, "Priya"), _rider(store, "Bob")
     store.invite_to_compare(priya, bob.email, via_handle=bob.handle)
     assert store.join_race(bob, priya)
@@ -119,7 +119,7 @@ def test_joining_someone_who_had_asked_you(store):  # noqa: F811
 # --- Friends' friends ---
 
 
-def test_only_those_who_show_their_name_are_named(store, circle):  # noqa: F811
+def test_only_those_who_show_their_name_are_named(store, circle):
     _, maya, _, hana = circle
     people = store.get_people(maya)
     assert [(p.name, p.friend) for p in people.known] == [("Theo", "Priya")]
@@ -130,7 +130,7 @@ def test_only_those_who_show_their_name_are_named(store, circle):  # noqa: F811
     assert store.get_people(circle[0]).total == 0  # they're all her friends
 
 
-def test_strangers_are_never_listed(store, circle):  # noqa: F811
+def test_strangers_are_never_listed(store, circle):
     zoe = _rider(store, "Zoe", True)
     assert "Zoe" not in _known(store, circle[1])
     assert store.get_people(zoe).total == 0
@@ -145,7 +145,7 @@ def test_strangers_are_never_listed(store, circle):  # noqa: F811
     assert not store.get_outgoing_invites(circle[1])
 
 
-def test_two_people_race_once_they_pick_each_other(store, circle):  # noqa: F811
+def test_two_people_race_once_they_pick_each_other(store, circle):
     _, maya, theo, _ = circle
     client = _client(maya.email)
     html = client.post(f"/people/{theo.id}/pick").text
@@ -172,7 +172,7 @@ def test_two_people_race_once_they_pick_each_other(store, circle):  # noqa: F811
     assert news.other_label == "Theo"
 
 
-def test_a_pick_can_be_taken_back_or_declined(store, circle):  # noqa: F811
+def test_a_pick_can_be_taken_back_or_declined(store, circle):
     _, maya, theo, _ = circle
     client = _client(maya.email)
     client.post(f"/people/{theo.id}/pick")
@@ -195,7 +195,7 @@ def test_a_pick_can_be_taken_back_or_declined(store, circle):  # noqa: F811
 # --- Asking to show names ---
 
 
-def test_the_dashboard_asks_once(store, circle):  # noqa: F811
+def test_the_dashboard_asks_once(store, circle):
     hana = circle[3]
     client = _client(hana.email)
     assert not _page(client).select("#names-ask")  # no rides yet
@@ -218,7 +218,7 @@ def test_the_dashboard_asks_once(store, circle):  # noqa: F811
     assert "Hana" not in _known(store, circle[1])
 
 
-def test_a_new_rider_sees_the_link_owners_friends(store, circle):  # noqa: F811
+def test_a_new_rider_sees_the_link_owners_friends(store, circle):
     priya = circle[0]
     link = f"/race/{priya.handle}/{priya.race_code}"
     bob = _client("bob@example.com")

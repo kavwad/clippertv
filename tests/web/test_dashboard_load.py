@@ -3,81 +3,25 @@
 import json
 import re
 
-import libsql
-import pytest
 from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 
-from clippertv.auth.crypto import CredentialEncryption
 from clippertv.data.db import Database
-from clippertv.data.migrate import migrate
 from clippertv.data.queries import QueryLayer
-from clippertv.data.user_store import UserStore
 from clippertv.derive.rebuild import rebuild
 from clippertv.ingest.lyft_bike import read_download_bytes, store_download
-from clippertv.web import auth as web_auth
-from clippertv.web.cf_access import HEADER_NAME, AccessVerifier
-from clippertv.web.deps import get_queries, get_user_store
+from clippertv.web.cf_access import HEADER_NAME
+from clippertv.web.deps import get_queries
 from clippertv.web.main import app
 from clippertv.web.templating import STATIC_DIR, static_url
 from tests.ingest.test_lyft_bike import DOWNLOAD
-
-
-class CountingDatabase(Database):
-    """A Database that counts its statements (each is a round trip to Turso)."""
-
-    def __init__(self, conn) -> None:
-        super().__init__(lambda: conn)
-        self.count = 0
-
-    def execute(self, sql, params=()):
-        self.count += 1
-        return super().execute(sql, params)
-
-
-@pytest.fixture
-def env(monkeypatch):
-    conn = libsql.connect(":memory:")
-    migrate(conn)
-    store = UserStore(
-        client=conn, crypto=CredentialEncryption(CredentialEncryption.generate_key())
-    )
-    db = CountingDatabase(conn)
-    app.dependency_overrides[get_user_store] = lambda: store
-    app.dependency_overrides[get_queries] = lambda: QueryLayer(db)
-    monkeypatch.setattr(web_auth.EnvConfig, "CF_ACCESS_TEAM_DOMAIN", "t.example")
-    monkeypatch.setattr(web_auth.EnvConfig, "CF_ACCESS_AUD", "aud")
-    monkeypatch.setattr(AccessVerifier, "email_from_token", lambda _self, t: t)
-    yield store, conn, db
-    app.dependency_overrides.clear()
+from tests.web.support import add_ride
 
 
 def _client(user) -> TestClient:
     return TestClient(
         app, headers={HEADER_NAME: user.email, "Sec-Fetch-Site": "same-origin"}
     )
-
-
-def _ride(conn, trip_id: str, when: str, fare: float = 3.0) -> None:
-    conn.execute(
-        "INSERT INTO raw_csv (trip_id, account_number, start_datetime,"
-        " start_location, fare, operator, last_seen)"
-        " VALUES (?, '900', ?, 'Castro', ?, 'Muni', '2026-12-19 10:00:00')",
-        [trip_id, when, fare],
-    )
-    conn.commit()
-    rebuild(Database(lambda: conn))
-
-
-@pytest.fixture
-def rider(env):
-    store, conn, _db = env
-    user = store.create_user("a@example.com")
-    store.set_clipper_credentials(user.id, "c@example.com", "pw")
-    store.discover_and_sync_cards(user.id, ["900"])
-    _ride(conn, "t1", "2026-11-03T08:00:00")
-    _ride(conn, "t2", "2026-12-02T08:00:00")
-    return user
 
 
 def test_page_carries_charts_rides_and_tables(env, rider):
@@ -198,7 +142,7 @@ def test_freshness_moves_when_new_rides_land(env, rider):
     page = client.get("/").text
     assert f'data-version="{before["version"]}"' in page
 
-    _ride(conn, "t3", "2026-12-03T08:00:00")
+    add_ride(conn, "t3", "2026-12-03T08:00:00")
     assert client.get("/api/freshness").json()["version"] != before["version"]
 
 
@@ -246,7 +190,7 @@ def test_repeat_loads_reuse_reads_until_a_rebuild(env, rider):
     assert client.get("/").text == first
     assert db.count == 1  # only freshness: everything else is remembered
 
-    _ride(conn, "t3", "2026-12-03T08:00:00")
+    add_ride(conn, "t3", "2026-12-03T08:00:00")
     db.count = 0
     again = client.get("/").text
     assert db.count == reads
@@ -256,7 +200,7 @@ def test_repeat_loads_reuse_reads_until_a_rebuild(env, rider):
 def test_long_tables_open_with_a_few_rows(env, rider):
     _store, conn, _db = env
     for month in range(1, 11):
-        _ride(conn, f"m{month}", f"2026-{month:02}-05T08:00:00")
+        add_ride(conn, f"m{month}", f"2026-{month:02}-05T08:00:00")
     client = _client(rider)
     page = BeautifulSoup(client.get("/").text, "html.parser")
 

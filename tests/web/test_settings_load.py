@@ -3,9 +3,7 @@
 from clippertv.ingest.clipper import AccountCard
 from clippertv.web.deps import get_db
 from clippertv.web.main import app
-from tests.web.test_dashboard_load import _client, env, rider
-
-__all__ = ["env", "rider"]
+from tests.web.test_dashboard_load import _client
 
 
 def test_settings_reads_everything_in_one_go(env, rider):
