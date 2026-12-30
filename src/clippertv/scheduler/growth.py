@@ -51,8 +51,12 @@ LIMITS = (
         " people who left, or move sign-in.",
     ),
     Limit(
-        "ingest-minutes-30",
-        30,
+        # Was 30, spent on 2026-12-30: that run re-asked for everyone's history
+        # and read their orders for the first time. Up to 15 minutes of any run
+        # go to old history (GAP_SECONDS in service.py), so 40 means the rest of
+        # it has grown.
+        "ingest-minutes-40",
+        40,
         """
         SELECT (julianday(finished_at) - julianday(started_at)) * 1440
         FROM ingest_runs
