@@ -1,5 +1,7 @@
 """Runs go back for days of history a card has no sure answer for."""
 
+import json
+import logging
 from datetime import UTC, date, datetime, timedelta
 
 import libsql
@@ -30,6 +32,7 @@ class FakeClipper:
         self.cards = [OLD]
         self.rides: list[tuple[str, date]] = []
         self.broken: date | None = None
+        self.fare = "$2.85"
         self.asked: list[tuple[date, date]] = []
 
     def login(self, session, _email, _password) -> None:
@@ -42,7 +45,8 @@ class FakeClipper:
         if self.broken and first <= self.broken <= last:
             raise ClipperUnavailable("CSV download failed: 500")
         rows = [
-            f"{card},{day:%m/%d/%Y} 08:00:00,N/A,Judah,N/A,$2.85,Muni,Cash,{card}{day}"
+            f"{card},{day:%m/%d/%Y} 08:00:00,N/A,Judah,N/A,{self.fare},"
+            f"Muni,Cash,{card}{day}"
             for card, day in self.rides
             if card in self.cards and first <= day <= last
         ]
@@ -271,7 +275,23 @@ def test_a_stretch_that_keeps_failing_is_reported_weekly(env, monkeypatch):
     run_ingestion(days=7)
     assert errors == []
     run_ingestion(days=65)
-    assert errors == ["history gap can't be filled"]
+    assert errors == ["ingest.gaps_unfilled"]
+
+
+def test_a_failed_fetch_logs_whose_it_was_but_nothing_of_theirs(env, caplog):
+    caplog.set_level(logging.INFO, logger="clippertv")
+    _, store, fake = env
+    fake.fare = "Maria Lopez 4111111111111111"  # a cell that isn't a fare
+    [result] = run_ingestion(days=7, retry_after=-1)
+    lines = [r.fields for r in caplog.records if hasattr(r, "fields")]
+    [fetch] = [line for line in lines if line["event"] == "ingest.user"]
+    [user] = store.get_all_users_with_credentials()
+    assert (fetch["outcome"], fetch["user_id"]) == ("error", user.id)
+    assert fetch["error"]["type"] == "ValueError"
+    assert "in _fare" in fetch["error"]["stack"]  # still says where
+    told = json.dumps(lines) + str(result.error)  # the error goes to the health check
+    for private in ("Maria", "4111", "example.com", OLD):
+        assert private not in told
 
 
 @pytest.mark.parametrize("seed", [4, 9, 17, 42])

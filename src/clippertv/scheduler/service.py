@@ -117,6 +117,8 @@ RETRY_WITHIN_SECONDS = 1200
 
 @dataclass
 class IngestionResult:
+    """How one account's fetch went, or one other step of a run (no ``user_id``)."""
+
     account: str
     new_rows: int
     error: str | None = None
@@ -467,7 +469,7 @@ def _fetch(
                     user.id, flag_reauth_at=REAUTH_AFTER_FAILURES if auth else None
                 )
             except Exception as e:
-                logs.annotate(record_failure_error=f"{type(e).__name__}: {e}")
+                logs.trouble("record_failure_error", e)
                 streak = 0
             logs.annotate(failure_streak=streak)
             result.transient = streak == 1
@@ -525,7 +527,7 @@ def _fetch(
         if not first or not answered_since_skip or len(skipped) == MAX_SKIPPED:
             return False
         answered_since_skip = False
-        skipped.append(f"{start} to {end}: {type(exc).__name__}: {exc}")
+        skipped.append(f"{start} to {end}: {logs.describe(exc)}")
         return True
 
     note = _answers_into(answers)
@@ -557,7 +559,7 @@ def _fetch(
             try:
                 _add(stored, _store_downloads(store, user.id, [text]))
             except Exception as e:
-                raise _StoreFailed(f"{type(e).__name__}: {e}") from e
+                raise _StoreFailed(logs.describe(e)) from e
             _record_answers(session, answers, today)
             result.seen_rows = stored.seen
             if first and (n in EARLY_REBUILDS or n % REBUILD_EVERY == 0):
@@ -567,23 +569,26 @@ def _fetch(
             _record_answers(session, answers, today)
         if skipped:
             logs.annotate(skipped_windows=skipped)
+            logs.warn()
     except _StoreFailed as e:
         # A bad CSV or a database error fails this account, not the run.
         return failed(str(e), auth=None, exc=e.__cause__ or e)
     except ClipperAuthError as e:
         return failed(str(e), auth=True)
-    except (requests.RequestException, ClipperUnavailable) as e:
-        # Clipper or the network failed, not the credentials.
+    except ClipperUnavailable as e:
         return failed(str(e), auth=False)
+    except requests.RequestException as e:
+        # The network failed, not the credentials.
+        return failed(logs.describe(e), auth=False)
     except Exception as e:
-        return failed(f"{type(e).__name__}: {e}", auth=None, exc=e)
+        return failed(logs.describe(e), auth=None, exc=e)
 
     try:
         # Login, download and store succeeded: the data is current as of
         # now, and any reauth flag left by past failures is stale.
         store.record_fetch_success(user.id, datetime.now(UTC))
     except Exception as e:
-        return failed(f"{type(e).__name__}: {e}", auth=None, exc=e)
+        return failed(logs.describe(e), auth=None, exc=e)
 
     if not first and not whole_gap and still_connected():
         # Not when a rider is waiting on this run (whole_gap).
@@ -646,7 +651,7 @@ def _record_answers(
     try:
         record_answers(get_database(), accounts, answers, _last_full_day(), today)
     except Exception as e:
-        logs.annotate(card_checks_error=f"{type(e).__name__}: {e}")
+        logs.trouble("card_checks_error", e)
     answers.clear()
 
 
@@ -705,10 +710,10 @@ def _fill_gaps(
                 _record_answers(session, answers, today)
             failed_in_a_row = 0
         except ClipperAuthError as e:
-            errors.append(f"{type(e).__name__}: {e}")
+            errors.append(logs.describe(e))
             return False  # the session is gone: the rest would fail too
         except Exception as e:
-            errors.append(f"{type(e).__name__}: {e}")
+            errors.append(logs.describe(e))
             failed_in_a_row += 1
         finally:
             gap_time.left -= time.monotonic() - began
@@ -733,15 +738,18 @@ def _fill_gaps(
             limit = NEW_CARD_WINDOWS
         missing = gaps(checks.values(), HISTORY_START, through, today)
     except Exception as e:
-        logs.annotate(gaps={"errors": [*errors, f"{type(e).__name__}: {e}"]})
+        logs.annotate(gaps={"errors": [*errors, logs.describe(e)]})
+        logs.warn()
         return found
     for start, end in windows(missing, GAP_WINDOW_DAYS, limit):
         if not ask(start, end):
             break
+    if errors:
+        logs.warn()
     settled_in = user.news_from and (today - user.news_from.date()).days > 7
     if errors and settled_in and days >= MAX_CATCHUP_DAYS:
         # On the weekly run only: a stretch that keeps failing needs a look.
-        logs.error("history gap can't be filled", user_id=user.id, errors=errors)
+        logs.error("ingest.gaps_unfilled", user_id=user.id, errors=errors)
     if missing:
         logs.annotate(
             gaps={
@@ -772,7 +780,7 @@ def _read_card_types(
             if kind and kind != card.card_type:
                 store.set_card_type(card.id, kind)
     except Exception as e:
-        logs.annotate(card_types_error=f"{type(e).__name__}: {e}")
+        logs.trouble("card_types_error", e)
 
 
 def _read_orders(
@@ -811,12 +819,10 @@ def _read_orders(
             sightings += stored.first_sightings
         store.record_orders_fetched(user.id, datetime.now(UTC))
     except Exception as e:
-        logs.annotate(orders_error=f"{type(e).__name__}: {e}")
+        logs.trouble("orders_error", e)
         now = datetime.now(UTC).replace(tzinfo=None)
         if last is not None and now - last > ORDERS_STALE:
-            logs.error(
-                "orders unread for a week", user_id=user.id, error=type(e).__name__
-            )
+            logs.error("ingest.orders_stale", e, user_id=user.id)
     return sightings
 
 
@@ -880,7 +886,7 @@ def _start_run(trigger: str, only: str | None) -> int | None:
             )
         return cur.lastrowid
     except Exception as e:
-        logs.annotate(run_log_error=f"{type(e).__name__}: {e}")
+        logs.trouble("run_log_error", e)
         return None
 
 
@@ -916,7 +922,7 @@ def _finish_run(
                 ],
             )
     except Exception as e:
-        logs.annotate(run_log_error=f"{type(e).__name__}: {e}")
+        logs.trouble("run_log_error", e)
 
 
 REBUILD_TRIES = 2
@@ -938,7 +944,7 @@ def _rebuild() -> IngestionResult | None:
             # The rebuild's own event has the traceback.
             if attempt + 1 == REBUILD_TRIES:
                 return IngestionResult(
-                    account="(rebuild)", new_rows=0, error=f"{type(e).__name__}: {e}"
+                    account="(rebuild)", new_rows=0, error=logs.describe(e)
                 )
             time.sleep(REBUILD_RETRY_SECONDS)
     return None

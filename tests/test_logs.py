@@ -1,11 +1,15 @@
 """Wide events: one structured line per unit of work (clippertv.logs)."""
 
+import ast
 import json
 import logging
+from pathlib import Path
 
 import pytest
+import requests
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
+from pydantic import BaseModel, EmailStr, ValidationError
 
 from clippertv import logs
 from clippertv.web.request_log import RequestLogMiddleware
@@ -66,6 +70,121 @@ def test_fail_marks_an_error_without_raising(events):
     [line] = events()
     assert line["outcome"] == "error"
     assert line["error"] == {"message": "Clipper refused the login", "kind": "auth"}
+
+
+def test_trouble_the_code_got_past_is_a_warning(events, caplog):
+    with logs.event("ingest.user"):
+        logs.trouble("orders_error", KeyError("DATE"))
+    [line] = events()
+    assert line["orders_error"] == "KeyError: 'DATE'"
+    assert line["outcome"] == "ok"
+    assert caplog.records[-1].levelno == logging.WARNING
+
+
+def _raised_by_requests(url: str) -> requests.RequestException:
+    resp = requests.Response()
+    resp.status_code, resp.url = 404, url
+    try:
+        resp.raise_for_status()
+    except requests.RequestException as exc:
+        return exc
+    raise AssertionError
+
+
+def _refused_by_pydantic() -> ValidationError:
+    class Rider(BaseModel):
+        email: EmailStr
+
+    with pytest.raises(ValidationError) as info:
+        Rider(email="maria.lopez")  # not an address
+    return info.value
+
+
+@pytest.mark.parametrize(
+    ("exc", "said"),
+    [
+        (_raised_by_requests("https://hc.example/s3cret"), "HTTPError: HTTP 404"),
+        (requests.ConnectionError("url: /s3cret"), "ConnectionError: no answer"),
+        (_refused_by_pydantic(), "ValidationError: email: value_error"),
+        (
+            ValueError("could not convert string to float: 'Maria'"),
+            "ValueError: could not convert string to float: '...'",
+        ),
+        (
+            ValueError('Hrana: `error: {"message": "no such table: rides"}`'),
+            'ValueError: Hrana: `error: {"message": "no such table: rides"}`',
+        ),
+        (
+            RuntimeError("no card 100000000002 for maria@example.com"),
+            "RuntimeError: no card <number> for <email>",
+        ),
+        (
+            RuntimeError("GET https://u:pw@db.example/v2?token=s3cret failed"),
+            "RuntimeError: GET https://db.example/... failed",
+        ),
+        (
+            RuntimeError("retry /download?token=s3cret with Bearer abc.def"),
+            "RuntimeError: retry /... with Bearer <token>",
+        ),
+        (KeyError("csrf"), "KeyError: 'csrf'"),
+    ],
+)
+def test_an_exception_is_described_without_what_it_quotes(exc, said):
+    assert logs.describe(exc) == said
+
+
+def test_no_private_text_in_the_stack_of_any_exception_in_the_chain(events):
+    name, message = "Maria", "no row for maria@example.com"
+    with pytest.raises(RuntimeError), logs.event("rebuild"):
+        try:
+            int(name)
+        except ValueError as e:
+            raise RuntimeError(message) from e
+    [line] = events()
+    assert "no row for <email>" in line["error"]["stack"]
+    assert "invalid literal for int()" in line["error"]["stack"]
+    assert "maria" not in json.dumps(line).lower()
+
+
+def _calls() -> list[tuple[str, ast.Call]]:
+    """Each call to a ``logs`` function in the app, with where it is."""
+    root = Path(logs.__file__).parents[2]
+    found = []
+    for path in [*root.glob("src/clippertv/**/*.py"), *root.glob("modal_*.py")]:
+        for node in ast.walk(ast.parse(path.read_text())):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id == "logs"
+            ):
+                found.append((f"{path.name}:{node.lineno}", node))
+    return found
+
+
+def test_every_event_is_on_the_list_and_logged_somewhere():
+    names = set()
+    for where, call in _calls():
+        if call.func.attr in ("event", "error"):
+            assert isinstance(call.args[0], ast.Constant), f"{where}: a fixed name"
+            names.add(call.args[0].value)
+    assert names == set(logs.EVENTS)
+
+
+def test_no_exception_is_logged_as_text():
+    """``logs.describe(e)`` or ``logs.trouble()``, never ``str(e)`` or ``{e}``."""
+    for where, call in _calls():
+        for node in ast.walk(call):
+            raw = isinstance(node, ast.FormattedValue) or (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id in ("str", "repr")
+            )
+            if raw:
+                value = node.value if isinstance(node, ast.FormattedValue) else None
+                value = value or (node.args[0] if node.args else None)
+                named = isinstance(value, ast.Name) and value.id
+                assert named not in ("e", "exc", "err"), where
 
 
 def test_json_lines_carry_the_environment(monkeypatch):
