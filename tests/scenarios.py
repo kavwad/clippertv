@@ -599,7 +599,7 @@ def _(w: World) -> User:
     page=(
         "Rosa Wants to race you",
         "Theo Maya's friend",
-        "1 more hasn't turned this on",
+        "You'll see 1 more once they let people find them",
     ),
 )
 def _(w: World) -> User:
@@ -616,7 +616,7 @@ def _(w: World) -> User:
 @scenario(
     "first-to-show-their-name",
     "Said yes to seeing friends' friends before any of them did",
-    page=("2 friends of friends are on ClipperTV, but none",),
+    page=("2 friends of friends are on ClipperTV. You'll see them here",),
 )
 def _(w: World) -> User:
     user, maya = _regular(w), _regular(w, "Maya")

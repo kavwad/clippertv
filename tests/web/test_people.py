@@ -227,6 +227,6 @@ def test_a_new_rider_sees_the_link_owners_friends(store, circle):  # noqa: F811
     assert "Know any of Priya's friends?" in _words(page.select_one("#people"))
     assert "Maya" not in page.text
     shown = bob.post("/people/names", data={"answer": "yes", "name": "Bob"})
-    assert "Theo" in shown.text and "turned this on yet" in shown.text
+    assert "Theo" in shown.text and "once they let people find them" in shown.text
     assert "Know any" not in shown.text
     assert _known(store, circle[1])["Bob"] == "open"
