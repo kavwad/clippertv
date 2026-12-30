@@ -502,7 +502,7 @@ function openRides(query) {
     const panel = document.getElementById('rides');
     if (!panel) return;
     htmx.ajax('GET', '/partials/rides' + (query ? '?' + query : ''), {
-        source: panel, target: panel, swap: 'outerHTML'
+        target: panel, swap: 'outerHTML'
     }).then(() => {
         const rides = document.getElementById('rides');
         if (!rides) return;
@@ -651,35 +651,6 @@ document.addEventListener('click', async (event) => {
     document.getElementById(btn.dataset.showNew)?.classList.toggle('only-new', on);
 });
 
-// Fill a dialog from the server and open it. It usually answers too soon to
-// notice; past SLOW_DIALOG the dialog opens anyway, with grey shapes (its
-// "-waiting" template) where things will go. False if it was closed meanwhile.
-const SLOW_DIALOG = 300;
-
-async function fillDialog(dialog, url) {
-    let waiting = false;
-    const slow = setTimeout(() => {
-        if (dialog.open) return;
-        waiting = true;
-        const shapes = document.getElementById(dialog.id + '-waiting');
-        dialog.replaceChildren(shapes.content.cloneNode(true));
-        dialog.showModal();
-    }, SLOW_DIALOG);
-    try {
-        const html = await (await getOwn(url)).text();
-        if (waiting && !dialog.open) return false;
-        dialog.innerHTML = html;
-    } catch (error) {
-        if (waiting) dialog.close();
-        throw error;
-    } finally {
-        clearTimeout(slow);
-    }
-    if (!dialog.open) dialog.showModal();
-    else if (waiting) dialog.querySelector('button')?.focus();
-    return true;
-}
-
 // Share dialog: pick an image, then hand it to the phone's share sheet or save
 // it. The image is fetched as soon as it's picked, because browsers only open
 // the share sheet straight from a tap, with the file already in hand.
@@ -735,11 +706,12 @@ async function openShare(dialog, want) {
     sharedImage = null;
     try {
         const at = '?key=' + encodeURIComponent(want);
-        if (!await fillDialog(dialog, '/partials/share' + at)) return;
+        dialog.innerHTML = await (await getOwn('/partials/share' + at)).text();
     } catch (error) {
         if (error instanceof SignedOut) signInAgain();
         return;
     }
+    if (!dialog.open) dialog.showModal();
     const selects = [...dialog.querySelectorAll('select')];
     if (!selects.length) return;
     const match = selects.find(s => s.dataset.kind === want)
@@ -783,14 +755,16 @@ document.body.addEventListener('click', async event => {
     }
     const open = event.target.closest('[data-reach]');
     if (!open) return;
-    // A system's tile, from inside it, isn't where to go back to.
-    if (!dialog.open) reachOpener = open;
     try {
         const url = '/partials/reach?system=' + encodeURIComponent(open.dataset.reach);
-        if (!await fillDialog(dialog, url)) return;
+        dialog.innerHTML = await (await getOwn(url)).text();
     } catch (error) {
         if (error instanceof SignedOut) signInAgain();
         return;
+    }
+    if (!dialog.open) {  // or a system's tile, from inside it
+        reachOpener = open;
+        dialog.showModal();
     }
     dialog.scrollTop = 0;
 });
