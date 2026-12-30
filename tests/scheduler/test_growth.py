@@ -68,10 +68,21 @@ def test_a_limit_pages_once_and_says_why(db, pages):
 
 
 def test_slow_imports_page(db, pages):
-    _run(db, "weekly", 35)
+    _run(db, "weekly", 45)
     _run(db, "first import", 22)
-    assert check_growth(db) == ["ingest-minutes-30", "first-import-minutes-20"]
+    assert check_growth(db) == ["ingest-minutes-40", "first-import-minutes-20"]
     assert len(pages) == 1  # together
+
+
+def test_the_first_import_warning_does_not_use_up_the_next(db, pages):
+    db.execute(
+        "INSERT INTO growth_pages (name, paged_at, value)"
+        " VALUES ('ingest-minutes-30', '2026-12-30T13:30:39+00:00', 30.5)"
+    )
+    _run(db, "daily", 31)
+    assert check_growth(db) == []
+    _run(db, "daily", 41)
+    assert check_growth(db) == ["ingest-minutes-40"]
 
 
 def test_a_broken_check_pages_but_never_raises(db, pages):
