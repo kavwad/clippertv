@@ -95,6 +95,17 @@ function destroyChart(name) {
     }
 }
 
+// Legend entries that dim the names not lit up on the chart, where Chart.js
+// would strike them out.
+function legendNames(datasets, lit, pointStyle) {
+    const ink = getComputedStyle(document.body).color;
+    return datasets.map((series, i) => ({
+        text: series.label, datasetIndex: i, lineWidth: 0,
+        fillStyle: series.backgroundColor, pointStyle,
+        fontColor: lit(series, i) ? ink : Chart.defaults.color,
+    }));
+}
+
 // "1st" over each month the rider won among friends, in the page's place tag
 // (.place in style.css). Months too narrow for the word get a bare flag.
 const firstFlags = {
@@ -231,7 +242,17 @@ function loadCharts() {
                             const label = legend.chart.data.datasets[item.datasetIndex].label;
                             hiddenSeries.set(label, !legend.chart.isDatasetVisible(item.datasetIndex));
                         },
-                        labels: { boxHeight: 9, boxWidth: 9, padding: 18, pointStyle: 'rect' }
+                        labels: {
+                            boxHeight: 9, boxWidth: 9, padding: 18,
+                            // A hidden one has no bars at all, so its square fades too.
+                            generateLabels: chart => legendNames(
+                                datasets, (_, i) => chart.isDatasetVisible(i), 'rect'
+                            ).map(item => chart.isDatasetVisible(item.datasetIndex)
+                                ? item : {
+                                    ...item,
+                                    fillStyle: Chart.helpers.color(item.fillStyle).alpha(.4).rgbString(),
+                                }),
+                        }
                     },
                     tooltip: {
                         // Transit rides and their total, then Lyft Bike
@@ -439,12 +460,8 @@ function raceChart(name, sectionId, data, own, wide, narrow) {
                     labels: {
                         boxWidth: 8, boxHeight: 8, padding: 14,
                         ...(crowded && {
-                            generateLabels: () => datasets.map((series, i) => ({
-                                text: series.label, datasetIndex: i, lineWidth: 0,
-                                fillStyle: series.backgroundColor, pointStyle: 'rectRounded',
-                                fontColor: stands(series.label)
-                                    ? getComputedStyle(document.body).color : Chart.defaults.color,
-                            })),
+                            generateLabels: () => legendNames(
+                                datasets, series => stands(series.label), 'rectRounded'),
                         }),
                     },
                     ...(crowded && {
