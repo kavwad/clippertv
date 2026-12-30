@@ -327,7 +327,8 @@ uv run modal run modal_app.py::ingest --only kavwad   # one user only
   `src/clippertv/data/migrations/` are applied by `modal_migrate.py` (CD runs it
   before each deploy) or locally by `uv run clippertv-migrate`.
 - **CD**: `.github/workflows/deploy.yml` migrates, then runs `modal deploy`, after CI passes on a
-  push to `main` (or by hand via workflow_dispatch). Needs `MODAL_TOKEN_ID` /
+  push to `main` (or by hand via workflow_dispatch). It ships the newest commit that has passed,
+  whichever CI run finished last. Needs `MODAL_TOKEN_ID` /
   `MODAL_TOKEN_SECRET` GitHub secrets. Dependabot auto-merges don't trigger a
   deploy; they ship with the next push.
 

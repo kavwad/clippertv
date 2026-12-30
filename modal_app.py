@@ -33,10 +33,11 @@ app = modal.App("clippertv")
 def _commit() -> str:
     """The commit being deployed, so every log line can name it.
 
-    CI sets GITHUB_SHA; a deploy from a checkout asks git. Inside a container
-    the image's own GIT_COMMIT answers, so the image is defined the same way.
+    A deploy asks git (not GITHUB_SHA: in deploy.yml that's the tip of main, which
+    may not be the commit checked out). Inside a container the image's own
+    GIT_COMMIT answers, so the image is defined the same way.
     """
-    sha = os.environ.get("GITHUB_SHA") or os.environ.get("GIT_COMMIT")
+    sha = os.environ.get("GIT_COMMIT")
     if sha or not modal.is_local():
         return sha or ""
     try:
