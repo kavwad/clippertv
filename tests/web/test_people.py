@@ -201,7 +201,7 @@ def test_the_dashboard_asks_once(store, circle):  # noqa: F811
     assert not _page(client).select("#names-ask")  # no rides yet
     store.create_bank_card(hana.id, "Visa")
     ask = _page(client).select_one("#names-ask")
-    assert "2 of your friends' friends are on ClipperTV" in _words(ask)
+    assert "2 friends of friends are on ClipperTV" in _words(ask)
     assert "Maya" not in _words(ask)
 
     client.post("/people/names", data={"answer": "no"})
@@ -227,6 +227,6 @@ def test_a_new_rider_sees_the_link_owners_friends(store, circle):  # noqa: F811
     assert "Know any of Priya's friends?" in _words(page.select_one("#people"))
     assert "Maya" not in page.text
     shown = bob.post("/people/names", data={"answer": "yes", "name": "Bob"})
-    assert "Theo" in shown.text and "shared a name yet" in shown.text
+    assert "Theo" in shown.text and "turned this on yet" in shown.text
     assert "Know any" not in shown.text
     assert _known(store, circle[1])["Bob"] == "open"

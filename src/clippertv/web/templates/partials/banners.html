@@ -42,7 +42,7 @@
 {% endif %}
 {%- if names_ask %}
 <div class="banner banner-info has-actions" id="names-ask">
-    <span><strong>{{ names_ask }} of your friends' friends {{ "is" if names_ask == 1 else "are" }} on ClipperTV.</strong> Share your first name to see theirs.</span>
+    <span><strong>{{ names_ask }} {{ "friend of a friend is" if names_ask == 1 else "friends of friends are" }} on ClipperTV.</strong> Find people you know, and let them find you by first name.</span>
     {% with form_class = "banner-actions", small = " button-small" %}{% include "partials/names_ask.html" %}{% endwith %}
 </div>
 {% endif -%}

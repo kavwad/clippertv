@@ -2,7 +2,7 @@
    the race page after joining by a link. #}
 <div id="people" class="people">
     {% if ask_about and user.name_shown is none and people.total %}
-    <p>Know any of {{ ask_about }}'s friends? Share your first name to see theirs.</p>
+    <p>Know any of {{ ask_about }}'s friends? Find them here, and let them find you by first name.</p>
     {% with form_class = "race-actions", small = "" %}{% include "partials/names_ask.html" %}{% endwith %}
     {% endif %}
     {% if raced %}
@@ -34,9 +34,9 @@
     </ul>
     <p class="text-muted fine-print">
         {%- if people.known|selectattr("state", "ne", "picked_you")|list %}The race starts once they accept. {% endif %}
-        {%- if unnamed %}{{ unnamed }} more {{ "hasn't shared a name" if unnamed == 1 else "haven't shared their names" }} yet.{% endif -%}
+        {%- if unnamed %}{{ unnamed }} more {{ "hasn't" if unnamed == 1 else "haven't" }} turned this on yet.{% endif -%}
     </p>
     {% elif unnamed %}
-    <p class="text-muted">{{ unnamed }} of your friends' friends {{ "is" if unnamed == 1 else "are" }} on ClipperTV, but {{ "hasn't shared a name" if unnamed == 1 else "none have shared their names" }} yet. They'll show up here when they do.</p>
+    <p class="text-muted">{{ unnamed }} {{ "friend of a friend is" if unnamed == 1 else "friends of friends are" }} on ClipperTV, but {{ "hasn't" if unnamed == 1 else "none have" }} turned this on yet. They'll show up here when they do.</p>
     {% endif %}
 </div>
