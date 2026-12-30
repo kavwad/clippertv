@@ -662,6 +662,13 @@ ENTRY = "Dual-tag entry transaction, maximum fare deducted (purse debit)"
 EXIT = "Dual-tag exit transaction, fare adjustment (purse rebate)"
 
 
+def test_muni_under_its_agencys_name_is_still_muni():
+    stop = "Ortega St & 48th Ave (15828)"
+    built = run(csv=[csv_row(K1, "2026-04-01 09:00", "SFMTA", 2.85, loc=stop)])
+    [b] = built.boardings
+    assert (b.operator, b.mode) == ("Muni", "Muni Bus")
+
+
 def test_each_ferry_is_its_own_operator():
     built = run(
         csv=[

@@ -113,12 +113,32 @@ def test_moving_a_card_to_clippers_new_system_is_nothing_new_to_check():
     assert (stored.new, stored.first_sightings) == (1, [])
 
 
+def _sightings(products, card_names=()):
+    db = Database(lambda: libsql.connect(":memory:"))
+    migrate(db.conn)
+    orders = parse_orders(HEADER + order_row(products=products))
+    return store_orders(db, orders, card_names).first_sightings
+
+
+def test_a_new_cards_nickname_is_not_a_product():
+    assert _sightings("Cash Value; Work card; ", ["work card", "Old one"]) == []
+    assert _sightings("Cash Value; IosWalletEndorVTokenMedia; ") == []
+    # Renamed since it was bought: worth a look, but never shown.
+    assert _sightings("Cash Value; Work card; ") == ["(unnamed item)"]
+
+
+def test_a_new_product_beside_cash_or_a_card_is_still_reported():
+    sold = "Cash Value; VTA Monthly Pass; Work card; "
+    assert _sightings(sold, ["Work card"]) == ["VTA Monthly Pass"]
+    assert _sightings("Regional Ticket; ") == ["Regional Ticket"]
+
+
 def test_orders_are_stored_once_and_corrected_without_payment_details():
     db = Database(lambda: libsql.connect(":memory:"))
     migrate(db.conn)
     first = store_orders(db, parse_orders(HEADER + order_row(status="Pending")))
     assert (first.seen, first.new) == (1, 1)
-    assert first.first_sightings == ["Caltrain Adult 1 Zone Monthly Pass;"]
+    assert first.first_sightings == ["Caltrain Adult 1 Zone Monthly Pass"]
 
     again = store_orders(db, parse_orders(HEADER + order_row()))
     assert (again.seen, again.new, again.first_sightings) == (1, 0, [])
