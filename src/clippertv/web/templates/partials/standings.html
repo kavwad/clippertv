@@ -40,6 +40,7 @@
     {% if waiting_friends %}
     <p class="text-muted fine-print waiting-friends">Waiting for their first rides: {{ waiting_friends|join(", ") }}.</p>
     {% endif %}
+    {% include "partials/people.html" %}
     {% if has_friends %}
     <div class="race-invite">
         {{ invite_link(race_url, "button button-small button-secondary") }}

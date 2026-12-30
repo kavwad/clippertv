@@ -54,7 +54,7 @@ def test_the_name_is_asked_with_the_clipper_sign_in(store, monkeypatch):
     page = sam.get("/settings").text
     assert page.count(">First name<") == 1
     assert 'data-copy="' in page
-    assert '/race/sam"' in page
+    assert "/race/sam/" in page
 
 
 def test_the_clipper_email_can_differ_from_the_sign_in_email(store):
@@ -76,7 +76,7 @@ def test_saving_a_name_updates_the_link_without_a_reload(store):
     first = client.post("/settings/name", data={"name": "Sam"})
     assert "HX-Refresh" not in first.headers
     assert 'id="sharing" hx-swap-oob="true"' in first.text
-    assert '/race/sam"' in first.text
+    assert "/race/sam/" in first.text
     assert 'id="connect-name" hx-swap-oob="delete"' in first.text
     # The link is already sam: leave it (and any edit under way) alone.
     again = client.post("/settings/name", data={"name": "Samantha"})
@@ -135,7 +135,7 @@ def test_a_link_chosen_or_turned_off_is_left_alone(store):
 def test_naming_yourself_in_settings_renames_the_link(store):
     user = store.create_user("a@example.com")
     resp = _client(user.email).post("/settings/name", data={"name": "Sam"})
-    assert '/race/sam"' in resp.text
+    assert "/race/sam/" in resp.text
     assert store.get_user_by_id(user.id).handle == "sam"
 
 

@@ -12,7 +12,7 @@ which Access still protects.
 
 from __future__ import annotations
 
-from urllib.parse import quote
+import re
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -23,6 +23,9 @@ from clippertv.web.auth import current_user
 from clippertv.web.templating import agency_color, make_templates
 
 router = APIRouter()
+
+# What follows /race/ in a race link: a handle, and the code if it has one.
+_RACE_LINK = re.compile(r"[a-zA-Z0-9-]+(/[a-z0-9]+)?")
 templates = make_templates()
 
 # Cloudflare Access serves this path on every protected hostname.
@@ -86,7 +89,8 @@ def login_page(
     Someone who signed in from a friend's race link goes back to it.
     """
     if user is not None:
-        target = f"/race/{quote(race, safe='')}" if race else "/"
+        ours = race and _RACE_LINK.fullmatch(race)
+        target = f"/race/{race}" if ours else "/"
         return RedirectResponse(target, status_code=303)
     return signed_out_page(request, status_code=401)
 

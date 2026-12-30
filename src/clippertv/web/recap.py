@@ -55,7 +55,7 @@ def load_recap(
 ) -> Recap | None:
     """The rider's year, read from the same remembered queries as the dashboard."""
     accounts = [c.account_number for c in cards]
-    fresh, _sharing, people = read_now(user, cards, ql, store)
+    fresh, _sharing, people, _known = read_now(user, cards, ql, store)
     ql = ql.snapshot(fresh.rebuilt)
     rows = ql.route_counts(accounts)
     if year not in recap_years(rows):

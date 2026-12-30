@@ -27,15 +27,23 @@
     </form>
 </div>
 {% endfor %}
-{%- if race_accepted %}
-{% set names = race_accepted|map(attribute="name")|list %}
+{%- if race_started %}
+{% set names = race_started|map(attribute="name")|list %}
+{% set joined = race_started|selectattr("by_link")|list %}
 <div class="banner banner-info has-actions">
-    <span><strong>{{ names[:-1]|join(", ") ~ " and " ~ names[-1] if names|length > 1 else names[0] }}</strong> accepted. The race is on!</span>
-    <form class="banner-actions" hx-post="/race-accepted/seen" hx-target="#banners" hx-swap="outerHTML">
-        {% for friend in race_accepted %}<input type="hidden" name="ids" value="{{ friend.id }}">{% endfor %}
+    <span>You're racing <strong>{{ names[:-1]|join(", ") ~ " and " ~ names[-1] if names|length > 1 else names[0] }}</strong> now!
+        {%- if joined %} <small>{% if joined|length < names|length %}{{ joined|map(attribute="name")|join(", ") }} used your race link.{% else %}From your race link.{% endif %} Not someone you know? <a href="/settings#friends">Remove them</a>.</small>{% endif %}</span>
+    <form class="banner-actions" hx-post="/race-started/seen" hx-target="#banners" hx-swap="outerHTML">
+        {% for friend in race_started %}<input type="hidden" name="ids" value="{{ friend.id }}">{% endfor %}
         <button type="submit" class="button button-small" name="look" value="1">See standings</button>
         <button type="submit" class="button-text">Dismiss</button>
     </form>
+</div>
+{% endif %}
+{%- if names_ask %}
+<div class="banner banner-info has-actions" id="names-ask">
+    <span><strong>{{ names_ask }} of your friends' friends {{ "is" if names_ask == 1 else "are" }} on ClipperTV.</strong> See who you know? They'll see your first name too.</span>
+    {% with form_class = "banner-actions", small = " button-small" %}{% include "partials/names_ask.html" %}{% endwith %}
 </div>
 {% endif -%}
 </div>

@@ -890,7 +890,21 @@ document.body.addEventListener('race-answered', async event => {
     if (open) openRace('month');
 });
 
-// The notice that a friend accepted, followed to the standings.
+// Whether to see friends' friends, answered: the question goes, and a yes shows
+// who they are, under the standings.
+document.body.addEventListener('names-answered', async event => {
+    document.getElementById('names-ask')?.remove();
+    await refreshNow();
+    const people = document.getElementById('people');
+    if (!event.detail.shown || !people) return;
+    openRace('month');
+    if (people.children.length) people.scrollIntoView({ block: 'center' });
+});
+
+// Someone picked from that list had picked the rider too: they're racing.
+document.body.addEventListener('friend-added', refreshNow);
+
+// The notice that a race started, followed to the standings.
 document.body.addEventListener('race-opened', async () => {
     await refreshNow();
     openRace('month');

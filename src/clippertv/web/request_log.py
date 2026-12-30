@@ -17,8 +17,9 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from clippertv import logs
 
-# A race link names a rider, and logs know riders only by user id.
-_RACE_HANDLE = re.compile(r"^(/race/)[^/]+")
+# A race link names a rider (logs know riders only by user id), and its code
+# starts a race.
+_RACE_HANDLE = re.compile(r"^(/race/).+")
 
 
 class RequestLogMiddleware:

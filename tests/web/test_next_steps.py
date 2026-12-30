@@ -46,17 +46,17 @@ def test_a_race_is_accepted_from_the_banner_and_the_asker_told(env, rider):  # n
     assert store.get_links(rider)
 
     # The one who accepted knows; the one who asked is told, once.
-    assert "accepted" not in _words(_page(client).select_one("#banners"))
+    assert "racing" not in _words(_page(client).select_one("#banners"))
     asker = _client(bob)
     banner = _page(asker).select_one("#banners")
-    assert "accepted. The race is on!" in _words(banner)
+    assert "You're racing A now!" in _words(banner)
     ids = [i["value"] for i in banner.select("input[name=ids]")]
     # Someone else can't mark it read.
-    client.post("/race-accepted/seen", data={"ids": ids})
-    assert "accepted" in _words(_page(asker).select_one("#banners"))
-    seen = asker.post("/race-accepted/seen", data={"ids": ids, "look": "1"})
+    client.post("/race-started/seen", data={"ids": ids})
+    assert "racing" in _words(_page(asker).select_one("#banners"))
+    seen = asker.post("/race-started/seen", data={"ids": ids, "look": "1"})
     assert seen.headers["HX-Trigger-After-Settle"] == "race-opened"
-    assert "accepted" not in _words(_page(asker).select_one("#banners"))
+    assert "racing" not in _words(_page(asker).select_one("#banners"))
 
 
 def test_several_asks_are_answered_one_at_a_time(env, rider):  # noqa: F811

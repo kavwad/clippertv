@@ -19,7 +19,7 @@
 
     {% elif state == "own" %}
     <h2>This is your link</h2>
-    <p class="text-muted">Send it to friends. You approve each one.</p>
+    <p class="text-muted">Send it to friends. The race starts when they tap it.</p>
     <div class="race-actions">
         <button type="button" class="button share-button" data-share="{{ race_url }}">Share</button>
         <button type="button" class="button button-secondary" data-copy="{{ race_url }}">Copy link</button>
@@ -30,10 +30,12 @@
     <h2>Waiting for {{ name }} to accept</h2>
     <p class="text-muted">Then you'll see each other in the Race tab.</p>
     {% else %}
-    <h2>You're racing {{ name }}</h2>
+    <h2>You're racing {{ name }}!</h2>
+    {% set asking = current_user.name_shown is none and people.total %}
+    {% with ask_about = name %}{% include "partials/people.html" %}{% endwith %}
     {% endif %}
     {% if current_user.credentials_encrypted or has_cards %}
-    {% if state == "linked" %}<a class="button" href="/#friends">See standings</a>{% else %}<a class="button" href="/">Dashboard</a>{% endif %}
+    {% if state == "linked" %}<a class="button{% if asking %} button-secondary{% endif %}" href="/#friends">See standings</a>{% else %}<a class="button" href="/">Dashboard</a>{% endif %}
     {% else %}
     <p class="text-muted">Now add your rides.</p>
     <a class="button" href="/">Connect Clipper</a>
@@ -41,9 +43,9 @@
 
     {% else %}
     <h2>{{ name }} wants to race</h2>
-    <p class="text-muted">See who rides more Bay Area transit each month. Friends only see your ride totals.</p>
+    <p class="text-muted">See who rides more Bay Area transit each month.{% if sent %} You'll see each other's first name and ride totals.{% else %} Friends only see your ride totals.{% endif %}</p>
     {% if current_user %}
-    <form method="post" action="/race/{{ handle }}" class="race-actions">
+    <form method="post" action="/race/{{ path }}" class="race-actions">
         {% if not current_user.name %}
         <input type="text" name="name" class="input" required maxlength="50"
                placeholder="Your first name" aria-label="Your first name"
@@ -52,7 +54,7 @@
         <button type="submit" class="button">Race {{ name }}</button>
         <a class="button button-secondary" href="/">Not now</a>
     </form>
-    <p class="text-muted fine-print">{{ name }} will see your name and email. The race starts once they accept.</p>
+    {% if not sent %}<p class="text-muted fine-print">{{ name }} will see your name and email. The race starts once they accept.</p>{% endif %}
     {% else %}
     <a class="button" href="{{ sign_in_url }}">Sign up for ClipperTV</a>
     <p class="text-muted">Already have an account? <a href="{{ sign_in_url }}">Sign in</a></p>
