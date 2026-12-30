@@ -14,6 +14,7 @@ never seen, so a new one can be priced and added.
 from __future__ import annotations
 
 import re
+from collections.abc import Collection
 from datetime import date
 
 # (effective_from, price), oldest first. Adult prices from SFMTA's notices;
@@ -100,6 +101,26 @@ def is_cash(product: str) -> bool:
 def is_pass(product: str) -> bool:
     """Whether a product is a pass, going by its name."""
     return not is_cash(product) and bool(_PASS_WORDS.search(product))
+
+
+# What Clipper calls a card in a phone's wallet, listed on the order for it.
+_CARD_MEDIA = {"ioswalletendorvtokenmedia"}
+
+
+def unfamiliar(text: str, card_names: Collection[str] = ()) -> str | None:
+    """What on an order needs a person's look, or None if nothing does.
+
+    An order for a new card lists the card too, by its nickname. That can hold
+    a rider's name, so one that isn't in ``card_names`` (renamed since) is
+    reported without its text.
+    """
+    products = ordered_products(text)
+    known = {n.strip().casefold() for n in card_names} | _CARD_MEDIA
+    new = [p for p in products if not is_cash(p) and p.casefold() not in known]
+    if not new:
+        return None
+    shown = [p if is_pass(p) or len(products) == 1 else "(unnamed item)" for p in new]
+    return "; ".join(shown)
 
 
 # Orders that move what a card already has, or cost nothing. A pass moved to a

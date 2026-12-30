@@ -8,13 +8,13 @@ are rebuilt from the raw ones.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
 from clippertv.data.db import Database, insert_rows
-from clippertv.derive.passes import is_cash, is_sale, ordered_products
+from clippertv.derive.passes import is_sale, unfamiliar
 from clippertv.ingest.clipper import CsvRide, Order
 
 _COLUMNS = (
@@ -166,8 +166,14 @@ class OrdersResult:
     first_sightings: list[str] = field(default_factory=list)
 
 
-def store_orders(db: Database, orders: Sequence[Order]) -> OrdersResult:
-    """Upsert orders into raw_orders; only new and changed rows are written."""
+def store_orders(
+    db: Database, orders: Sequence[Order], card_names: Collection[str] = ()
+) -> OrdersResult:
+    """Upsert orders into raw_orders; only new and changed rows are written.
+
+    ``card_names`` are the account's card nicknames: an order for a new card
+    lists its name among the products.
+    """
     if not orders:
         return OrdersResult()
     latest = {
@@ -204,8 +210,7 @@ def store_orders(db: Database, orders: Sequence[Order]) -> OrdersResult:
             {
                 row[4]
                 for row in new
-                if is_sale(row[3])
-                and not all(is_cash(p) for p in ordered_products(row[4]))
+                if is_sale(row[3]) and unfamiliar(row[4], card_names)
             },
             "raw_orders",
         )
@@ -229,4 +234,5 @@ def store_orders(db: Database, orders: Sequence[Order]) -> OrdersResult:
                     f" last_changed = ? WHERE {where}",
                     [*row[5:], now, *key],
                 )
-    return OrdersResult(len(latest), len(new), [*products, *refunds])
+    sightings = sorted({unfamiliar(p, card_names) or p for p in products})
+    return OrdersResult(len(latest), len(new), [*sightings, *refunds])

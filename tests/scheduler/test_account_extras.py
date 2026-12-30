@@ -46,7 +46,7 @@ def test_an_import_with_no_rides_still_reads_the_account(orders, card_type, env)
     db, store, user = env
     [result] = run_ingestion(days=7)
     assert result.error is None
-    assert result.first_sightings == ["order 'Caltrain Adult 1 Zone Monthly Pass;'"]
+    assert result.first_sightings == ["order 'Caltrain Adult 1 Zone Monthly Pass'"]
     [card] = store.get_user_clipper_cards(user.id)
     assert (card.card_name, card.card_type) == ("Work", "Senior")
     assert db.execute("SELECT passes FROM monthly_totals").fetchall() == [(96.0,)]
@@ -64,6 +64,13 @@ def test_an_import_with_no_rides_still_reads_the_account(orders, card_type, env)
 
     store.delete_user(store.get_user_by_id(user.id))
     assert db.execute("SELECT COUNT(*) FROM raw_orders").fetchone()[0] == 0
+
+
+@patch(f"{SERVICE}.fetch_card_type", return_value="Adult")
+@patch(f"{SERVICE}.iter_orders")
+def test_buying_a_named_card_is_no_first_sighting(orders, _card_type, env):
+    orders.return_value = [HEADER + order_row(products="Cash Value; Work; ")]
+    assert run_ingestion(days=7)[0].first_sightings == []
 
 
 @patch(f"{SERVICE}.fetch_card_type", side_effect=ClipperUnavailable("500"))

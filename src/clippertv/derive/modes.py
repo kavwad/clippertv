@@ -20,6 +20,7 @@ FERRY = "Ferry"  # the three together, where they're counted as one
 OPERATORS = {
     "SF Muni": "Muni",
     "Muni": "Muni",
+    "SFMTA": "Muni",  # its agency, on a rare CSV row
     "Muni Bus": "Muni",
     "Muni Metro": "Muni",
     "Cable Car": "Muni",

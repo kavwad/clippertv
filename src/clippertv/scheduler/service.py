@@ -798,13 +798,14 @@ def _read_orders(
         back = min(last.date() - timedelta(days=1), today - timedelta(days=days))
         start = max(start, back)
     sightings: list[str] = []
+    names = [c.nickname for c in session.cards or [] if c.nickname]
     try:
         for text in iter_orders(
             session, start.isoformat(), today.isoformat(), pause=pause
         ):
             if not still_connected():
                 return sightings
-            stored = store_orders(get_database(), parse_orders(text))
+            stored = store_orders(get_database(), parse_orders(text), names)
             logs.incr("orders.seen", stored.seen)
             logs.incr("orders.new", stored.new)
             sightings += stored.first_sightings
