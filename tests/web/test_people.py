@@ -149,14 +149,14 @@ def test_two_people_race_once_they_pick_each_other(store, circle):  # noqa: F811
     _, maya, theo, _ = circle
     client = _client(maya.email)
     html = client.post(f"/people/{theo.id}/pick").text
-    assert "Picked Theo. Undo" in html
+    assert "Asked Theo. Undo" in html
     assert _friends(store, maya) == ["Priya"]
     assert _known(store, theo) == {"Maya": "picked_you"}
     # It's in the list, not one more banner to answer.
     store.create_bank_card(theo.id, "Visa")
     his = _client(theo.email)
     assert "wants to race you!" not in his.get("/").text
-    assert "Race back" in his.get("/").text
+    assert "Accept Maya" in his.get("/").text
 
     done = his.post(f"/people/{maya.id}/pick")
     assert "You're racing Maya!" in done.text

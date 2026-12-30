@@ -8,33 +8,35 @@
     {% if raced %}
     <p class="people-raced" role="status">You're racing {{ raced }}!</p>
     {% endif %}
-    {% if people.known %}
+    {% set unnamed = people.unnamed if user.name_shown else 0 %}
+    {% if people.known or unnamed %}
     <h3 class="table-heading">People you may know</h3>
+    {% endif %}
+    {% if people.known %}
     <ul class="list">
         {% for p in people.known %}
         <li class="list-row">
             <div class="list-row-main">
                 <strong>{{ p.name }}</strong>
-                <span class="list-row-sub">{% if p.state == "picked_you" %}Picked you{% elif p.friend %}{{ p.friend }}'s friend{% endif %}</span>
+                <span class="list-row-sub">{% if p.state == "picked_you" %}Wants to race you{% elif p.friend %}{{ p.friend }}'s friend{% endif %}</span>
             </div>
             {% if p.state == "picked" %}
             <button type="button" class="button button-small button-secondary" aria-pressed="true"
-                    aria-label="Picked {{ p.name }}. Undo"
-                    hx-post="/people/{{ p.id }}/unpick" hx-target="#people" hx-swap="outerHTML">Picked</button>
+                    aria-label="Asked {{ p.name }}. Undo"
+                    hx-post="/people/{{ p.id }}/unpick" hx-target="#people" hx-swap="outerHTML">Asked</button>
             {% else %}
-            <button type="button" class="button button-small"
-                    aria-label="Race {{ p.name }}{% if p.state == "picked_you" %} back{% endif %}"
-                    hx-post="/people/{{ p.id }}/pick" hx-target="#people" hx-swap="outerHTML">Race{% if p.state == "picked_you" %} back{% endif %}</button>
+            {% set verb = "Accept" if p.state == "picked_you" else "Race" %}
+            <button type="button" class="button button-small" aria-label="{{ verb }} {{ p.name }}"
+                    hx-post="/people/{{ p.id }}/pick" hx-target="#people" hx-swap="outerHTML">{{ verb }}</button>
             {% endif %}
         </li>
         {% endfor %}
     </ul>
-    {% endif %}
-    {% set unnamed = people.unnamed if user.name_shown else 0 %}
-    {% if people.known or unnamed %}
     <p class="text-muted fine-print">
-        {%- if people.known %}You'll race once you've both picked each other. {% endif %}
-        {%- if unnamed %}{{ unnamed }} {% if people.known %}more{% else %}of your friends' friends{% endif %} {{ "hasn't shared a name" if unnamed == 1 else "haven't shared their names" }} yet.{% endif -%}
+        {%- if people.known|selectattr("state", "ne", "picked_you")|list %}The race starts once they accept. {% endif %}
+        {%- if unnamed %}{{ unnamed }} more {{ "hasn't shared a name" if unnamed == 1 else "haven't shared their names" }} yet.{% endif -%}
     </p>
+    {% elif unnamed %}
+    <p class="text-muted">{{ unnamed }} of your friends' friends {{ "is" if unnamed == 1 else "are" }} on ClipperTV, but {{ "hasn't shared a name" if unnamed == 1 else "none have shared their names" }} yet. They'll show up here when they do.</p>
     {% endif %}
 </div>

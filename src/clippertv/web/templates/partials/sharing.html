@@ -55,7 +55,7 @@
     {% endif %}
 
     <h3 class="subhead">Friends' friends</h3>
-    <p class="text-muted">{% if user.name_shown %}You see each other's first names on the Race tab and can pick who to race.{% else %}Turn this on to see each other's first names and pick who to race.{% endif %}</p>
+    <p class="text-muted">{% if user.name_shown %}You see each other's first names on the Race tab and can ask each other to race.{% else %}Turn this on to see each other's first names and ask each other to race.{% endif %}</p>
     <button type="button" class="button button-secondary names-switch" hx-post="/settings/sharing/names"
             hx-vals='{"shown": {{ "false" if user.name_shown else "true" }}}'
             hx-target="#sharing" hx-swap="outerHTML">{{ "Turn off" if user.name_shown else "Turn on" }}</button>

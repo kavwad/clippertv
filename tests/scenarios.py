@@ -596,7 +596,11 @@ def _(w: World) -> User:
 @scenario(
     "people-you-may-know",
     "A friend's friends to pick from: one picked them, one hides their name",
-    page=("Rosa Picked you", "Theo Maya's friend", "1 more hasn't shared a name"),
+    page=(
+        "Rosa Wants to race you",
+        "Theo Maya's friend",
+        "1 more hasn't shared a name",
+    ),
 )
 def _(w: World) -> User:
     user, maya = _regular(w), _regular(w, "Maya")
@@ -607,6 +611,20 @@ def _(w: World) -> User:
     now = {u.id: u for u in map(w.store.get_user_by_id, (user.id, rosa.id)) if u}
     w.store.pick(now[rosa.id], user.id)
     return now[user.id]
+
+
+@scenario(
+    "first-to-show-their-name",
+    "Said yes to seeing friends' friends before any of them did",
+    page=("2 of your friends' friends are on ClipperTV, but none",),
+)
+def _(w: World) -> User:
+    user, maya = _regular(w), _regular(w, "Maya")
+    w.race(maya, user, w.rider("Theo"), w.rider("Rosa"))
+    w.store.set_name_shown(user.id, True)
+    found = w.store.get_user_by_id(user.id)
+    assert found is not None
+    return found
 
 
 @scenario(
