@@ -1,16 +1,27 @@
 name: CI
 
+# A draft pull request runs nothing: `ready_for_review` starts its first run. The
+# `test` and `audit` job names are the ones main's ruleset requires.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
 
 permissions:
   contents: read
 
+# A new push to a pull request cancels its old run. Pushes to main are grouped by
+# commit, so they never cancel each other: deploy.yml waits on each one's result.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
+    if: ${{ !github.event.pull_request.draft }} # true on a push, which has no PR
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -22,25 +33,18 @@ jobs:
 
       - run: uv sync --locked
 
-      - name: Lint
-        run: uv run ruff check .
-
-      - name: Format
-        run: uv run ruff format --check .
-
-      # No path arguments: the checked file set is [tool.ty.src] / [tool.ruff] in
-      # pyproject.toml, so CI can't silently skip a directory the config includes.
-      - name: Type check
-        run: uv run ty check
-
-      - name: Test
-        run: uv run pytest --tb=short
+      # The same command people run before a push (AGENTS.md), so the two can't
+      # drift apart. It runs every check even when one fails.
+      - name: Lint, format, types, comments and tests
+        run: uv run python scripts/check.py
 
   # Fails a change only on advisories it adds; audit.yml tracks the ones already
   # on main. Both sides are audited against the same database in the same run,
   # keyed by (package, advisory), so a bump inside a vulnerable range isn't new.
   audit:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -102,8 +106,10 @@ jobs:
 
   dependabot-automerge:
     needs: [test, audit]
-    if: github.event_name == 'pull_request' && github.actor == 'dependabot[bot]'
+    # Who opened the PR, not `github.actor`: that is whoever caused the latest event.
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: write
       pull-requests: write
@@ -119,7 +125,9 @@ jobs:
       # can't silently redefine it either. Majors are held.
       - name: Merge non-major updates
         if: steps.meta.outputs.update-type != 'version-update:semver-major'
-        run: gh pr merge --squash --delete-branch "$PR_URL"
+        # Only the commit the checks passed on: Dependabot may have pushed since.
+        run: gh pr merge --squash --delete-branch --match-head-commit "$HEAD_SHA" "$PR_URL"
         env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
