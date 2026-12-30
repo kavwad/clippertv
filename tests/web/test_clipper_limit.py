@@ -78,7 +78,7 @@ def test_connect_stops_calling_clipper_after_the_limit(validate, client):
         resp = client.post("/settings/clipper", data=form)
         assert "accept that email" in resp.text
     resp = client.post("/settings/clipper", data=form)
-    assert "wait an hour" in resp.text
+    assert "try again in an hour" in resp.text
     assert validate.call_count == 2
 
 
@@ -91,5 +91,5 @@ def test_refresh_shares_the_limit(validate, client):
     )
     resp = client.post("/settings/refresh-cards")
     assert resp.status_code == 200
-    assert "wait an hour" in resp.text
+    assert "try again in an hour" in resp.text
     assert validate.call_count == 2

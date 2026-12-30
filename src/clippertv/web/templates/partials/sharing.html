@@ -28,7 +28,7 @@
     <form class="share-invite-form race-link-form{% if handle_error %} is-editing{% endif %}"
           hx-post="/settings/sharing/link"
           hx-target="#sharing" hx-swap="outerHTML"
-          hx-confirm="Your current link will stop working. Continue?">
+          hx-confirm="Change your link? The current one will stop working.">
         <label class="race-link-field">
             <span>{{ race_prefix }}</span>
             <input type="text" name="handle" maxlength="30" aria-label="Link name" required
@@ -46,7 +46,7 @@
     <button type="button" class="button-text race-link-off"
             hx-post="/settings/sharing/link/off"
             hx-target="#sharing" hx-swap="outerHTML"
-            hx-confirm="Turn off your link? Friends you've added will stay.">Turn off link</button>
+            hx-confirm="Turn off your link? Nobody new can ask to race you. Friends you've added will stay.">Turn off link</button>
     {% else %}
     <p class="text-muted">Your link is off.</p>
     <button type="button" class="button button-secondary"
@@ -79,7 +79,7 @@
         </div>
         <button class="button-text danger"
                 hx-post="/settings/sharing/{{ view.share.id }}/remove"
-                hx-target="#sharing" hx-swap="outerHTML">Cancel</button>
+                hx-target="#sharing" hx-swap="outerHTML">Cancel request</button>
     </div>
     {% endfor %}
     {% endif %}

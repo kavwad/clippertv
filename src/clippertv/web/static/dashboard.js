@@ -321,7 +321,7 @@ function loadCharts() {
         } catch (error) {
             if (key !== metric) return;
             if (error instanceof SignedOut && signInAgain()) return;
-            status.textContent = 'Activity unavailable. Select the metric again to retry.';
+            status.textContent = 'The chart didn’t load. Pick Rides or Spending to try again.';
         }
         status.className = 'text-muted';
     }

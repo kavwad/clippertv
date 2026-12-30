@@ -67,7 +67,7 @@ def test_new_rider_signs_up_asks_and_is_accepted(store, alice):
     assert back.headers["location"] == "/race/alice"
     page = bob_client.get("/race/alice")
     assert 'placeholder="Your first name"' in page.text
-    assert "Race Alice</button>" in page.text
+    assert "Ask to race Alice</button>" in page.text
     bob = store.get_user_by_email("bob@example.com")
     assert store.get_outgoing_invites(bob) == []  # opening it asks nothing
 
