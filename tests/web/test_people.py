@@ -97,10 +97,13 @@ def test_a_guessed_link_still_asks_and_never_gives_the_code(store):
     assert not store.join_race(store.get_user_by_email("bob@example.com"), priya)
 
 
-def test_a_new_name_or_turning_it_off_ends_the_old_link(store):
+def test_a_new_name_keeps_the_code_and_turning_it_off_ends_it(store):
     priya = _rider(store, "Priya")
     store.set_handle(priya.id, "priya")  # saved again unchanged: the same link
     assert _now(store, priya).race_code == priya.race_code
+    page = _client(priya.email).post("/settings/sharing/link", data={"handle": "pri"})
+    assert f"/race/pri/{priya.race_code}" in page.text
+    assert _client().get(f"/race/priya/{priya.race_code}").status_code == 404
     store.set_handle(priya.id, "")
     assert _now(store, priya).race_code is None
     store.set_handle(priya.id, "priya")

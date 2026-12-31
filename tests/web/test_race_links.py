@@ -1,5 +1,7 @@
 """Personal race links: choosing one, asking through it, accepting."""
 
+import re
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -153,6 +155,14 @@ def test_a_link_can_be_turned_off(store, alice):
         html = client.post("/settings/sharing/link/on").text
         code = store.get_user_by_id(alice.id).race_code
         assert f'/race/alice/{code}"' in html
+
+
+def test_settings_shows_the_link_that_copy_gives(store, alice):
+    html = _client(alice.email).get("/settings").text
+    copied = re.search(r'data-copy="https?://([^"]+/race/[^"]+)"', html)
+    assert copied
+    assert store.get_user_by_id(alice.id).race_code in copied[1]
+    assert f'race-link-whole">{copied[1]}<' in html
 
 
 def test_your_own_link(store, alice):
