@@ -468,7 +468,8 @@ class UserStore:
     def set_handle(self, user_id: str, handle: str) -> None:
         """Set the name in the user's race link; blank turns the link off.
 
-        A new name comes with a new code, so a link sent before stops working.
+        A new name keeps the link's code. Turning the link off drops it, so the
+        links sent before then never start a race again.
 
         Raises HandleError if the name isn't allowed or someone else has it.
         """
@@ -487,11 +488,12 @@ class UserStore:
             raise HandleError(f"{val} is taken. Try another.")
         try:
             self.client.execute(
-                "UPDATE users SET race_code = CASE WHEN handle IS ? THEN race_code"
-                " ELSE ? END, handle = ?, updated_at = ? WHERE id = ?",
+                "UPDATE users SET"
+                " race_code = CASE WHEN ? THEN COALESCE(race_code, ?) END,"
+                " handle = ?, updated_at = ? WHERE id = ?",
                 [
-                    val,
-                    secrets.token_hex(5) if val else None,
+                    val is not None,
+                    secrets.token_hex(5),
                     val,
                     datetime.now().isoformat(),
                     user_id,

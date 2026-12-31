@@ -24,8 +24,8 @@
     <p class="banner banner-error" role="alert">{{ handle_error }}</p>
     {% endif %}
     {% if race_url %}
-    {# The whole link, as Copy gives it, until Edit; then just the name, with Save
-       and Cancel (base.html). A new name gets a new code. #}
+    {# The whole link, as Copy gives it, until Edit; then only the name can change,
+       with Save and Cancel (base.html). #}
     <form class="share-invite-form race-link-form{% if handle_error %} is-editing{% endif %}"
           hx-post="/settings/sharing/link"
           hx-target="#sharing" hx-swap="outerHTML"
@@ -36,6 +36,7 @@
             <input type="text" name="handle" data-editing maxlength="30" aria-label="Link name" required
                    autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false"
                    value="{{ handle_tried or user.handle }}"{% if not handle_error %} readonly{% endif %}>
+            <span data-editing>/{{ user.race_code }}</span>
         </label>
         <button type="button" class="button" data-copy="{{ race_url }}">Copy</button>
         <button type="button" class="button button-secondary" data-edit>Edit</button>
