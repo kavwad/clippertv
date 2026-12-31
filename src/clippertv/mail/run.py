@@ -39,9 +39,8 @@ from clippertv.mail.store import (
     release,
 )
 
-# Off until the first emails have been read and approved: the cron then only
-# logs who would have been sent what.
-RIDERS_GET_EMAIL = False
+# The master switch. Off, the cron only logs who would have been sent what.
+RIDERS_GET_EMAIL = True
 
 DAILY_LIMIT = 90  # Resend's free plan stops at 100
 
@@ -358,7 +357,7 @@ def run(*, only: str = "", samples: bool = False) -> Report:
     """The ``emails`` job: one ``email.run`` event.
 
     By hand with ``only`` (the start of a sign-in email) it really sends, even
-    while riders don't get any yet.
+    with ``RIDERS_GET_EMAIL`` off.
     """
     from clippertv.mail.send import get_sender
 
