@@ -2446,13 +2446,33 @@ tbody tr:hover td {
     margin-top: 0.5rem;
 }
 
+/* The name takes the width it needs, so the code follows it; browsers without
+   field-sizing put the code at the end of the field. */
+@supports (field-sizing: content) {
+    .race-link-form.is-editing .race-link-field {
+        flex-wrap: wrap;
+    }
+
+    .race-link-field input {
+        flex: 0 1 auto;
+        field-sizing: content;
+        min-width: 2ch;
+        max-width: 100%;
+    }
+}
+
+.race-link-field .race-link-whole {
+    color: var(--ink);
+    overflow-wrap: anywhere;
+}
+
 .race-link-field:has([readonly]) {
     background: var(--hairline);
 }
 
 /* Edit, Copy and Share; Save and Cancel while the name is being edited. */
 .race-link-form:not(.is-editing) [data-editing],
-.race-link-form.is-editing :is([data-edit], [data-copy], [data-share]) {
+.race-link-form.is-editing :is([data-edit], [data-copy], [data-share], .race-link-whole) {
     display: none;
 }
 
