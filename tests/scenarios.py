@@ -241,14 +241,16 @@ def _(w: World) -> User:
 
 
 @scenario(
-    "bike-without-stops",
-    "Latest ride is a Lyft Bike with a price but no stops: a one-line row",
+    "rides-without-stops",
+    "Latest rides have no stops or line: each row says so",
     shows=("Lyft Bike",),
-    page=("$1.11",),
+    page=("$1.11", "Unknown route", "Unknown line"),
 )
 def _(w: World) -> User:
     user = _regular(w)
     w.bike_from_history(user, date(2026, 12, 26))
+    w.ride(user, date(2026, 12, 26), "Marin Transit", None, at="15:00")
+    w.ride(user, date(2026, 12, 26), "SF Bay Ferry", None, at="17:30")
     return user
 
 

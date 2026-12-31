@@ -1761,11 +1761,6 @@ h2 {
     line-height: 1.35;
 }
 
-/* A ride with no line or stop to name takes one line, not an empty second. */
-.ride-where:empty {
-    min-height: 0;
-}
-
 .ride-stop,
 .cell-link {
     font: inherit;
@@ -2026,14 +2021,6 @@ h2 {
         grid-row: 2;
         font-size: 0.88rem;
         padding-top: 0;
-    }
-
-    .ride:has(> .ride-where:empty) {
-        grid-template-rows: auto;
-    }
-
-    .ride-where:empty {
-        display: none;
     }
 
     .ride-detail {

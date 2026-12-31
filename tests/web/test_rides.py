@@ -169,6 +169,28 @@ def test_feed_rows(rider):
     assert "8:00a" in html
 
 
+def test_rows_say_when_the_line_or_route_is_missing(store):
+    user = store.create_user("gaps@example.com")
+    store.set_clipper_credentials(user.id, "gaps-clipper@example.com", "pw")
+    store.discover_and_sync_cards(user.id, ["301"])
+    _ingest(
+        store,
+        "301",
+        [
+            ("1", "2026-11-03T08:00:00", "Marin Transit", None, None, 2.0),
+            ("2", "2026-11-03T12:00:00", "SF Bay Ferry", None, None, 4.6),
+            ("3", "2026-11-03T16:00:00", "BART", "Embarcadero", None, 2.4),
+        ],
+    )
+    html = _client(user).get("/partials/rides", params={"period": "2026-11"}).text
+    rows = BeautifulSoup(html, "html.parser").select(".ride-where")
+    assert [r.get_text(" ", strip=True) for r in rows] == [
+        "Embarcadero",
+        "Unknown route",  # a ferry runs between two terminals
+        "Unknown line",  # a bus runs on a line
+    ]
+
+
 def test_muni_rows_name_the_line(store):
     user = store.create_user("muni@example.com")
     store.set_clipper_credentials(user.id, "muni-clipper@example.com", "pw")
