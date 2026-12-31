@@ -87,7 +87,7 @@ def import_done(rides: int, first: str, site: str) -> Content:
         subject="Your rides are in",
         preview=f"{_count(rides)} since {month_name(first)} {first[:4]}.",
         parts=(
-            Banner(_count(rides), since, RED),
+            Banner(_count(rides), since, RED, bay=True),
             Text("We’ll add new ones every morning."),
             Button("See your rides", f"{site}/"),
         ),
@@ -189,7 +189,7 @@ def _recap_parts(recap: Recap, site: str, waiting: bool) -> list[Part]:
     sign = recap.kind
     rows.append(("Rider sign", sign.sign.title(), f"{sign.headline}. {sign.detail}"))
     return [
-        Banner(_count(recap.rides), f"Your {recap.year}", YELLOW, INK),
+        Banner(_count(recap.rides), f"Your {recap.year}", YELLOW, INK, bay=True),
         Facts(tuple(rows)),
         Button(f"See your {recap.year} recap", f"{site}/recap/{recap.year}"),
     ]
@@ -209,7 +209,9 @@ def month(m: Month, site: str, *, manage: str, first: bool) -> Content:
     if m.recap and m.rides:
         parts.append(Divider())
     if m.rides:
-        parts.append(Banner(_count(m.rides, what), f"{name} {year}", RED))
+        # One skyline an email: the year's block has it in January.
+        label = f"{name} {year}"
+        parts.append(Banner(_count(m.rides, what), label, RED, bay=not m.recap))
         if m.record:
             parts.append(Text("Your busiest month yet!"))
         elif m.before is not None:

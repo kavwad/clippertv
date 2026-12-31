@@ -14,11 +14,14 @@
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{{ cream }}">
 <tr><td align="center" style="padding:24px 16px 32px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px;">
-<tr><td align="left" style="padding-bottom:16px;"><a href="{{ site }}/"><img src="{{ site }}/static/email-logo.png" width="42" height="36" alt="ClipperTV" style="display:block; border:0; font:bold 18px {{ face }}; color:{{ ink }};"></a></td></tr>
+<tr><td align="left" style="padding-bottom:20px;"><a href="{{ site }}/"><img src="{{ site }}/static/email-header.png" width="480" alt="ClipperTV" style="display:block; width:100%; max-width:480px; height:auto; border:0; font:bold 18px {{ face }}; color:{{ ink }};"></a></td></tr>
 {% for p in c.parts %}
 {% if p.part == "banner" %}
+{% if p.bay %}
+<tr><td style="font-size:0; line-height:0;"><img src="{{ site }}/static/email-bay.png" width="480" alt="" style="display:block; width:100%; max-width:480px; height:auto; border:0;"></td></tr>
+{% endif %}
 {# Uneven on purpose: with the letters' own space, it looks the same above and below. #}
-<tr><td align="left" bgcolor="{{ p.color }}" style="padding:{{ "24px 22px 21px" if p.label else "23px 22px 22px" if p.big|length <= 14 else "24px 22px 20px" }}; border-radius:4px; background:{{ p.color }}; color:{{ p.ink }};">
+<tr><td align="left" bgcolor="{{ p.color }}" style="padding:{{ "24px 22px 21px" if p.label else "23px 22px 22px" if p.big|length <= 14 else "24px 22px 20px" }}; border-radius:{{ "0 0 4px 4px" if p.bay else "4px" }}; background:{{ p.color }}; color:{{ p.ink }};">
 {% if p.label %}<div style="font:600 16px/1.3 {{ face }}; padding-bottom:4px;">{{ p.label }}</div>{% endif %}
 <h1 style="margin:0; font-family:{{ poster }}; font-weight:800; font-size:{{ 52 if p.big|length <= 14 else 34 }}px; line-height:1.02; text-transform:uppercase; word-break:break-word;">{{ p.big }}</h1>
 </td></tr>

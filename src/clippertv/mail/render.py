@@ -25,6 +25,7 @@ class Banner:
     label: str = ""
     color: str = TEAL
     ink: str = WHITE
+    bay: bool = False  # the skyline stands on it
     part: str = "banner"
 
 
