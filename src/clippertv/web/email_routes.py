@@ -4,7 +4,7 @@ A public path in Cloudflare Access: unsubscribing must work without signing in,
 and Gmail's own unsubscribe button posts here itself. The token is the
 credential, and it can do nothing but turn a rider's emails on and off, so the
 page says nothing about whose they are. Opening the link changes nothing, since
-mail scanners open every link; it takes the button.
+mail scanners open every link; it takes a switch or the button.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ templates = make_templates()
 
 
 def _page(
-    request: Request, found: MailSettings | None, kind: str, *, done: bool = False
+    request: Request, found: MailSettings | None, kind: str = "", *, done: bool = False
 ) -> HTMLResponse:
     context: dict = {"found": found is not None}
     if found:
@@ -51,11 +51,10 @@ def _page(
 def emails_page(
     request: Request,
     token: str,
-    kind: str = Query("", max_length=20),
     db: Database = Depends(get_db),
 ) -> Response:
-    """The switches, and a button for the kind of email they came from."""
-    return _page(request, settings_by_token(db, token), kind)
+    """The switches, and a button that turns them all off."""
+    return _page(request, settings_by_token(db, token))
 
 
 @router.post("/{token}/unsubscribe", response_class=HTMLResponse)

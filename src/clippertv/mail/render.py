@@ -32,6 +32,8 @@ class Banner:
 @dataclass(frozen=True)
 class Text:
     text: str
+    link: str = ""  # the words in it that are a link
+    url: str = ""
     part: str = "text"
 
 
@@ -56,6 +58,24 @@ class Facts:
 
 
 @dataclass(frozen=True)
+class Bar:
+    name: str
+    rides: int
+    share: float  # of the longest, 0 to 1
+    color: str
+    me: bool
+
+
+@dataclass(frozen=True)
+class Bars:
+    """The race so far, a bar each."""
+
+    title: str
+    rows: tuple[Bar, ...]
+    part: str = "bars"
+
+
+@dataclass(frozen=True)
 class Button:
     label: str
     url: str
@@ -69,7 +89,7 @@ class Divider:
     part: str = "divider"
 
 
-Part = Banner | Text | Note | Facts | Button | Divider
+Part = Banner | Text | Note | Facts | Bars | Button | Divider
 
 
 @dataclass(frozen=True)
@@ -127,6 +147,9 @@ def to_text(content: Content, *, manage: str) -> str:
                 out.append(f"{part.text} {part.link}: {part.url}")
             case Facts():
                 out.append("\n".join(_line(*row) for row in part.rows))
+            case Bars():
+                lines = [f"{row.name}: {row.rides:,}" for row in part.rows]
+                out.append("\n".join([part.title, *lines]))
             case Divider():
                 out.append("* * *")
             case Button():

@@ -2203,6 +2203,16 @@ tbody tr:hover td {
     border-color: var(--faint);
 }
 
+.button-danger {
+    background: var(--danger);
+    border-color: var(--danger);
+}
+
+.button-danger:hover {
+    background: color-mix(in srgb, var(--danger) 85%, var(--ink));
+    border-color: transparent;
+}
+
 .button-small {
     font-size: 0.8rem;
     padding: 0.35rem 0.8rem;

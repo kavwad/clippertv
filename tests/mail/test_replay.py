@@ -219,6 +219,29 @@ def test_requests_on_one_day_come_together_and_answered_ones_dont(w: World) -> N
     assert "@" not in mail.message.text  # nobody's address
 
 
+def test_a_request_dares_you_with_your_own_month(w: World) -> None:
+    user = _settled(w)
+    w.conn.execute("DELETE FROM raw_csv WHERE start_datetime LIKE '2026-12%'")
+    w.rides(user, date(2026, 12, 1), date(2026, 12, 20), 2)  # ten of them
+    r = Replay(w)
+    r.ask(w.rider("Maya", imported=False), user, utc(DEC_27, 7))
+    r.emails(utc(DEC_27, 8))
+    [mail] = r.to(user)
+    dare = "Can Maya beat your 10 transit rides so far in December?"
+    assert dare in mail.message.text
+
+
+def test_a_request_to_someone_whose_rides_are_behind_gives_no_number(w: World) -> None:
+    user = _settled(w)
+    w.conn.execute("UPDATE users SET last_fetched_at = '2026-12-10 13:00:00'")
+    r = Replay(w)
+    r.ask(w.rider("Maya", imported=False), user, utc(DEC_27, 7))
+    r.emails(utc(DEC_27, 8))
+    [mail] = r.to(user)
+    assert "Can Maya" not in mail.message.text
+    assert "they’ll see your name and transit ride totals" in mail.message.text
+
+
 def test_an_old_request_isnt_dug_up(w: World) -> None:
     user = _settled(w)
     r = Replay(w)
@@ -277,6 +300,40 @@ def test_joining_by_link_is_one_email_for_a_days_friends(w: World) -> None:
     w.store.join_race(maya, user)
     r.emails(utc(date(2026, 12, 29), 8))
     assert [kind for _, kind in r.got(user)] == ["joined"]
+
+
+def test_joining_shows_the_standings_once_the_friend_has_rides(w: World) -> None:
+    user = _settled(w)
+    maya, crowd = w.rider("Maya"), [w.rider(f"Pal{n}") for n in range(6)]
+    w.rides(maya, date(2026, 12, 1), date(2026, 12, 26), 13)  # two: last of all
+    for pal in crowd:
+        w.rides(pal, date(2026, 12, 1), date(2026, 12, 26), 1)
+    w.race(user, *crowd)
+    w.conn.execute("UPDATE users SET import_done_at = NULL")
+    assert w.store.join_race(maya, user)
+    w.conn.execute(
+        "UPDATE comparison_shares SET accepted_at = ? WHERE kind = 'link'",
+        [str(utc(DEC_27, 7))],
+    )
+    r = Replay(w)
+    r.emails(utc(DEC_27, 8))
+    [mail] = r.to(user)
+    _, _, bars = mail.message.text.partition("Rides so far in December\n")
+    names = [line.partition(":")[0] for line in bars.partition("\n\n")[0].split("\n")]
+    # The front of the race, and always the two it's about.
+    assert len(names) == 5 and names[0].startswith("Pal") and "You" in names
+    assert names[-1] == "Maya" and "Maya: 2" in bars
+
+
+def test_joining_without_rides_yet_shows_no_standings(w: World) -> None:
+    user = _settled(w)
+    w.race(user, _settled(w, "Theo"))
+    _join(w, user, "Maya")
+    r = Replay(w)
+    r.emails(utc(DEC_27, 8))
+    [mail] = r.to(user)
+    assert mail.message.subject == "You’re racing Maya now"
+    assert "Rides so far" not in mail.message.text
 
 
 def test_a_joined_race_they_have_seen_isnt_emailed(w: World) -> None:
@@ -369,6 +426,25 @@ def test_a_first_import_that_keeps_failing_is_no_email_until_it_works(
     r.down = {user.id}
     r.days(date(2027, 1, 10), date(2027, 1, 30), {date(2027, 1, 18): r.down.clear})
     assert r.got(user) == [("Jan 19", "import-done")]
+
+
+def test_a_first_import_says_what_it_found(w: World) -> None:
+    user = w.rider()
+    for day in range(3, 9):
+        w.ride(user, date(2026, 11, day))
+    w.ride(user, date(2026, 12, 2), "BART", "Fruitvale", end="Embarcadero (BART)")
+    r = Replay(w)
+    r.emails(utc(DEC_27, 8))
+    [mail] = r.to(user)
+    for fact in (
+        "7 RIDES",
+        "Transit systems: 2",
+        "Most ridden: Muni 7",
+        "Busiest month: November 2026, 6 rides",
+        "Longest streak: 6 days",
+    ):
+        assert fact in mail.message.text
+    assert "Fruitvale" not in mail.message.text
 
 
 def test_whoever_saw_their_rides_come_in_isnt_told(w: World) -> None:
