@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from clippertv.derive.build import bike_account
 from tests.ingest.test_lyft_bike import DOWNLOAD
-from tests.web.test_bank_cards import _client, env  # noqa: F401  (fixture)
+from tests.web.test_bank_cards import _client
 
 
 def _zip(files: dict[str, str]) -> bytes:
@@ -31,8 +31,8 @@ def _csv(client, data: bytes, name="lyft_bike_scooters.csv"):
 
 
 @patch("clippertv.web.settings_routes.request_rebuild")
-def test_uploading_the_bike_csv_stores_its_rides(rebuild_soon, env):  # noqa: F811
-    store, db = env
+def test_uploading_the_bike_csv_stores_its_rides(rebuild_soon, bank_env):
+    store, db = bank_env
     user = store.create_user("a@example.com")
     client = _client(user)
 
@@ -51,8 +51,8 @@ def test_uploading_the_bike_csv_stores_its_rides(rebuild_soon, env):  # noqa: F8
 
 
 @patch("clippertv.web.settings_routes.request_rebuild")
-def test_the_whole_zip_is_refused_unopened(rebuild_soon, env):  # noqa: F811
-    store, _db = env
+def test_the_whole_zip_is_refused_unopened(rebuild_soon, bank_env):
+    store, _db = bank_env
     user = store.create_user("a@example.com")
     data = _zip(
         {
@@ -67,8 +67,8 @@ def test_the_whole_zip_is_refused_unopened(rebuild_soon, env):  # noqa: F811
 
 
 @patch("clippertv.web.settings_routes.request_rebuild")
-def test_another_file_is_explained_not_stored(rebuild_soon, env):  # noqa: F811
-    store, _db = env
+def test_another_file_is_explained_not_stored(rebuild_soon, bank_env):
+    store, _db = bank_env
     user = store.create_user("a@example.com")
     client = _client(user)
     for data in (b"\x89PNG\r\n\xff", b"a,b\n1,2\n"):
@@ -78,8 +78,8 @@ def test_another_file_is_explained_not_stored(rebuild_soon, env):  # noqa: F811
     assert store.get_user_clipper_cards(user.id) == []
 
 
-def test_settings_shows_the_lyft_section(env):  # noqa: F811
-    store, _db = env
+def test_settings_shows_the_lyft_section(bank_env):
+    store, _db = bank_env
     user = store.create_user("a@example.com")
     client = _client(user)
     r = client.get("/settings")
@@ -92,8 +92,8 @@ def test_settings_shows_the_lyft_section(env):  # noqa: F811
     assert "@clippertv.app" in renewed and address not in renewed
 
 
-def test_settings_shows_gmails_confirmation_link(env):  # noqa: F811
-    store, db = env
+def test_settings_shows_gmails_confirmation_link(bank_env):
+    store, db = bank_env
     user = store.create_user("a@example.com")
     client = _client(user)
     client.get("/settings")
@@ -123,8 +123,8 @@ def test_settings_shows_gmails_confirmation_link(env):  # noqa: F811
     assert "Confirm forwarding" not in client.get("/settings/tap").text
 
 
-def test_deleting_the_account_removes_bike_data(env):  # noqa: F811
-    store, db = env
+def test_deleting_the_account_removes_bike_data(bank_env):
+    store, db = bank_env
     user = store.create_user("a@example.com")
     from clippertv.ingest.lyft_bike import (
         parse_download_csv,
@@ -143,8 +143,8 @@ def test_deleting_the_account_removes_bike_data(env):  # noqa: F811
         assert db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0
 
 
-def test_lyft_row_opens_only_while_gmails_confirmation_is_new(env):  # noqa: F811
-    store, db = env
+def test_lyft_row_opens_only_while_gmails_confirmation_is_new(bank_env):
+    store, db = bank_env
     user = store.create_user("a@example.com")
     client = _client(user)
     opened = '<details class="fold" id="lyft-bike" open>'
@@ -165,8 +165,8 @@ def test_lyft_row_opens_only_while_gmails_confirmation_is_new(env):  # noqa: F81
 
 
 @patch("clippertv.web.settings_routes.request_rebuild")
-def test_saying_when_a_membership_started(rebuild_soon, env):  # noqa: F811
-    store, _db = env
+def test_saying_when_a_membership_started(rebuild_soon, bank_env):
+    store, _db = bank_env
     user = store.create_user("a@example.com")
     client = _client(user)
 

@@ -4,8 +4,8 @@ Every log line ClipperTV writes goes through here. Instead of a trail of
 "fetching...", "got 12 rows", "done" lines, each unit of work (a web request,
 one user's Clipper fetch, an ingest run, a rebuild) emits a single structured
 event when it ends, carrying everything learned along the way: who, what,
-how many, how long, and how it ended. See
-``.claude/skills/logging-best-practices`` for the reasoning.
+how many, how long, and how it ended. One search then tells the whole story of
+a request or a fetch, and can count across all of them.
 
     with logs.event("rebuild", trigger="upload") as ev:
         built = rebuild(db)
@@ -21,11 +21,14 @@ Every line carries the environment (service, commit, region, container), so a
 line can be tied to the deploy that wrote it. Output is one JSON object per
 line, or ``key=value`` text on a terminal (or with ``LOG_FORMAT=text``).
 
-Two levels only: info, and error for anything that needs a look. In production
-an error pages the on-call Claude (``paging.py``).
+Three levels: info; warning for trouble the app handled by itself
+(``trouble()``); error for anything that needs a look. In production an error
+pages the on-call Claude (``paging.py``).
 
 What never goes in a log: Clipper sign-in emails, passwords, tokens, card
-numbers, email bodies. Riders are identified by user id.
+numbers, email bodies. Riders are identified by user id. An exception's own
+text can carry any of these (a failed request's URL, a cell of a rider's CSV),
+so it only goes in a log as ``describe()`` gives it.
 """
 
 from __future__ import annotations
@@ -35,6 +38,7 @@ import contextvars
 import json
 import logging
 import os
+import re
 import sys
 import threading
 import time
@@ -43,6 +47,33 @@ import uuid
 from collections.abc import Generator, Iterator
 from datetime import UTC, datetime
 from typing import Any
+
+from pydantic import ValidationError
+from requests import RequestException
+
+# Every event the app logs, and when. Names are an interface (the on-call and saved
+# searches key on them): add one here first. tests/test_logs.py holds the code to it.
+EVENTS = {
+    "auth.misconfigured": "error: half of the Cloudflare Access settings are missing",
+    "backup": "one nightly backup",
+    "clipper.day_full": "error: one day has more rides than a download can hold",
+    "growth.check": "the daily look at the limits we could outgrow",
+    "growth.limit": "error: a limit came close",
+    "import.retry": "one look for new riders whose history came back empty",
+    "ingest.cron": "the daily ingest, and what the health check was told",
+    "ingest.gaps_unfilled": "error: days of a rider's history Clipper keeps failing",
+    "ingest.orders_stale": "error: a rider's orders have gone unread for a week",
+    "ingest.run": "one run over all its accounts, or over saved files",
+    "ingest.user": "one attempt at one rider's fetch",
+    "keep_warm": "the dashboard's warm pool set for the time of day",
+    "lyft.import": "Lyft Bike files loaded by hand",
+    "rebuild": "one rebuild of the derived tables",
+    "request": "one web request",
+    "spawn.failed": "error: a background job wouldn't start",
+    "stations.lines": "the bus line list refreshed",
+    "stations.refresh": "stations, distances and fares refreshed",
+    "warm": "riders' numbers read into a web container's memory",
+}
 
 _LOGGER = logging.getLogger("clippertv")
 
@@ -73,6 +104,12 @@ def _environment(service: str) -> dict[str, str]:
     return {k: v for k, v in env.items() if v}
 
 
+def _level_name(level: int) -> str:
+    if level >= logging.ERROR:
+        return "error"
+    return "warning" if level >= logging.WARNING else "info"
+
+
 class _JsonFormatter(logging.Formatter):
     """One JSON object per line: time, level, environment, then the event."""
 
@@ -81,7 +118,7 @@ class _JsonFormatter(logging.Formatter):
             "time": datetime.fromtimestamp(record.created, UTC).isoformat(
                 timespec="milliseconds"
             ),
-            "level": "error" if record.levelno >= logging.ERROR else "info",
+            "level": _level_name(record.levelno),
             **_env,
         }
         fields = getattr(record, "fields", None)
@@ -92,7 +129,7 @@ class _JsonFormatter(logging.Formatter):
             # shape, so nothing is lost and nothing breaks the JSON stream.
             line["event"] = "library"
             line["logger"] = record.name
-            line["message"] = record.getMessage()
+            line["message"] = scrub(record.getMessage())
             if record.exc_info:
                 line["error"] = _error_fields(record.exc_info[1])
         return json.dumps(line, default=str, separators=(",", ":"))
@@ -104,12 +141,13 @@ class _TextFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         fields = getattr(record, "fields", None)
         if fields is None:
-            fields = {"event": record.name, "message": record.getMessage()}
+            fields = {"event": record.name, "message": scrub(record.getMessage())}
         flat = dict(_flatten(fields))
         stack = flat.pop("error.stack", None)
         head = flat.pop("event", "")
         parts = [f"{k}={_quote(v)}" for k, v in flat.items()]
-        level = "ERROR " if record.levelno >= logging.ERROR else ""
+        name = _level_name(record.levelno)
+        level = "" if name == "info" else f"{name.upper()} "
         text = f"{level}{head} " + " ".join(parts)
         return f"{text}\n{stack}" if stack else text
 
@@ -151,18 +189,78 @@ def configure(service: str, *, level: int = logging.INFO) -> None:
         logging.getLogger(noisy).setLevel(logging.WARNING)
 
 
+# What an error's text can carry that a log must not, and what stands in for it.
+_PRIVATE = [
+    # A URL keeps its host: the path or the query can be the secret.
+    (
+        re.compile(r"\b(\w+://)(?:[^\s/@]*@)?([^\s/?#'\"`<>)]+)[^\s'\"`<>)]*"),
+        r"\1\2/...",
+    ),
+    # urllib3 gives the path apart from its host.
+    (re.compile(r"(\burl: )\S+"), r"\1/..."),
+    (re.compile(r"(?<![\w/])/[^\s'\"]*\?[^\s'\")]*"), "/..."),
+    (re.compile(r"[^\s@<>'\"(:=]+@[\w-]+(?:\.[\w-]+)+"), "<email>"),
+    (re.compile(r"\beyJ[\w-]+(?:\.[\w-]*)*"), "<token>"),
+    (re.compile(r"\b(Bearer|Basic) +[^\s'\"]+", re.IGNORECASE), r"\1 <token>"),
+    (re.compile(r"\d{8,}"), "<number>"),  # a card or account number
+]
+_QUOTED = re.compile(r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"")
+
+
+def scrub(text: str) -> str:
+    """``text`` without the URLs' paths, emails, tokens and long numbers in it."""
+    for pattern, stand_in in _PRIVATE:
+        text = pattern.sub(stand_in, text)
+    return text
+
+
+def _message(exc: BaseException) -> str:
+    """What an exception says, less anything private it may quote."""
+    if isinstance(exc, RequestException):
+        # Its own text is mostly the URL and the library's nested errors.
+        status = getattr(exc.response, "status_code", None)
+        return f"HTTP {status}" if status else "no answer"
+    if isinstance(exc, ValidationError):
+        # Pydantic's text quotes the input it refused.
+        problems = exc.errors(include_input=False, include_url=False)
+        return "; ".join(
+            f"{'.'.join(map(str, p['loc']))}: {p['type']}" for p in problems
+        )[:500]
+    text = str(exc)
+    if isinstance(exc, ValueError) and not text.startswith("Hrana"):
+        # These quote what couldn't be read, such as a cell of a rider's CSV.
+        # Turso's (Hrana is its protocol) quote only the SQL error.
+        text = _QUOTED.sub("'...'", text)
+    return scrub(text)[:500]
+
+
+def describe(exc: BaseException) -> str:
+    """An exception as a log may carry it: its type, and its text made safe."""
+    return f"{type(exc).__name__}: {_message(exc)}"
+
+
+def _stack(exc: BaseException) -> str:
+    """The traceback with each exception in the chain as ``describe()`` gives it."""
+    parts: list[str] = []
+    seen: set[int] = set()
+    link: BaseException | None = exc
+    while link is not None and id(link) not in seen:
+        seen.add(id(link))
+        frames = "".join(traceback.format_tb(link.__traceback__))
+        parts.append(f"Traceback (most recent call last):\n{frames}{describe(link)}")
+        hidden = link.__suppress_context__
+        link = link.__cause__ or (None if hidden else link.__context__)
+    return "\n\nwhich came from:\n\n".join(parts)
+
+
 def _error_fields(exc: BaseException | None) -> dict[str, Any]:
     if exc is None:
         return {}
-    return {
-        "type": type(exc).__name__,
-        "message": str(exc)[:500],
-        "stack": "".join(traceback.format_exception(exc)).rstrip(),
-    }
+    return {"type": type(exc).__name__, "message": _message(exc), "stack": _stack(exc)}
 
 
-def _emit(fields: dict[str, Any], *, error: bool) -> None:
-    _LOGGER.log(logging.ERROR if error else logging.INFO, "", extra={"fields": fields})
+def _emit(fields: dict[str, Any], level: int) -> None:
+    _LOGGER.log(level, "", extra={"fields": fields})
 
 
 class Event(dict[str, Any]):
@@ -170,6 +268,7 @@ class Event(dict[str, Any]):
 
     def __init__(self, name: str, **fields: Any) -> None:
         super().__init__(event=name, **fields)
+        self.troubled = False
         self._lock = threading.Lock()
 
     def incr(self, key: str, amount: float = 1) -> None:
@@ -217,7 +316,8 @@ def event(name: str, **fields: Any) -> Generator[Event]:
         ev.setdefault("outcome", "ok")
         ev["duration_ms"] = round((time.perf_counter() - start) * 1000, 1)
         error = ev["outcome"] == "error"
-        _emit(dict(ev), error=error)
+        level = logging.WARNING if ev.troubled else logging.INFO
+        _emit(dict(ev), logging.ERROR if error else level)
         # Only the outermost event pages, so one incident is one page: an inner
         # one hands its alerts to the event around it.
         outer = _current.get()
@@ -254,9 +354,18 @@ def incr(key: str, amount: float = 1) -> None:
         ev.incr(key, amount)
 
 
-def info(name: str, **fields: Any) -> None:
-    """A one-off event with no duration: something that happened, not work."""
-    _emit({"event": name, **fields}, error=False)
+def warn() -> None:
+    """Make the open event a warning: something failed and the code went on without
+    it. The caller puts what it was in a field. It never pages."""
+    ev = _current.get()
+    if ev is not None:
+        ev.troubled = True
+
+
+def trouble(field: str, exc: BaseException) -> None:
+    """``warn()`` with the exception described in ``field``."""
+    annotate(**{field: describe(exc)})
+    warn()
 
 
 def error(name: str, exc: BaseException | None = None, **fields: Any) -> None:
@@ -269,7 +378,7 @@ def error(name: str, exc: BaseException | None = None, **fields: Any) -> None:
     if exc is not None:
         fields["error"] = _error_fields(exc)
     line = {"event": name, **fields}
-    _emit(line, error=True)
+    _emit(line, logging.ERROR)
     ev = _current.get()
     if ev is not None:
         _alert(ev, name)

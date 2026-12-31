@@ -41,6 +41,7 @@ _lock = threading.Lock()
 
 
 def enabled() -> bool:
+    """Whether errors page: only in production, with the on-call set up."""
     production = (
         os.getenv("MODAL_IS_REMOTE") == "1" and os.getenv("CLIPPERTV_PREVIEW") != "1"
     )

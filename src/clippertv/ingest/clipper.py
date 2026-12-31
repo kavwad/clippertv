@@ -97,9 +97,7 @@ _DATE_FMT = "%m/%d/%Y %H:%M:%S"
 # newest 100 and says nothing (checked against the live site, 2026-12-29).
 ROW_CAP = 100
 
-# ---------------------------------------------------------------------------
-# CSV parsing
-# ---------------------------------------------------------------------------
+# --- CSV parsing -------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -255,9 +253,7 @@ def parse_orders(csv_content: str) -> list[Order]:
     return orders
 
 
-# ---------------------------------------------------------------------------
-# Login and download
-# ---------------------------------------------------------------------------
+# --- Login and download ------------------------------------------------------
 
 
 def find_csrf_token(html_text: str) -> str:
@@ -406,7 +402,7 @@ def validate_and_discover(
         return None
     except requests.RequestException as e:
         # No usable answer from Clipper, so this says nothing about the password.
-        raise ClipperUnavailable(f"Could not reach Clipper: {e}") from e
+        raise ClipperUnavailable(f"Could not reach Clipper: {logs.describe(e)}") from e
 
     if session.cards or not discover:
         return session.cards or []
@@ -425,7 +421,9 @@ def validate_and_discover(
             # credentials and let the daily import find the cards later.
             return []
         except requests.RequestException as e:
-            raise ClipperUnavailable(f"Could not reach Clipper: {e}") from e
+            raise ClipperUnavailable(
+                f"Could not reach Clipper: {logs.describe(e)}"
+            ) from e
 
         if not csv_content:
             continue
@@ -434,7 +432,7 @@ def validate_and_discover(
             rides = parse_csv(csv_content)
         except ValueError as e:
             # The login worked, so keep it; the import reports a changed file.
-            logs.annotate(card_search_error=str(e))
+            logs.trouble("card_search_error", e)
             return []
         if not rides:
             continue
@@ -450,6 +448,13 @@ def format_clip_date(date_str: str) -> str:
         return ""
     dt = datetime.strptime(date_str, "%Y-%m-%d")
     return f"{dt.strftime('%B')} {dt.day}, {dt.year}"
+
+
+def _shape(resp: requests.Response) -> str:
+    """What kind of answer came, for an error message: never its text, which could
+    be a page with the rider's name or cards on it."""
+    kind = resp.headers.get("Content-Type", "").partition(";")[0] or "no type"
+    return f"It sent {kind}, {len(resp.text)} characters."
 
 
 def download_csv(
@@ -510,7 +515,6 @@ def download_csv(
     if is_transient_404:
         raise ClipperUnavailable(
             "CSV download endpoint returned Clipper's 50x page as a 404."
-            f" Response: {resp.text[:200]}"
         )
     if resp.status_code == 404:
         # A known Clipper server fault, not a refused login: the session was
@@ -518,18 +522,17 @@ def download_csv(
         # the "reconnect Clipper" banner up after a bad Clipper day.
         raise ClipperUnavailable(
             "CSV download endpoint returned 404."
-            " This is a known Clipper server issue."
-            f" Response: {resp.text[:200]}"
+            f" This is a known Clipper server issue. {_shape(resp)}"
         )
     if resp.status_code >= 500:
         raise ClipperUnavailable(
-            f"CSV download failed: {resp.status_code} - {resp.text[:200]}"
+            f"CSV download failed: {resp.status_code}. {_shape(resp)}"
         )
     if resp.status_code != 200:
         # Other 4xx after login may mean the session or credentials were
         # refused, so leave it to the caller to treat as a re-login case.
         raise ClipperAuthError(
-            f"CSV download failed: {resp.status_code} - {resp.text[:200]}"
+            f"CSV download failed: {resp.status_code}. {_shape(resp)}"
         )
 
     if resp.text.lstrip("\ufeff \t\r\n").startswith("<"):
@@ -657,9 +660,7 @@ def download_transactions(
     return list(iter_transactions(session, start_date, end_date, pause=pause))
 
 
-# ---------------------------------------------------------------------------
-# CLI: download only (ingesting goes through clippertv-ingest)
-# ---------------------------------------------------------------------------
+# --- CLI: download only (ingesting goes through clippertv-ingest) ------------
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -49,7 +49,7 @@ class AccessVerifier:
                 issuer=self.issuer,
             )
         except jwt.PyJWTError as e:
-            logs.annotate(auth={"rejected": f"{type(e).__name__}: {e}"})
+            logs.annotate(auth={"rejected": logs.describe(e)})
             return None
         email = claims.get("email")
         return email.strip().lower() if isinstance(email, str) and email else None

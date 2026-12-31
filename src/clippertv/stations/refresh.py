@@ -181,12 +181,13 @@ def _get(url: str) -> bytes:
 
 
 def fetch(feed: Feed) -> bytes:
+    """The feed's zip from its agency, or from the mirror when that fails."""
     try:
         return _get(feed.url)
     except requests.RequestException as exc:
         if feed.mirror is None:
             raise
-        _feed(feed.system, source="mirror", error=f"{type(exc).__name__}: {exc}")
+        _feed(feed.system, source="mirror", error=logs.describe(exc))
         return _get(feed.mirror)
 
 
@@ -210,7 +211,7 @@ def fetch_line_feed(feed: LineFeed) -> bytes:
         try:
             return _get(_mdb_latest(feed.mdb_id, token))
         except (requests.RequestException, KeyError) as exc:
-            _feed(feed.operator, source="mirror", error=f"{type(exc).__name__}: {exc}")
+            _feed(feed.operator, source="mirror", error=logs.describe(exc))
     elif feed.mdb_id:
         # The mirror's copy may be old; set MOB_REFRESH_TOKEN (a Mobility
         # Database refresh token) to read the newest feed.
@@ -227,7 +228,7 @@ def refresh_lines() -> None:
             data = fetch_line_feed(feed)
             fresh[feed.operator] = read_routes(data, feed.operator, feed.route_types)
         except (requests.RequestException, KeyError, zipfile.BadZipFile) as exc:
-            _feed(feed.operator, kept=True, error=f"{type(exc).__name__}: {exc}")
+            _feed(feed.operator, kept=True, error=logs.describe(exc))
             continue
         _feed(feed.operator, lines=len(fresh[feed.operator]))
     lines = merge(read_lines(), fresh)
@@ -297,11 +298,12 @@ def keep_retired(
 
 
 def refresh() -> None:
+    """Rewrite the station, distance and fare files from the agencies' feeds."""
     gtfs = {feed.system: fetch(feed) for feed in FEEDS}
     try:
         bay_wheels: bytes | None = _get(BAY_WHEELS_URL)
     except requests.RequestException as exc:
-        _feed("Bay Wheels", kept=True, error=f"{type(exc).__name__}: {exc}")
+        _feed("Bay Wheels", kept=True, error=logs.describe(exc))
         bay_wheels = None
     ref = build_reference(gtfs, bay_wheels)
     stations = ref.stations
@@ -424,6 +426,8 @@ def _feed(name: str, **fields: object) -> None:
     ev = logs.current()
     if ev is not None:
         ev.setdefault("feeds", {}).setdefault(name, {}).update(fields)
+        if "error" in fields:
+            logs.warn()
 
 
 if __name__ == "__main__":

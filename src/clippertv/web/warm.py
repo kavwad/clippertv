@@ -62,7 +62,7 @@ class Heartbeat:
             try:
                 logs.annotate(riders=fill(ql, store))
             except Exception as e:
-                logs.annotate(failed=f"{type(e).__name__}: {e}"[:300])
+                logs.trouble("failed", e)
 
     def run(self) -> None:
         for name in ("dashboard.html", "settings.html"):
@@ -72,8 +72,8 @@ class Heartbeat:
             try:
                 self.beat(get_queries(), get_user_store())
             except Exception as e:
-                with logs.event("warm", failed=f"{type(e).__name__}: {e}"[:300]):
-                    pass
+                with logs.event("warm"):
+                    logs.trouble("failed", e)
             time.sleep(BEAT)
 
 

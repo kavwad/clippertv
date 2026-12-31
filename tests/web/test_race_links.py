@@ -1,37 +1,12 @@
 """Personal race links: choosing one, asking through it, accepting."""
 
-import libsql
 import pytest
 from fastapi.testclient import TestClient
 
-from clippertv.auth.crypto import CredentialEncryption
-from clippertv.data.db import Database
-from clippertv.data.migrate import migrate
-from clippertv.data.queries import QueryLayer
-from clippertv.data.user_store import HandleError, UserStore
-from clippertv.web import auth as web_auth
+from clippertv.data.user_store import HandleError
 from clippertv.web import request_log
-from clippertv.web.cf_access import HEADER_NAME, AccessVerifier
-from clippertv.web.deps import get_db, get_queries, get_user_store
+from clippertv.web.cf_access import HEADER_NAME
 from clippertv.web.main import app
-
-
-@pytest.fixture
-def store(monkeypatch):
-    conn = libsql.connect(":memory:")
-    migrate(conn)
-    db = Database(lambda: conn)
-    store = UserStore(
-        client=db, crypto=CredentialEncryption(CredentialEncryption.generate_key())
-    )
-    app.dependency_overrides[get_user_store] = lambda: store
-    app.dependency_overrides[get_queries] = lambda: QueryLayer(db)
-    app.dependency_overrides[get_db] = lambda: db
-    monkeypatch.setattr(web_auth.EnvConfig, "CF_ACCESS_TEAM_DOMAIN", "t.example")
-    monkeypatch.setattr(web_auth.EnvConfig, "CF_ACCESS_AUD", "aud")
-    monkeypatch.setattr(AccessVerifier, "email_from_token", lambda _self, t: t)
-    yield store
-    app.dependency_overrides.clear()
 
 
 @pytest.fixture

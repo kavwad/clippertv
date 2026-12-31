@@ -193,6 +193,7 @@ class Database:
         return result
 
     def executemany(self, sql: str, rows: Sequence[Sequence[Any]]) -> Any:
+        """Run ``sql`` once per row. A write: it waits for ``commit()``."""
         try:
             with _counted():
                 cursor = self.conn.executemany(sql, rows)

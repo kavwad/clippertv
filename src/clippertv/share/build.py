@@ -28,8 +28,8 @@ ALL = "all"  # a rider's whole history, in place of a year or month
 class Choice:
     """One image on offer. ``key`` names it in the URL."""
 
-    # "rides:2026", "rides:all", "months", "line:2026:AC Transit:51B",
-    # "race:2026-11", "streak:days"
+    # Its parts are split by colons, the kind first: rides:2026, rides:all, months,
+    # line:2026:AC Transit:51B, race:2026-11 or streak:days.
     key: str
     label: str
 

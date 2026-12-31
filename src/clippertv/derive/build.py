@@ -335,6 +335,7 @@ def _credited_entry(
 def from_statements(
     rows: Iterable[StatementRow], owners: dict[str, str]
 ) -> tuple[list[Boarding], list[Purchase]]:
+    """Rides and purchases from Card Transaction History rows, exits folded in."""
     boardings: list[Boarding] = []
     purchases: list[Purchase] = []
     by_account: dict[str, list[StatementRow]] = defaultdict(list)
@@ -528,6 +529,7 @@ _RELOADS = (
 def from_monthly(
     rows: Iterable[MonthlyRow], owners: dict[str, str]
 ) -> tuple[list[Boarding], list[Purchase]]:
+    """Rides and purchases from the old app's parsed monthly statements."""
     boardings: list[Boarding] = []
     purchases: list[Purchase] = []
     by_account: dict[str, list[MonthlyRow]] = defaultdict(list)
@@ -599,6 +601,7 @@ def manual_boardings(
     tapped: Sequence[Boarding],
     owners: dict[str, str],
 ) -> list[Boarding]:
+    """Hand-entered rides that no tapped ride already accounts for."""
     # (owner, day, mode) -> [(account, operator, ref), ...] per list
     lists: list[dict[tuple[str, date, str], list[tuple[str, str, str]]]] = [
         defaultdict(list),
@@ -960,6 +963,8 @@ def from_bikes(
     memberships: Iterable[BikeMembership],
     member_since: Mapping[str, date],
 ) -> tuple[list[Boarding], list[Purchase]]:
+    """Lyft Bike rides, each priced by its receipt or else an estimate, and the
+    charges that aren't rides (memberships, friends' fares)."""
     receipts: dict[tuple[str, str], BikeRide] = {}
     for r in rides:
         receipts.setdefault((r.user_id, r.receipt), r)
@@ -1096,6 +1101,10 @@ def build(
     bike_member_since: Mapping[str, date] | None = None,
     order_rows: Sequence[OrderRow] = (),
 ) -> Built:
+    """Every rider's rides, purchases and monthly totals from all the raw rows.
+
+    Where sources overlap, the module docstring says which one wins.
+    """
     stmt_b, stmt_p = from_statements(statement_rows, owners)
     kept: list[Boarding] = list(stmt_b)
 

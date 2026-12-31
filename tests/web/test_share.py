@@ -4,10 +4,10 @@ import re
 
 from clippertv.data.db import Database
 from clippertv.derive.rebuild import rebuild
-from tests.web.test_dashboard_load import _client, env, rider  # noqa: F401
+from tests.web.test_dashboard_load import _client
 
 
-def test_dialog_and_image(env, rider):  # noqa: F811
+def test_dialog_and_image(env, rider):
     client = _client(rider)
     page = client.get("/partials/share").text
     assert 'value="rides:2026-12"' in page
@@ -19,7 +19,7 @@ def test_dialog_and_image(env, rider):  # noqa: F811
     assert reply.content.startswith(b"\x89PNG")
 
 
-def test_every_share_icon_opens_an_image_on_offer(env, rider):  # noqa: F811
+def test_every_share_icon_opens_an_image_on_offer(env, rider):
     _store, conn, _db = env
     conn.execute(
         "INSERT INTO raw_csv (trip_id, account_number, start_datetime,"
@@ -40,21 +40,21 @@ def test_every_share_icon_opens_an_image_on_offer(env, rider):  # noqa: F811
         assert client.get("/share.png", params={"key": key}).status_code == 200
 
 
-def test_unknown_image_is_404(env, rider):  # noqa: F811
+def test_unknown_image_is_404(env, rider):
     assert (
         _client(rider).get("/share.png", params={"key": "rides:1999"}).status_code
         == 404
     )
 
 
-def test_another_rider_gets_nothing_of_theirs(env, rider):  # noqa: F811
+def test_another_rider_gets_nothing_of_theirs(env, rider):
     store, _conn, _db = env
     other = _client(store.create_user("b@example.com"))
     assert "No rides to share yet" in other.get("/partials/share").text
     assert other.get("/share.png", params={"key": "rides:2026"}).status_code == 404
 
 
-def test_hand_entered_dates_do_not_make_a_streak(env, rider):  # noqa: F811
+def test_hand_entered_dates_do_not_make_a_streak(env, rider):
     from clippertv.data.queries import QueryLayer
 
     _store, conn, db = env
@@ -68,7 +68,7 @@ def test_hand_entered_dates_do_not_make_a_streak(env, rider):  # noqa: F811
     assert QueryLayer(db).ride_days(["900"]) == before
 
 
-def test_a_streak_shows_at_the_top_and_opens_its_image(env, rider):  # noqa: F811
+def test_a_streak_shows_at_the_top_and_opens_its_image(env, rider):
     _store, conn, _db = env
     conn.executemany(
         "INSERT INTO raw_csv (trip_id, account_number, start_datetime,"

@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import Any
 
 from fastapi import Request
 from fastapi.templating import Jinja2Templates
@@ -120,21 +121,18 @@ def make_templates() -> Jinja2Templates:
     templates = Jinja2Templates(
         directory=WEB_DIR / "templates", context_processors=[_current_user]
     )
-    # Jinja's globals are typed narrowly; any callable works at runtime.
-    templates.env.globals["static"] = static_url  # ty: ignore[invalid-assignment]
+    # Jinja types its globals as the few it ships with; a template can use any value.
+    names: dict[str, Any] = templates.env.globals
+    names["static"] = static_url
     templates.env.filters["short_date"] = short_date
     # Link previews need absolute URLs.
-    templates.env.globals["public_url"] = (  # ty: ignore[invalid-assignment]
-        EnvConfig.APP_URL.rstrip("/")
-    )
-    templates.env.globals["month_name"] = month_name  # ty: ignore[invalid-assignment]
-    templates.env.globals["table_rows"] = TABLE_ROWS  # ty: ignore[invalid-assignment]
-    templates.env.globals["more_rows"] = MORE_ROWS  # ty: ignore[invalid-assignment]
-    templates.env.globals["preview"] = EnvConfig.PREVIEW  # ty: ignore[invalid-assignment]
-    templates.env.globals["config_color"] = (  # ty: ignore[invalid-assignment]
-        config.transit_categories.get_color
-    )
-    templates.env.globals["agency_color"] = agency_color  # ty: ignore[invalid-assignment]
-    templates.env.globals["agency_label"] = agency_label  # ty: ignore[invalid-assignment]
-    templates.env.globals["is_light_color"] = is_light_color  # ty: ignore[invalid-assignment]
+    names["public_url"] = EnvConfig.APP_URL.rstrip("/")
+    names["month_name"] = month_name
+    names["table_rows"] = TABLE_ROWS
+    names["more_rows"] = MORE_ROWS
+    names["preview"] = EnvConfig.PREVIEW
+    names["config_color"] = config.transit_categories.get_color
+    names["agency_color"] = agency_color
+    names["agency_label"] = agency_label
+    names["is_light_color"] = is_light_color
     return templates

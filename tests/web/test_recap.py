@@ -10,11 +10,11 @@ from clippertv.data.db import Database
 from clippertv.derive.rebuild import rebuild
 from clippertv.web import routes
 from clippertv.web.main import app
-from tests.web.test_dashboard_load import _client, env, rider  # noqa: F401
+from tests.web.test_dashboard_load import _client
 
 
 @pytest.fixture
-def regular(env, rider):  # noqa: F811
+def regular(env, rider):
     """Someone with a recap for 2026, but too few rides in 2025."""
     store, conn, _db = env
     for i in range(30):
@@ -46,7 +46,7 @@ def _on(monkeypatch, day: datetime) -> None:
     monkeypatch.setattr(routes, "datetime", Clock)
 
 
-def test_the_page_has_every_card_and_shares_only_some(env, regular):  # noqa: F811
+def test_the_page_has_every_card_and_shares_only_some(env, regular):
     client = _client(regular)
     reply = client.get("/recap/2026")
     assert "no-store" in reply.headers["cache-control"]
@@ -66,7 +66,7 @@ def test_the_page_has_every_card_and_shares_only_some(env, regular):  # noqa: F8
             assert "no-store" in image.headers["cache-control"]
 
 
-def test_only_the_riders_own_years(env, regular):  # noqa: F811
+def test_only_the_riders_own_years(env, regular):
     store, _conn, _db = env
     client = _client(regular)
     for year in (2025, 2031, 99999):  # four rides, none, not a year
@@ -86,7 +86,7 @@ def test_only_the_riders_own_years(env, regular):  # noqa: F811
         assert reply.headers["location"].startswith("/login")
 
 
-def test_the_dashboard_points_to_it_from_december(env, regular, monkeypatch):  # noqa: F811
+def test_the_dashboard_points_to_it_from_december(env, regular, monkeypatch):
     client = _client(regular)
 
     def look(day):
@@ -106,7 +106,7 @@ def test_the_dashboard_points_to_it_from_december(env, regular, monkeypatch):  #
     assert look(datetime(2027, 1, 2)) == (None, ["/recap/2026"])
 
 
-def test_the_strip_goes_when_january_does(env, regular, monkeypatch):  # noqa: F811
+def test_the_strip_goes_when_january_does(env, regular, monkeypatch):
     _on(monkeypatch, datetime(2027, 2, 1))
     page = _soup(_client(regular).get("/"))
     assert page.select_one("#recap .news") is None
