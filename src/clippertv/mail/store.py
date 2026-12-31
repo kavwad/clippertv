@@ -23,7 +23,7 @@ SWITCHES = {
     "month": Switch("Your month", "Your rides, spending and race, once a month"),
     "race": Switch("Races", "When someone wants to race you or uses your link"),
     "account": Switch(
-        "Clipper account", "When your rides first come in, or when they can’t"
+        "Clipper account", "When your rides first arrive, or when there’s a problem"
     ),
 }
 

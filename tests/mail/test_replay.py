@@ -1,5 +1,6 @@
 """Nobody is spammed and nobody is forgotten: made-up riders, day by day."""
 
+import re
 from datetime import date, timedelta
 
 import pytest
@@ -51,6 +52,10 @@ def test_every_scenario_for_two_months(which: Scenario) -> None:
         said = f"{mail.message.subject}\n{mail.message.text}"
         for bad in ("None", "nan", "$0", " 0 ", "station", "Embarcadero", "Fruitvale"):
             assert bad not in said, said
+        # An inbox shows the two side by side.
+        preview = re.search(r"display:none.*?>(.*?)&#847;", mail.message.html)
+        assert preview and f"{mail.message.subject}{preview[1]}".count("!") <= 1
+        assert said.count("!") <= 1, said
         assert "/email/" in mail.message.unsubscribe
     if which.name == "nobody-yet":
         assert not r.to(user)
@@ -264,7 +269,7 @@ def test_joining_by_link_is_one_email_for_a_days_friends(w: World) -> None:
     assert {m.kind for m in r.inbox} <= {"joined", "import-empty"}
     [mail] = [m for m in r.inbox if m.kind == "joined"]
     assert mail.message.to == user.email and mail.kind == "joined"
-    assert mail.message.subject == "You’re racing Maya and Theo now!"
+    assert mail.message.subject == "You’re racing Maya and Theo now"
     assert "@" not in mail.message.text
     # Leaving and coming back isn't news.
     [share] = [v for v in w.store.get_sharing(user).links if v.other_id == maya.id]

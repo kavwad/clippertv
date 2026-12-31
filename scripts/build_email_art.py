@@ -1,10 +1,10 @@
 """Draw the pictures in riders' emails into src/clippertv/web/static.
 
-``email-header.png`` is the logo with its three lines run on across the email;
+``email-logo.png`` is the mark and the wordmark, as on top of the site;
 ``email-bay.png`` is the skyline, cut off at the waterline so it stands on the
-block of color below it. PNGs, since mail apps don't show SVG, at twice the
-480 px an email is wide. Mail already sent keeps pointing at these names: give
-a changed picture a new one if it wouldn't suit the old emails.
+block of color below it. PNGs, since mail apps don't show SVG, at two or
+three times the size they're shown. Mail already sent keeps pointing at these
+names: give a changed picture a new one if it wouldn't suit the old emails.
 
     uv run --with pillow python scripts/build_email_art.py
 """
@@ -15,22 +15,26 @@ from pathlib import Path
 import resvg_py
 from PIL import Image
 
+from clippertv.share.draw import FONT_DIR, label
+
 ROOT = Path(__file__).parent.parent
 ART = ROOT / "src/clippertv/share/art"
 STATIC = ROOT / "src/clippertv/web/static"
 PAPER = "#faf6e9"
-WIDTH = 960
+INK, RED = "#102f37", "#cb4023"
 
 
-def header() -> str:
-    """The mark from favicon.svg, 44 px tall when the email is 480 wide."""
-    end = 480 * 36 / 44
+def logo() -> str:
+    """The site's header: the mark from favicon.svg, and the wordmark."""
     return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {end} 36" fill="none"'
-        ' stroke-width="4">'
-        f'<path stroke="#12474a" d="M{end} 2H18a16 16 0 0 0 0 32h12"/>'
-        f'<path stroke="#df4825" d="M{end} 7.5H18a10.5 10.5 0 0 0 0 21h15"/>'
-        f'<path stroke="#f5a321" d="M{end} 13H18a5 5 0 0 0 0 10h17.5"/></svg>'
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 36">'
+        '<g fill="none" stroke-width="4">'
+        '<path stroke="#12474a" d="M43 2H18a16 16 0 0 0 0 32h12"/>'
+        '<path stroke="#df4825" d="M40.5 7.5H18a10.5 10.5 0 0 0 0 21h15"/>'
+        '<path stroke="#f5a321" d="M38 13H18a5 5 0 0 0 0 10h17.5"/></g>'
+        + label(51, 26.8, "Clipper", 25, INK, font="wordmark", spacing=-0.02)
+        + label(128.2, 26.8, "TV", 25, RED, font="wordmark", spacing=-0.02)
+        + "</svg>"
     )
 
 
@@ -40,8 +44,14 @@ def bay() -> str:
 
 
 def main() -> None:
-    for name, svg in {"email-header": header(), "email-bay": bay()}.items():
-        png = resvg_py.svg_to_bytes(svg_string=svg, width=WIDTH, background=PAPER)
+    for name, svg, width in (("email-logo", logo(), 480), ("email-bay", bay(), 960)):
+        png = resvg_py.svg_to_bytes(
+            svg_string=svg,
+            width=width,
+            background=PAPER,
+            skip_system_fonts=True,
+            font_files=[str(FONT_DIR / "wordmark.ttf")],
+        )
         # Few colors in it: a palette makes the file a fraction of the size.
         image = Image.open(io.BytesIO(bytes(png))).convert("RGB")
         target = STATIC / f"{name}.png"

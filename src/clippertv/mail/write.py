@@ -126,7 +126,7 @@ def race(asks: Sequence[Ask], site: str) -> Content:
 def joined(asks: Sequence[Ask], site: str) -> Content:
     who = _names([plain(a.name) or "a friend" for a in asks])
     return Content(
-        subject=f"You’re racing {who} now!",
+        subject=f"You’re racing {who} now",
         preview=INVITE,
         parts=(
             Banner(f"You’re racing {who}", "", YELLOW, INK),
@@ -214,7 +214,7 @@ def month(m: Month, site: str) -> Content:
         label = f"{name} {year}"
         parts.append(Banner(_count(m.rides, what), label, RED, bay=not m.recap))
         if m.record:
-            parts.append(Text("Your busiest month yet!"))
+            parts.append(Text("Your busiest month yet."))
         elif m.before is not None:
             parts.append(
                 Text(_compared(m.rides, m.before, month_name(previous(m.period))))
