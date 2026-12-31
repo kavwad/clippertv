@@ -169,8 +169,6 @@ def compose(
     match what.kind:
         case "password":
             return write.password(user, site)
-        case "import-failed":
-            return write.import_failed(site)
         case "import-done":
             clipper = [c.account_number for c in cards if c.kind == "clipper"]
             months = [b for b in ql.monthly_by_category(clipper) if b.count]
@@ -339,7 +337,6 @@ def send_samples(
         Due("password", ()),
         Due("import-done", ()),
         Due("import-empty", ()),
-        Due("import-failed", ()),
         *([Due("upload", (), period, waiting_on=waiting)] if waiting else []),
     ]
     for what in whats:

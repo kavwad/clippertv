@@ -17,7 +17,8 @@
 <tr><td align="left" style="padding-bottom:16px;"><a href="{{ site }}/"><img src="{{ site }}/static/email-logo.png" width="42" height="36" alt="ClipperTV" style="display:block; border:0; font:bold 18px {{ face }}; color:{{ ink }};"></a></td></tr>
 {% for p in c.parts %}
 {% if p.part == "banner" %}
-<tr><td align="left" bgcolor="{{ p.color }}" style="padding:22px 22px 24px; border-radius:4px; background:{{ p.color }}; color:{{ p.ink }};">
+{# Uneven on purpose: with the letters' own space, it looks the same above and below. #}
+<tr><td align="left" bgcolor="{{ p.color }}" style="padding:{{ "24px 22px 21px" if p.label else "23px 22px 22px" if p.big|length <= 14 else "24px 22px 20px" }}; border-radius:4px; background:{{ p.color }}; color:{{ p.ink }};">
 {% if p.label %}<div style="font:600 16px/1.3 {{ face }}; padding-bottom:4px;">{{ p.label }}</div>{% endif %}
 <h1 style="margin:0; font-family:{{ poster }}; font-weight:800; font-size:{{ 52 if p.big|length <= 14 else 34 }}px; line-height:1.02; text-transform:uppercase; word-break:break-word;">{{ p.big }}</h1>
 </td></tr>
@@ -28,12 +29,26 @@
 <tr><td align="left" style="padding-bottom:18px; font:400 15px/1.45 {{ face }}; color:#566a70;">{{ p.text }} <a href="{{ p.url }}" style="color:#006963; text-decoration:underline;">{{ p.link }}</a></td></tr>
 {% elif p.part == "facts" %}
 <tr><td style="padding-bottom:20px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-bottom:1px solid #dfded1;">
-{% for what, which in p.rows %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" >
+{% for row in p.rows %}
+{% set line = "" if loop.first else "border-top:1px solid #dfded1; " %}
+{% set below = 2 if row[2] else 10 %}
 <tr>
-<td align="left" valign="top" style="padding:10px 12px 10px 0; border-top:1px solid #dfded1; font:400 15px/1.4 {{ face }}; color:{{ ink }}; white-space:nowrap;">{{ what }}</td>
-<td align="right" valign="top" style="padding:10px 0; border-top:1px solid #dfded1; font:700 15px/1.4 {{ face }}; color:{{ ink }};">{{ which }}</td>
+<td align="left" valign="top" style="padding:10px 12px {{ below }}px 0; {{ line }}font:400 15px/1.4 {{ face }}; color:{{ ink }}; white-space:nowrap;">{{ row[0] }}</td>
+<td align="right" valign="top" style="padding:10px 0 {{ below }}px; {{ line }}font:700 15px/1.4 {{ face }}; color:{{ ink }};">{{ row[1] }}</td>
 </tr>
+{% if row[2] %}
+<tr><td colspan="2" align="left" style="padding:0 0 10px; font:400 14px/1.45 {{ face }}; color:#566a70;">{{ row[2] }}</td></tr>
+{% endif %}
+{% endfor %}
+</table>
+</td></tr>
+{% elif p.part == "divider" %}
+<tr><td style="padding:12px 0 40px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+{% for stripe in stripes %}
+<tr><td height="4" bgcolor="{{ stripe }}" style="font-size:0; line-height:0; background:{{ stripe }};">&nbsp;</td></tr>
+{% if not loop.last %}<tr><td height="4" style="font-size:0; line-height:0;">&nbsp;</td></tr>{% endif %}
 {% endfor %}
 </table>
 </td></tr>

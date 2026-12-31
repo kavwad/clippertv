@@ -96,6 +96,8 @@ def test_stopping_is_left_in_peace(w: World) -> None:
     [mail] = r.to(user)
     assert mail.kind == "month" and mail.message.subject == "Your 2026 recap is here"
     assert "77 rides" in mail.message.text.lower()
+    assert "Rider sign: Local. You know your line." in mail.message.text
+    assert "* * *" not in mail.message.text  # no month under the year
 
 
 def _bank_only(w: World, uploaded: date):
@@ -353,7 +355,7 @@ def test_a_first_import_that_fails_once_isnt_mentioned(w: World) -> None:
     assert r.got(user) == [("Jan 10", "import-done")]
 
 
-def test_a_first_import_that_keeps_failing_is_one_email_until_it_works(
+def test_a_first_import_that_keeps_failing_is_no_email_until_it_works(
     w: World,
 ) -> None:
     user = w.rider(imported=False)
@@ -361,7 +363,7 @@ def test_a_first_import_that_keeps_failing_is_one_email_until_it_works(
     r = Replay(w)
     r.down = {user.id}
     r.days(date(2027, 1, 10), date(2027, 1, 30), {date(2027, 1, 18): r.down.clear})
-    assert r.got(user) == [("Jan 11", "import-failed"), ("Jan 19", "import-done")]
+    assert r.got(user) == [("Jan 19", "import-done")]
 
 
 def test_whoever_saw_their_rides_come_in_isnt_told(w: World) -> None:
@@ -548,7 +550,6 @@ def test_samples_send_one_of_each_and_change_nothing(w: World) -> None:
         "password",
         "import-done",
         "import-empty",
-        "import-failed",
         "upload",
     }
     assert {m.message.to for m in r.inbox} == {user.email}

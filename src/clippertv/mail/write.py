@@ -15,9 +15,11 @@ from clippertv.mail.render import (
     Banner,
     Button,
     Content,
+    Divider,
     Facts,
     Note,
     Part,
+    Row,
     Text,
     plain,
 )
@@ -54,25 +56,9 @@ def password(user: User, site: str) -> Content:
         subject="ClipperTV can’t sign in to Clipper",
         preview=behind if last else text,
         parts=(
-            Banner("Clipper turned down your password"),
+            Banner("Clipper rejected your password"),
             Text(text),
             Button("Update password", f"{site}/settings#clipper-account"),
-        ),
-        why=ACCOUNT,
-    )
-
-
-def import_failed(site: str) -> Content:
-    return Content(
-        subject="Your rides haven’t come in yet",
-        preview="Clipper isn’t answering. We’ll try again tomorrow morning.",
-        parts=(
-            Banner("Clipper isn’t answering"),
-            Text(
-                "We’ll try to get your rides again tomorrow morning. You can also try"
-                " now from your dashboard."
-            ),
-            Button("Open dashboard", f"{site}/"),
         ),
         why=ACCOUNT,
     )
@@ -195,11 +181,13 @@ def _place(race: Standing) -> str:
 
 
 def _recap_parts(recap: Recap, site: str, waiting: bool) -> list[Part]:
-    rows = [("Most ridden", _top(recap.top)), ("Rider sign", recap.kind.sign.title())]
+    rows: list[Row] = [("Most ridden", _top(recap.top))]
     if recap.systems:
         rows.insert(0, ("Transit systems", str(len(recap.systems))))
     if recap.race and not waiting:
         rows.append(("Race", _place(recap.race)))
+    sign = recap.kind
+    rows.append(("Rider sign", sign.sign.title(), f"{sign.headline}. {sign.detail}"))
     return [
         Banner(_count(recap.rides), f"Your {recap.year}", YELLOW, INK),
         Facts(tuple(rows)),
@@ -218,6 +206,8 @@ def month(m: Month, site: str, *, manage: str, first: bool) -> Content:
     if m.recap:
         parts += _recap_parts(m.recap, site, bool(m.waiting_on))
     won = bool(m.race and m.race.won)
+    if m.recap and m.rides:
+        parts.append(Divider())
     if m.rides:
         parts.append(Banner(_count(m.rides, what), f"{name} {year}", RED))
         if m.record:
@@ -226,7 +216,7 @@ def month(m: Month, site: str, *, manage: str, first: bool) -> Content:
             parts.append(
                 Text(_compared(m.rides, m.before, month_name(previous(m.period))))
             )
-        rows = []
+        rows: list[Row] = []
         if m.race:
             rows.append(("Race", _place(m.race)))
         if m.top:

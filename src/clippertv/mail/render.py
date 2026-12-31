@@ -44,9 +44,13 @@ class Note:
     part: str = "note"
 
 
+# What, which, and optionally a line under them that explains.
+type Row = tuple[str, str] | tuple[str, str, str]
+
+
 @dataclass(frozen=True)
 class Facts:
-    rows: tuple[tuple[str, str], ...]
+    rows: tuple[Row, ...]
     part: str = "facts"
 
 
@@ -57,7 +61,14 @@ class Button:
     part: str = "button"
 
 
-Part = Banner | Text | Note | Facts | Button
+@dataclass(frozen=True)
+class Divider:
+    """Between two halves of an email: the logo's three stripes."""
+
+    part: str = "divider"
+
+
+Part = Banner | Text | Note | Facts | Button | Divider
 
 
 @dataclass(frozen=True)
@@ -90,8 +101,18 @@ _env = Environment(
 
 def to_html(content: Content, *, site: str, manage: str) -> str:
     return _env.get_template("email.html").render(
-        c=content, site=site, manage=manage, ink=INK, cream=CREAM, teal=TEAL
+        c=content,
+        site=site,
+        manage=manage,
+        ink=INK,
+        cream=CREAM,
+        teal=TEAL,
+        stripes=(TEAL, RED, YELLOW),
     )
+
+
+def _line(what: str, which: str, about: str = "") -> str:
+    return f"{what}: {which}. {about}" if about else f"{what}: {which}"
 
 
 def to_text(content: Content, *, manage: str) -> str:
@@ -105,7 +126,9 @@ def to_text(content: Content, *, manage: str) -> str:
             case Note():
                 out.append(f"{part.text} {part.link}: {part.url}")
             case Facts():
-                out.append("\n".join(f"{what}: {which}" for what, which in part.rows))
+                out.append("\n".join(_line(*row) for row in part.rows))
+            case Divider():
+                out.append("* * *")
             case Button():
                 out.append(f"{part.label}: {part.url}")
     out.append(f"--\n{content.why} Change emails or unsubscribe: {manage}")

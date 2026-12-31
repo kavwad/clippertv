@@ -50,9 +50,7 @@ def emails() -> dict[str, str]:
     w.bank(bank, date(2026, 12, 20), *days)
     new, empty = w.rider("Newt"), w.rider("Emma")
     w.rides(new, date(2025, 1, 1), date(2026, 12, 20), 3)
-    stuck, locked = w.rider("Stu", imported=False), _regular(w, "Lou")
-    for _ in range(2):
-        w.store.record_fetch_failure(stuck.id, flag_reauth_at=None)
+    locked = _regular(w, "Lou")
     w.store.mark_import_seen(locked.id, utc(JAN_3, 5))
     w.store.set_needs_reauth(locked.id, True)
     r = Replay(w)
@@ -66,7 +64,6 @@ def emails() -> dict[str, str]:
         "upload": bank,
         "import-done": new,
         "import-empty": empty,
-        "import-failed": stuck,
     }
     found = {name: r.to(rider)[0].message.html for name, rider in who.items()}
     found["joined"] = r.to(new)[1].message.html

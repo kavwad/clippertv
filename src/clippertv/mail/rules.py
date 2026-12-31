@@ -10,6 +10,7 @@ weeks of made-up riders. The rules:
   each who starts one through the rider's link, unless they've seen the banner.
 - The month goes out from the 3rd, since Clipper posts some rides late, and
   waits for a rider's data until the 7th. After that it's old news.
+- Clipper being down is no email: there's nothing for a rider to do.
 - A first import is emailed only if its rider hasn't come back to look. One that
   found nothing waits a day, since Clipper can have the rides hours later.
 """
@@ -34,11 +35,9 @@ EMPTY_FOR = timedelta(days=1)
 IMPORT_NEWS = timedelta(days=3)  # how long a finished import is worth a word
 ASKS_LAST = timedelta(days=14)  # older race requests aren't brought up
 PASSWORD_REST = timedelta(days=14)  # between two emails about one password
-IMPORT_FAILURES = 2  # the first is retried the next morning without a word
 
 Kind = Literal[
     "password",
-    "import-failed",
     "import-done",
     "import-empty",
     "race",
@@ -50,7 +49,6 @@ Kind = Literal[
 # The switch in Settings that each kind answers to.
 SWITCH_FOR: dict[Kind, str] = {
     "password": "account",
-    "import-failed": "account",
     "import-done": "account",
     "import-empty": "account",
     "race": "race",
@@ -116,7 +114,6 @@ def due(rider: Rider, now: datetime) -> list[Due]:
         return []
     found = [
         _password(rider, now),
-        _import_failed(rider),
         import_done(rider, now),
         _import_empty(rider, now),
         _race(rider, now),
@@ -145,26 +142,11 @@ def _password(rider: Rider, now: datetime) -> Due | None:
     if not (user.needs_reauth and user.credentials_encrypted):
         return None
     login = f"password:{user.id}:{_login(user)}:"
-    failed = rider.last("import-failed")
-    if failed and now - failed.at < timedelta(days=3):
-        return None  # they've just heard that Clipper isn't working
     told = [e for e in rider.log if e.key.startswith(login) and e.settled(now)]
     if any(now - e.at < PASSWORD_REST for e in told):
         return None  # it worked again in between, and may well again
     since = user.last_fetched_at
     return Due("password", (f"{login}{since:%Y%m%d}" if since else f"{login}never",))
-
-
-def _import_failed(rider: Rider) -> Due | None:
-    user = rider.user
-    stuck = (
-        user.credentials_encrypted
-        and user.last_fetched_at is None
-        and user.fetch_failures >= IMPORT_FAILURES
-        and not user.needs_reauth  # the password email says what to do
-    )
-    key = f"import-failed:{user.id}:{_login(user)}"
-    return Due("import-failed", (key,)) if stuck else None
 
 
 def import_done(rider: Rider, now: datetime) -> Due | None:
