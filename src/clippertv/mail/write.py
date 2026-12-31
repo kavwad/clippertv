@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from clippertv.analytics.recap import Recap, Top
 from clippertv.analytics.standings import Standing
 from clippertv.data.models import ClipperCard, User
+from clippertv.derive.modes import LYFT_BIKE
 from clippertv.mail.month import Month, previous
 from clippertv.mail.render import (
     INK,
@@ -26,10 +27,7 @@ from clippertv.mail.render import (
 from clippertv.mail.rules import Ask, local_day
 from clippertv.web.templating import month_name, short_day
 
-ACCOUNT = "You get these when your rides first come in, or when they can’t."
-RACE = "You get these when someone wants to race you or uses your race link."
-MONTHLY = "You get this once a month."
-INSTEAD = "This came instead of your monthly email."
+INVITE = "See who rides transit more each month!"
 
 
 def _count(n: int, what: str = "ride") -> str:
@@ -46,12 +44,12 @@ def _names(names: Sequence[str], most: int = 3) -> str:
 
 def password(user: User, site: str) -> Content:
     last = user.last_fetched_at
-    enter = "Enter your current clippercard.com password and"
+    enter = "Enter your current clippercard.com password"
     if last:
-        behind = f"New rides stopped coming in on {short_day(local_day(last))}."
-        text = f"{behind} {enter} we’ll get the ones you missed."
+        behind = f"New transit rides stopped coming in on {short_day(local_day(last))}."
+        text = f"{behind} {enter} to catch up."
     else:
-        text = f"{enter} your rides will start coming in."
+        text = f"{enter} to see your transit rides."
     return Content(
         subject="ClipperTV can’t sign in to Clipper",
         preview=behind if last else text,
@@ -60,23 +58,39 @@ def password(user: User, site: str) -> Content:
             Text(text),
             Button("Update password", f"{site}/settings#clipper-account"),
         ),
-        why=ACCOUNT,
     )
 
 
-def import_empty(site: str) -> Content:
+def import_empty(user: User, site: str) -> Content:
+    bank_cards = f"{site}/settings#bank-cards"
+    if user.clipper_card_count == 0:
+        return Content(
+            subject="There’s no card in your Clipper account",
+            preview="Register yours to see its rides.",
+            parts=(
+                Banner("No Clipper card found"),
+                Text(
+                    "Register your card on clippercard.com and we’ll add its transit"
+                    " rides once Clipper sends them."
+                ),
+                Note(
+                    "Do you use a bank card instead?", "Upload those rides", bank_cards
+                ),
+                Button("Register your card", "https://www.clippercard.com/web-login"),
+            ),
+        )
     return Content(
         subject="We haven’t found any Clipper rides",
         preview="We’ll keep checking.",
         parts=(
             Banner("No rides found"),
             Text(
-                "Clipper hasn’t sent us any rides, but we’ll keep checking. Tap a bank"
-                " card or phone instead? Upload those rides in Settings."
+                "Clipper hasn’t sent us any rides, but we’ll keep checking. Make sure"
+                " the card you use is registered on clippercard.com."
             ),
-            Button("Upload bank card rides", f"{site}/settings#bank-cards"),
+            Text("Do you use a bank card instead? Upload those rides in Settings."),
+            Button("Upload bank card rides", bank_cards),
         ),
-        why=ACCOUNT,
     )
 
 
@@ -84,14 +98,13 @@ def import_done(rides: int, first: str, site: str) -> Content:
     """``first`` is the month of the oldest ride, 'YYYY-MM'."""
     since = f"Since {month_name(first)} {first[:4]}"
     return Content(
-        subject="Your rides are in",
+        subject="Your transit rides are in",
         preview=f"{_count(rides)} since {month_name(first)} {first[:4]}.",
         parts=(
             Banner(_count(rides), since, RED, bay=True),
-            Text("We’ll add new ones every morning."),
+            Text("We’ll update your counts every morning!"),
             Button("See your rides", f"{site}/"),
         ),
-        why=ACCOUNT,
     )
 
 
@@ -101,28 +114,23 @@ def race(asks: Sequence[Ask], site: str) -> Content:
     want = "wants" if len(names) == 1 else "want"
     return Content(
         subject=f"{who} {want} to race you",
-        preview="See who rides more each month.",
+        preview=INVITE,
         parts=(
             Banner(f"{who} {want} to race", "", YELLOW, INK),
-            Text(
-                "See who rides more each month. If you accept, they’ll see your name"
-                " and ride totals, nothing else."
-            ),
+            Text("If you accept, they’ll see your name and transit ride totals."),
             Button("See request" if len(names) == 1 else "See requests", f"{site}/"),
         ),
-        why=RACE,
     )
 
 
 def joined(asks: Sequence[Ask], site: str) -> Content:
     who = _names([plain(a.name) or "a friend" for a in asks])
-    used = "They used your race link"
     return Content(
-        subject=f"You’re racing {who} now",
-        preview=f"{used}.",
+        subject=f"You’re racing {who} now!",
+        preview=INVITE,
         parts=(
             Banner(f"You’re racing {who}", "", YELLOW, INK),
-            Text(f"{used}, so you can see each other’s ride totals."),
+            Text("You can see each other’s transit ride totals in ClipperTV."),
             Note(
                 "Not someone you know?",
                 "Remove them in Settings",
@@ -130,7 +138,6 @@ def joined(asks: Sequence[Ask], site: str) -> Content:
             ),
             Button("See standings", f"{site}/"),
         ),
-        why=RACE,
     )
 
 
@@ -157,14 +164,13 @@ def upload(period: str, waiting_on: Sequence[ClipperCard], site: str) -> Content
         f"{' '.join(map(_through, waiting_on))} {_missing(waiting_on)} to see {rest}."
     )
     return Content(
-        subject=f"Upload your {month} rides",
+        subject=f"Upload your {month} transit rides",
         preview=text,
         parts=(
-            Banner(f"Your {month} is missing rides", "", RED),
+            Banner(f"Your {month} is missing rides"),
             Text(text),
             Button("Upload rides", f"{site}/settings#bank-cards"),
         ),
-        why=INSTEAD,
     )
 
 
@@ -195,17 +201,12 @@ def _recap_parts(recap: Recap, site: str, waiting: bool) -> list[Part]:
     ]
 
 
-def month(m: Month, site: str, *, manage: str, first: bool) -> Content:
+def month(m: Month, site: str) -> Content:
     name, year = month_name(m.period), m.period[:4]
     what = "Lyft Bike ride" if m.bikes_only else "ride"
     parts: list[Part] = []
-    if first:
-        parts.append(
-            Note("New: a monthly email about your rides.", "Turn it off", manage)
-        )
     if m.recap:
         parts += _recap_parts(m.recap, site, bool(m.waiting_on))
-    won = bool(m.race and m.race.won)
     if m.recap and m.rides:
         parts.append(Divider())
     if m.rides:
@@ -236,20 +237,27 @@ def month(m: Month, site: str, *, manage: str, first: bool) -> Content:
             )
         parts.append(Button("See your rides", f"{site}/"))
 
-    if m.recap and m.rides:
-        subject = f"Your {m.recap.year} recap is here"
-        preview = f"{_count(m.recap.rides)} in {m.recap.year}, {m.rides:,} in {name}."
-    elif m.recap:
-        subject = f"Your {m.recap.year} recap is here"
-        preview = f"{_count(m.recap.rides)} in {m.recap.year}."
+    total = _count(m.rides, "Lyft Bike ride" if m.bikes_only else "transit ride")
+    if m.recap:
+        subject = f"Your {m.recap.year} recap is here!"
+        bikes = LYFT_BIKE in m.recap.by_system
+        year_total = _count(
+            m.recap.rides, "Lyft Bike ride" if bikes else "transit ride"
+        )
+        preview = f"{year_total} in {m.recap.year}"
+        preview += f", {m.rides:,} in {name}." if m.rides else "."
+    elif m.record:
+        subject, preview = f"{name} was your busiest month yet!", f"{total}."
+    elif m.race and m.race.won:
+        subject = f"You won {name}’s race!"
+        preview = f"{total}, {plain(m.race.gap)}."
     else:
-        subject = f"Your {name}: {_count(m.rides, what)}"
-        if m.record:
-            subject = f"{name} was your busiest month yet"
-        elif won:
-            subject = f"You won {name}’s race!"
-        preview = f"{_count(m.rides, what)} in {name}."
-    return Content(subject, preview, tuple(parts), MONTHLY)
+        subject, preview = f"Your {name}: {total}", "See your month."
+        if m.before is not None:
+            preview = _compared(m.rides, m.before, month_name(previous(m.period)))
+        elif m.top:
+            preview = f"Most ridden: {_top(m.top)}."
+    return Content(subject, preview, tuple(parts))
 
 
 def _compared(now: int, before: int, name: str) -> str:

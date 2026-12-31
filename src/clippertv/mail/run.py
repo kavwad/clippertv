@@ -161,7 +161,6 @@ def compose(
     ql: QueryLayer,
     now: datetime,
     site: str,
-    token: str,
 ) -> Content | None:
     """The email, or None if there turns out to be nothing to say."""
     user, cards = rider.user, list(rider.cards)
@@ -177,7 +176,7 @@ def compose(
             first = min(b.period for b in months)
             return write.import_done(sum(b.count for b in months), first, site)
         case "import-empty":
-            return write.import_empty(site)
+            return write.import_empty(user, site)
         case "race":
             return write.race(what.asks, site)
         case "joined":
@@ -192,10 +191,7 @@ def compose(
             )
             if month is None:
                 return None
-            manage = _manage_url(token, "month", site)
-            return write.month(
-                month, site, manage=manage, first=rider.last("month") is None
-            )
+            return write.month(month, site)
 
 
 def _message(
@@ -240,7 +236,7 @@ def run_emails(
         if only and rider.user.id != only:
             continue
         try:
-            if letter := _letter(db, store, ql, rider, now, kinds, site, bool(sender)):
+            if letter := _letter(store, ql, rider, now, kinds, site):
                 letters.append(letter)
         except Exception as e:
             # One rider's odd data mustn't cost the others their email.
@@ -265,21 +261,18 @@ def run_emails(
 
 
 def _letter(
-    db: Any,
     store: UserStore,
     ql: QueryLayer,
     rider: Rider,
     now: datetime,
     kinds: Collection[Kind] | None,
     site: str,
-    real: bool,
 ) -> _Letter | None:
     """The first email due that has something to say."""
     for what in due(rider, now):
         if kinds is not None and what.kind not in kinds:
             continue
-        token = ensure_token(db, rider.user.id) if real else "token"
-        if content := compose(rider, what, store, ql, now, site, token):
+        if content := compose(rider, what, store, ql, now, site):
             return _Letter(rider, what, content)
     return None
 
@@ -340,7 +333,7 @@ def send_samples(
         *([Due("upload", (), period, waiting_on=waiting)] if waiting else []),
     ]
     for what in whats:
-        if content := compose(fresh, what, store, ql, now, site, token):
+        if content := compose(fresh, what, store, ql, now, site):
             key = f"sample:{what.kind}:{only}:{now:%Y%m%d%H%M%S}"
             sender.send(_message(rider, what.kind, content, key, token, site))
             report.sent[what.kind] += 1

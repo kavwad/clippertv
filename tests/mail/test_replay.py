@@ -62,9 +62,9 @@ def test_a_steady_rider_gets_one_email_a_month(w: World) -> None:
     r = Replay(w)
     r.days(DEC_27, date(2027, 4, 10))
     assert r.got(user) == [(f"{m} 3", "month") for m in ("Jan", "Feb", "Mar", "Apr")]
-    first, *later = (m.message.text for m in r.to(user))
-    assert "New: a monthly email" in first
-    assert not any("New: a monthly email" in text for text in later)
+    january, february = (m.message for m in r.to(user)[:2])
+    assert "transit rides in 2026" in january.html
+    assert "transit rides" in february.subject
 
 
 # --- The month ---
@@ -94,7 +94,7 @@ def test_stopping_is_left_in_peace(w: World) -> None:
     r.days(DEC_27, MAR_31)
     # The year's recap, and nothing for months without rides.
     [mail] = r.to(user)
-    assert mail.kind == "month" and mail.message.subject == "Your 2026 recap is here"
+    assert mail.kind == "month" and mail.message.subject == "Your 2026 recap is here!"
     assert "77 rides" in mail.message.text.lower()
     assert "Rider sign: Local. You know your line." in mail.message.text
     assert "* * *" not in mail.message.text  # no month under the year
@@ -264,7 +264,7 @@ def test_joining_by_link_is_one_email_for_a_days_friends(w: World) -> None:
     assert {m.kind for m in r.inbox} <= {"joined", "import-empty"}
     [mail] = [m for m in r.inbox if m.kind == "joined"]
     assert mail.message.to == user.email and mail.kind == "joined"
-    assert mail.message.subject == "You’re racing Maya and Theo now"
+    assert mail.message.subject == "You’re racing Maya and Theo now!"
     assert "@" not in mail.message.text
     # Leaving and coming back isn't news.
     [share] = [v for v in w.store.get_sharing(user).links if v.other_id == maya.id]
@@ -398,6 +398,19 @@ def test_no_rides_waits_a_day_for_clipper_to_find_some(w: World) -> None:
     assert r.got(late) == [("Dec 28", "import-done"), ("Jan 3", "month")]
     assert r.got(never) == [("Dec 28", "import-empty")]
     assert [kind for _, kind in r.got(sure)] == ["month"]  # from their bank card
+
+
+def test_no_card_at_clipper_is_told_to_register_one(w: World) -> None:
+    """Some riders have a clippercard.com login and never added their card."""
+    bare, listed = w.rider("Bea"), w.rider("Lee")
+    w.store.sync_listed_cards(bare.id, [])
+    w.conn.execute("UPDATE users SET clipper_card_count = 1 WHERE id = ?", [listed.id])
+    r = Replay(w)
+    r.days(DEC_27, date(2026, 12, 28))
+    [mail], [other] = r.to(bare), r.to(listed)
+    assert mail.message.subject == "There’s no card in your Clipper account"
+    assert "Register your card on clippercard.com" in mail.message.text
+    assert other.message.subject == "We haven’t found any Clipper rides"
 
 
 def test_rides_after_no_rides_are_news(w: World) -> None:
@@ -553,7 +566,7 @@ def test_samples_send_one_of_each_and_change_nothing(w: World) -> None:
         "upload",
     }
     assert {m.message.to for m in r.inbox} == {user.email}
-    assert "Your 2026 recap is here" in {m.message.subject for m in r.inbox}
+    assert "Your 2026 recap is here!" in {m.message.subject for m in r.inbox}
     r.fetch(JAN_3)
     r.inbox.clear()
     r.emails(utc(JAN_3, 8))

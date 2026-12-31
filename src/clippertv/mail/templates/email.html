@@ -35,14 +35,12 @@
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" >
 {% for row in p.rows %}
 {% set line = "" if loop.first else "border-top:1px solid #dfded1; " %}
-{% set below = 2 if row[2] else 10 %}
 <tr>
-<td align="left" valign="top" style="padding:10px 12px {{ below }}px 0; {{ line }}font:400 15px/1.4 {{ face }}; color:{{ ink }}; white-space:nowrap;">{{ row[0] }}</td>
-<td align="right" valign="top" style="padding:10px 0 {{ below }}px; {{ line }}font:700 15px/1.4 {{ face }}; color:{{ ink }};">{{ row[1] }}</td>
+<td align="left" valign="top" style="padding:10px 24px 10px 0; {{ line }}font:400 15px/1.4 {{ face }}; color:{{ ink }}; white-space:nowrap;">{{ row[0] }}</td>
+<td align="right" valign="top" style="padding:10px 0; {{ line }}font:700 15px/1.4 {{ face }}; color:{{ ink }};">{{ row[1] }}
+{% if row[2] %}<div style="padding-top:2px; font:400 14px/1.45 {{ face }}; color:#566a70;">{{ row[2] }}</div>{% endif %}
+</td>
 </tr>
-{% if row[2] %}
-<tr><td colspan="2" align="left" style="padding:0 0 10px; font:400 14px/1.45 {{ face }}; color:#566a70;">{{ row[2] }}</td></tr>
-{% endif %}
 {% endfor %}
 </table>
 </td></tr>
@@ -61,7 +59,7 @@
 </td></tr>
 {% endif %}
 {% endfor %}
-<tr><td align="left" style="font:400 13px/1.5 {{ face }}; color:#566a70;">{{ c.why }} <a href="{{ manage }}" style="color:#566a70; text-decoration:underline;">Change emails or unsubscribe</a>.</td></tr>
+<tr><td align="left" style="font:400 13px/1.5 {{ face }}; color:#566a70;"><a href="{{ manage }}" style="color:#566a70; text-decoration:underline;">Change emails or unsubscribe</a></td></tr>
 </table>
 </td></tr>
 </table>

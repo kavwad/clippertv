@@ -48,7 +48,8 @@ def emails() -> dict[str, str]:
     w.bank(waiting, date(2026, 12, 10), date(2026, 12, 2))
     days = [date(2026, 6, 1) + timedelta(days=n) for n in range(0, 200, 4)]
     w.bank(bank, date(2026, 12, 20), *days)
-    new, empty = w.rider("Newt"), w.rider("Emma")
+    new, empty, bare = w.rider("Newt"), w.rider("Emma"), w.rider("Bea")
+    w.store.sync_listed_cards(bare.id, [])
     w.rides(new, date(2025, 1, 1), date(2026, 12, 20), 3)
     locked = _regular(w, "Lou")
     w.store.mark_import_seen(locked.id, utc(JAN_3, 5))
@@ -64,6 +65,7 @@ def emails() -> dict[str, str]:
         "upload": bank,
         "import-done": new,
         "import-empty": empty,
+        "import-no-card": bare,
     }
     found = {name: r.to(rider)[0].message.html for name, rider in who.items()}
     found["joined"] = r.to(new)[1].message.html

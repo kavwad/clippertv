@@ -77,7 +77,6 @@ class Content:
     subject: str
     preview: str  # the line after the subject in an inbox
     parts: tuple[Part, ...]
-    why: str  # "You get this once a month."
 
 
 def plain(name: str) -> str:
@@ -132,5 +131,5 @@ def to_text(content: Content, *, manage: str) -> str:
                 out.append("* * *")
             case Button():
                 out.append(f"{part.label}: {part.url}")
-    out.append(f"--\n{content.why} Change emails or unsubscribe: {manage}")
+    out.append(f"--\nChange emails or unsubscribe: {manage}")
     return "\n\n".join(out) + "\n"
