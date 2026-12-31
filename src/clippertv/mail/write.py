@@ -177,7 +177,8 @@ def _bars(now: RaceNow | None, new: Sequence[Ask]) -> list[Part]:
             f"Rides {_so_far(now)}",
             tuple(
                 Bar(
-                    "You" if r.me else plain(r.name) or "A friend",
+                    r.place,
+                    plain(r.name) or "A friend",
                     r.rides,
                     r.share,
                     r.color,

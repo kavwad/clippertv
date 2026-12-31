@@ -319,10 +319,11 @@ def test_joining_shows_the_standings_once_the_friend_has_rides(w: World) -> None
     r.emails(utc(DEC_27, 8))
     [mail] = r.to(user)
     _, _, bars = mail.message.text.partition("Rides so far in December\n")
-    names = [line.partition(":")[0] for line in bars.partition("\n\n")[0].split("\n")]
+    lanes = bars.partition("\n\n")[0].split("\n")
+    names = [lane.partition(":")[0].split(" ")[1] for lane in lanes]
     # The front of the race, and always the two it's about.
-    assert len(names) == 5 and names[0].startswith("Pal") and "You" in names
-    assert names[-1] == "Maya" and "Maya: 2" in bars
+    assert len(names) == 5 and names[0].startswith("Pal") and "Robin" in names
+    assert lanes[-1] == "8th Maya: 2"
 
 
 def test_joining_without_rides_yet_shows_no_standings(w: World) -> None:

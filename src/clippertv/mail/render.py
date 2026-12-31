@@ -59,16 +59,17 @@ class Facts:
 
 @dataclass(frozen=True)
 class Bar:
+    place: str
     name: str
     rides: int
-    share: float  # of the longest, 0 to 1
+    share: float  # of the leader's rides, 0 to 1
     color: str
     me: bool
 
 
 @dataclass(frozen=True)
 class Bars:
-    """The race so far, a bar each."""
+    """The standings, drawn as on the Race tab: a train each on its track."""
 
     title: str
     rows: tuple[Bar, ...]
@@ -148,7 +149,7 @@ def to_text(content: Content, *, manage: str) -> str:
             case Facts():
                 out.append("\n".join(_line(*row) for row in part.rows))
             case Bars():
-                lines = [f"{row.name}: {row.rides:,}" for row in part.rows]
+                lines = [f"{row.place} {row.name}: {row.rides:,}" for row in part.rows]
                 out.append("\n".join([part.title, *lines]))
             case Divider():
                 out.append("* * *")
