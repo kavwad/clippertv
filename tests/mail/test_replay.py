@@ -63,8 +63,8 @@ def test_a_steady_rider_gets_one_email_a_month(w: World) -> None:
     r.days(DEC_27, date(2027, 4, 10))
     assert r.got(user) == [(f"{m} 3", "month") for m in ("Jan", "Feb", "Mar", "Apr")]
     first, *later = (m.message.text for m in r.to(user))
-    assert "New: your month" in first
-    assert not any("New: your month" in text for text in later)
+    assert "New: a monthly email" in first
+    assert not any("New: a monthly email" in text for text in later)
 
 
 # --- The month ---
@@ -94,7 +94,8 @@ def test_stopping_is_left_in_peace(w: World) -> None:
     r.days(DEC_27, MAR_31)
     # The year's recap, and nothing for months without rides.
     [mail] = r.to(user)
-    assert mail.kind == "month" and mail.message.subject == "Your 2026: 77 rides"
+    assert mail.kind == "month" and mail.message.subject == "Your 2026 recap is here"
+    assert "77 rides" in mail.message.text.lower()
 
 
 def _bank_only(w: World, uploaded: date):
@@ -130,7 +131,7 @@ def test_an_incomplete_month_says_so_and_claims_nothing(w: World) -> None:
     r = Replay(w)
     r.days(JAN_3, JAN_3)
     text = r.to(user)[0].message.text
-    assert "Visa rides are only in through Dec 10." in text
+    assert "We have your Visa rides through Dec 10." in text
     assert "than November" not in text and "Race" not in text
     assert "Race" in r.to(maya)[0].message.text  # with what Robin has so far
 
@@ -230,6 +231,66 @@ def test_a_name_cant_carry_a_link(w: World) -> None:
         assert "evil.example" not in said and "<b>" not in said
 
 
+def test_a_pick_from_people_you_may_know_never_shows_an_email(w: World) -> None:
+    user = _settled(w)
+    picker = w.store.create_user("secret.person@example.com")
+    w.store.invite_to_compare(picker, user.email, via_handle="robin", kind="pick")
+    r = Replay(w)
+    r.ask(picker, user, utc(DEC_27, 7))
+    r.emails(utc(DEC_27, 8))
+    [mail] = r.to(user)
+    assert "secret" not in f"{mail.message.subject} {mail.message.html}".lower()
+
+
+def _join(w: World, rider, *names: str) -> list:
+    """Friends who open the rider's race link on DEC_27."""
+    friends = [w.rider(name, imported=False) for name in names]
+    for friend in friends:
+        assert w.store.join_race(friend, rider)
+    w.conn.execute(
+        "UPDATE comparison_shares SET accepted_at = ? WHERE kind = 'link'",
+        [str(utc(DEC_27, 7))],
+    )
+    return friends
+
+
+def test_joining_by_link_is_one_email_for_a_days_friends(w: World) -> None:
+    user = _settled(w)
+    maya, _theo = _join(w, user, "Maya", "Theo")
+    r = Replay(w)
+    r.days(DEC_27, date(2026, 12, 28))
+    assert {m.kind for m in r.inbox} <= {"joined", "import-empty"}
+    [mail] = [m for m in r.inbox if m.kind == "joined"]
+    assert mail.message.to == user.email and mail.kind == "joined"
+    assert mail.message.subject == "You’re racing Maya and Theo now"
+    assert "@" not in mail.message.text
+    # Leaving and coming back isn't news.
+    [share] = [v for v in w.store.get_sharing(user).links if v.other_id == maya.id]
+    w.store.remove_share(user, share.share.id)
+    w.store.join_race(maya, user)
+    r.emails(utc(date(2026, 12, 29), 8))
+    assert [kind for _, kind in r.got(user)] == ["joined"]
+
+
+def test_a_joined_race_they_have_seen_isnt_emailed(w: World) -> None:
+    user = _settled(w)
+    _join(w, user, "Maya")
+    w.store.mark_told(user, [v.share.id for v in w.store.get_sharing(user).links])
+    r = Replay(w)
+    r.emails(utc(DEC_27, 8))
+    assert r.inbox == []
+
+
+def test_a_friend_who_joins_with_no_name_keeps_their_email_private(w: World) -> None:
+    user = _settled(w)
+    w.store.join_race(w.store.create_user("secret.person@example.com"), user)
+    w.conn.execute("UPDATE comparison_shares SET accepted_at = '2026-12-27 12:00:00'")
+    r = Replay(w)
+    r.emails(utc(DEC_27, 8))
+    [mail] = r.to(user)
+    assert "secret" not in f"{mail.message.subject} {mail.message.html}".lower()
+
+
 # --- Clipper trouble ---
 
 
@@ -322,6 +383,32 @@ def test_only_a_first_import_counts_as_one(w: World) -> None:
     assert w.store.get_user_by_id(user.id).import_done_at == utc(DEC_27, 7)
 
 
+def test_no_rides_waits_a_day_for_clipper_to_find_some(w: World) -> None:
+    """Clipper can answer with nothing, then have the whole history hours later."""
+    late, never, sure = w.rider("Late"), w.rider("Never"), w.rider("Sure")
+    w.bank(sure, date(2026, 12, 20), date(2026, 12, 4))
+    r = Replay(w)
+    r.emails(utc(DEC_27, 9))
+    assert r.inbox == []
+    w.rides(late, date(2026, 1, 3), date(2026, 12, 26), 3)
+    r.rebuild(utc(DEC_27, 12))
+    r.days(date(2026, 12, 28), date(2027, 1, 20))
+    assert r.got(late) == [("Dec 28", "import-done"), ("Jan 3", "month")]
+    assert r.got(never) == [("Dec 28", "import-empty")]
+    assert [kind for _, kind in r.got(sure)] == ["month"]  # from their bank card
+
+
+def test_rides_after_no_rides_are_news(w: World) -> None:
+    user = w.rider()
+    r = Replay(w)
+
+    def arrive() -> None:
+        w.rides(user, date(2026, 1, 3), date(2026, 12, 26), 3)
+
+    r.days(DEC_27, date(2027, 1, 20), {date(2027, 1, 9): arrive})
+    assert r.got(user) == [("Dec 28", "import-empty"), ("Jan 10", "import-done")]
+
+
 # --- Switches, accounts that go, and sending that fails ---
 
 
@@ -396,36 +483,27 @@ def test_a_bad_key_stops_the_run_and_costs_nobody_a_try(w: World) -> None:
     assert r.got(user) == [("Jan 3", "month")]
 
 
-def test_the_days_limit_spends_itself_on_what_cant_wait(
-    w: World, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr("clippertv.mail.run.DAILY_LIMIT", 2)
+def test_the_days_limit_spends_itself_on_what_cant_wait(w: World) -> None:
     riders = [_settled(w, f"Rider{n}") for n in range(4)]
     w.store.set_needs_reauth(riders[3].id, True)
     r = Replay(w)
     r.refused = {riders[3].id}
-    r.days(JAN_3, date(2027, 1, 7))
+    for n in range(3, 8):
+        r.fetch(date(2027, 1, n))
+        r.emails(utc(date(2027, 1, n), 8), limit=2)
     kinds = [(m.day.day, m.kind) for m in r.inbox]
     assert kinds[0] == (3, "password")
     assert all(len(r.to(u)) == 1 for u in riders)
 
 
-def test_one_riders_bad_data_doesnt_cost_the_others(
-    w: World, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from clippertv.mail import run
-
+def test_one_riders_bad_data_doesnt_cost_the_others(w: World) -> None:
     broken, fine = _settled(w, "Broken"), _settled(w, "Fine")
-    build = run.build_month
-
-    def fails_for_one(user, *args):
-        if user.id == broken.id:
-            raise ValueError("odd")
-        return build(user, *args)
-
-    monkeypatch.setattr(run, "build_month", fails_for_one)
     r = Replay(w)
     r.fetch(JAN_3)
+    w.conn.execute(
+        "UPDATE boardings SET ts = 'soon' WHERE account_number = ?",
+        [f"card-{broken.id}"],
+    )
     report = r.emails(utc(JAN_3, 8))
     assert r.got(fine) == [("Jan 3", "month")]
     assert report.failed == {"compose": 1}
@@ -466,13 +544,15 @@ def test_samples_send_one_of_each_and_change_nothing(w: World) -> None:
     assert set(report.sent) == {
         "month",
         "race",
+        "joined",
         "password",
         "import-done",
+        "import-empty",
         "import-failed",
         "upload",
     }
     assert {m.message.to for m in r.inbox} == {user.email}
-    assert "Your December and your 2026" in {m.message.subject for m in r.inbox}
+    assert "Your 2026 recap is here" in {m.message.subject for m in r.inbox}
     r.fetch(JAN_3)
     r.inbox.clear()
     r.emails(utc(JAN_3, 8))

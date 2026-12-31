@@ -1,37 +1,12 @@
 """Personal race links: choosing one, asking through it, accepting."""
 
-import libsql
 import pytest
 from fastapi.testclient import TestClient
 
-from clippertv.auth.crypto import CredentialEncryption
-from clippertv.data.db import Database
-from clippertv.data.migrate import migrate
-from clippertv.data.queries import QueryLayer
-from clippertv.data.user_store import HandleError, UserStore
-from clippertv.web import auth as web_auth
+from clippertv.data.user_store import HandleError
 from clippertv.web import request_log
-from clippertv.web.cf_access import HEADER_NAME, AccessVerifier
-from clippertv.web.deps import get_db, get_queries, get_user_store
+from clippertv.web.cf_access import HEADER_NAME
 from clippertv.web.main import app
-
-
-@pytest.fixture
-def store(monkeypatch):
-    conn = libsql.connect(":memory:")
-    migrate(conn)
-    db = Database(lambda: conn)
-    store = UserStore(
-        client=db, crypto=CredentialEncryption(CredentialEncryption.generate_key())
-    )
-    app.dependency_overrides[get_user_store] = lambda: store
-    app.dependency_overrides[get_queries] = lambda: QueryLayer(db)
-    app.dependency_overrides[get_db] = lambda: db
-    monkeypatch.setattr(web_auth.EnvConfig, "CF_ACCESS_TEAM_DOMAIN", "t.example")
-    monkeypatch.setattr(web_auth.EnvConfig, "CF_ACCESS_AUD", "aud")
-    monkeypatch.setattr(AccessVerifier, "email_from_token", lambda _self, t: t)
-    yield store
-    app.dependency_overrides.clear()
 
 
 @pytest.fixture
@@ -175,7 +150,9 @@ def test_a_link_can_be_turned_off(store, alice):
 
     store.update_user_name(alice.id, "Alice")
     for _ in range(2):  # pressed twice, it stays the same link
-        assert '/race/alice"' in client.post("/settings/sharing/link/on").text
+        html = client.post("/settings/sharing/link/on").text
+        code = store.get_user_by_id(alice.id).race_code
+        assert f'/race/alice/{code}"' in html
 
 
 def test_your_own_link(store, alice):
@@ -199,9 +176,10 @@ def test_asking_signed_out_goes_to_sign_in(store, alice):
 
 
 def test_sign_in_only_returns_to_this_site(store, alice):
-    evil = "//evil.example/../x"
-    resp = _client(alice.email).get("/login", params={"race": evil})
-    assert resp.headers["location"] == "/race/%2F%2Fevil.example%2F..%2Fx"
+    client = _client(alice.email)
+    for evil in ("//evil.example/../x", "../settings", "a/../../x", "a/b/c"):
+        resp = client.get("/login", params={"race": evil})
+        assert resp.headers["location"] == "/"
 
 
 def test_request_log_leaves_the_handle_out(store, alice, monkeypatch):
@@ -213,4 +191,5 @@ def test_request_log_leaves_the_handle_out(store, alice, monkeypatch):
         lambda name, **fields: seen.append(fields) or real(name, **fields),
     )
     _client().get("/race/alice")
-    assert [f["path"] for f in seen] == ["/race/<handle>"]
+    _client().get("/race/alice/c0de")
+    assert [f["path"] for f in seen] == ["/race/<handle>"] * 2

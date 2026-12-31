@@ -158,7 +158,7 @@
             <span class="field-label">First name</span>
             <input type="text" id="display-name" name="name" class="input"
                    maxlength="50" value="{{ user.name or '' }}" placeholder="{{ user.public_label }}">
-            <span class="field-help">What friends see. If blank, they see your email up to the @.</span>
+            <span class="field-help">Friends and anyone with your race link see this. If blank, they see your link's name or your email up to the @.</span>
         </label>
         <div class="form-actions">
             <button type="submit" class="button button-secondary">Save</button>
@@ -187,14 +187,25 @@
     {% endcall %}
         <div class="fold-body">
             <p class="text-muted">
-                ClipperTV stores your sign-in email, your Clipper email and password
-                (encrypted, and used only to download your ride history once a day),
-                and the rides it imports. Friends see your monthly ride counts,
-                nothing else. Emails go out through Resend, which sees your address
-                and what they say. An encrypted backup is made every night and kept for
-                30 days. The person who runs this site can see the database, so
-                connect Clipper only if you're comfortable with that.
+                ClipperTV stores your name, sign-in email, cards, rides, purchases and
+                Lyft receipts. It also stores your Clipper email and password, encrypted,
+                and uses them only to download your rides and purchases.
             </p>
+            <p class="text-muted">
+                Friends see your name and how many rides you take each month. Anyone who
+                gets your race link sees your first name and can start racing you. If you
+                let friends of friends find you, they see your first name too. If you use someone's
+                older race link, they also see your email.
+            </p>
+            <p class="text-muted">
+                The person who runs this site can see everything stored here. If you're
+                not OK with that, don't connect Clipper.
+            </p>
+            <p class="text-muted">
+                We send emails through Resend, a company that can see your address and
+                what the emails say.
+            </p>
+            <p class="text-muted">Encrypted backups are deleted after 30 days.</p>
         </div>
     </details>
 
@@ -203,9 +214,10 @@
     {% endcall %}
         <div class="fold-body">
             <p class="text-muted">
-                This removes your Clipper login, your cards, your links with friends
-                and every ride imported for your cards. Backups lose them within 30
-                days. It can't be undone, but you can always make a new account!
+                This removes your cards, rides, Lyft receipts and friends from ClipperTV,
+                and the Clipper password we saved. Backups lose them within 30 days. Your
+                clippercard.com account stays as it is. It can't be undone, but you can
+                always make a new account!
             </p>
             <div id="delete-error"></div>
             <form hx-post="/settings/delete-account"

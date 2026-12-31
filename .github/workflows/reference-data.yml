@@ -31,6 +31,7 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: write
       pull-requests: write
@@ -40,6 +41,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: main # what the PR is rebuilt from, also when run by hand on a branch
           persist-credentials: false
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -61,10 +63,13 @@ jobs:
       - name: Get the app token
         id: app
         if: vars.AUDIT_APP_ID != ''
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ vars.AUDIT_APP_ID }}
           private-key: ${{ secrets.AUDIT_APP_PRIVATE_KEY }}
+          # Only what the PR needs, whatever else the app is installed with.
+          permission-contents: write
+          permission-pull-requests: write
 
       # Rebuilds the branch from main each run, so the PR always holds this
       # month's feeds against today's main.

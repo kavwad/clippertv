@@ -36,7 +36,7 @@ def fill(ql: QueryLayer, store: UserStore) -> int:
     riders = store.get_riders()
     for user, cards in riders:
         shown = [c for c in cards if not c.hidden]
-        fresh, _sharing, people = read_now(user, shown, ql, store)
+        fresh, _sharing, people, _known = read_now(user, shown, ql, store)
         dashboard_context(user, shown, ql.snapshot(fresh.rebuilt), fresh, people)
     return len(riders)
 
@@ -62,7 +62,7 @@ class Heartbeat:
             try:
                 logs.annotate(riders=fill(ql, store))
             except Exception as e:
-                logs.annotate(failed=f"{type(e).__name__}: {e}"[:300])
+                logs.trouble("failed", e)
 
     def run(self) -> None:
         for name in ("dashboard.html", "settings.html"):
@@ -72,8 +72,8 @@ class Heartbeat:
             try:
                 self.beat(get_queries(), get_user_store())
             except Exception as e:
-                with logs.event("warm", failed=f"{type(e).__name__}: {e}"[:300]):
-                    pass
+                with logs.event("warm"):
+                    logs.trouble("failed", e)
             time.sleep(BEAT)
 
 

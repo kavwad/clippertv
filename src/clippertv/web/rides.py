@@ -32,7 +32,7 @@ from fastapi.responses import HTMLResponse
 
 from clippertv.analytics.categories import kept_categories
 from clippertv.analytics.news import ride_tags
-from clippertv.analytics.routes import station_name, trip_name
+from clippertv.analytics.routes import PAIR_SYSTEMS, station_name, trip_name
 from clippertv.analytics.transfers import discounted_transfer
 from clippertv.config import LOCAL_TZ, config
 from clippertv.data.domain import AggregateBucket, Purchase, Ride
@@ -504,7 +504,7 @@ def _route(r: Ride) -> str | None:
     """The line's number or letter, when the ride has one worth showing.
 
     Muni statement rows also carry codes that aren't lines (subway stations
-    like "POW", cable car fare codes like "CC60"); those are left out.
+    like "POW"); those are left out.
     """
     route = (r.route or "").strip()
     if route.upper() in _NO_ROUTE:
@@ -551,6 +551,18 @@ def _stop(name: str | None) -> str | None:
     ):
         return None
     return name
+
+
+def _unknown(r: Ride) -> str | None:
+    """What to say where the line or stops would be, when Clipper gave none.
+
+    A Muni ride with a stop but no line still says so; elsewhere a stop is enough.
+    """
+    if r.operator == "Muni":
+        return "Unknown line" if _line(r) is None else None
+    if _route(r) or _stop(r.location) or _stop(r.end_location):
+        return None
+    return "Unknown route" if r.operator in PAIR_SYSTEMS else "Unknown line"
 
 
 def _clock(ts: datetime) -> str:
@@ -631,7 +643,7 @@ def _items(
                 "route": _route(r),
                 "line": line,
                 "line_filter": f"{r.operator}:{_route(r)}" if _route(r) else None,
-                "unknown_line": r.operator == "Muni" and line is None,
+                "unknown": _unknown(r),
                 "color": config.transit_categories.get_color(r.mode),
                 "start": None if names_line else _stop(r.location),
                 "end": _stop(r.end_location),

@@ -1,22 +1,25 @@
 name: Deploy
 
 # Deploys main to Modal once CI has passed on it, so a red main never ships.
+# CI runs can finish out of order (a backlog after a GitHub outage did, Dec
+# 2026), so each deploy ships the newest commit that has passed, which may not be
+# the one whose CI run started it.
 # A merge made with GITHUB_TOKEN (the Dependabot auto-merge) starts no
 # workflows, so those bumps go out with the next human push or a manual run.
 on:
-  workflow_run:
+  # Safe here: it starts only after CI on main (`branches`), the job takes only runs
+  # of a push, and what it checks out is a commit already on main, never a PR's code.
+  workflow_run: # zizmor: ignore[dangerous-triggers] only ever runs main's own code
     workflows: [CI]
     types: [completed]
     branches: [main]
   workflow_dispatch:
 
-# Least privilege: this workflow only reads the repo and deploys to Modal.
+# Least privilege: this workflow only reads the repo and its CI runs, and
+# deploys to Modal.
 permissions:
+  actions: read
   contents: read
-
-concurrency:
-  group: modal-deploy
-  cancel-in-progress: true
 
 jobs:
   deploy:
@@ -25,15 +28,39 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.event == 'push')
+    # Deploys queue: cancelling one could stop it part-way through a migration. On
+    # the job, not the workflow, so a run whose CI failed (this job is skipped)
+    # can't take a waiting deploy's place.
+    concurrency:
+      group: modal-deploy
+      cancel-in-progress: false
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
       MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
     steps:
+      - name: Find the newest commit that passed CI
+        id: newest
+        if: github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+        # The run that started this deploy counts too, in case the list lags.
+        run: |
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs"
+          sha=$(gh api "$runs?branch=main&event=push&status=success&per_page=20" |
+            jq -er '[.workflow_runs[] | {run_number, head_sha}]
+              + [{run_number: (env.RUN_NUMBER | tonumber), head_sha: env.RUN_SHA}]
+              | max_by(.run_number).head_sha')
+          echo "CI passed on $RUN_SHA; deploying $sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The commit CI passed on, not whatever main is by now.
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          # A commit CI passed on, not whatever main is by now.
+          ref: ${{ steps.newest.outputs.sha || github.sha }}
           persist-credentials: false
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2

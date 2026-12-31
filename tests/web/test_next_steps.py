@@ -8,10 +8,12 @@ import pytest
 from bs4 import BeautifulSoup
 
 from clippertv.derive.modes import LYFT_BIKE
+from clippertv.ingest.clipper import AccountCard
 from clippertv.scheduler.first_import import import_user
 from clippertv.scheduler.service import IngestionResult
 from clippertv.web.routes import catch_up_state
-from tests.web.test_dashboard_load import _client, _ride, env, rider  # noqa: F401
+from tests.web.support import add_ride
+from tests.web.test_dashboard_load import _client
 
 FORM = {"clipper_email": "c@example.com", "clipper_password": "new"}
 NOW = datetime.now(UTC).replace(tzinfo=None)
@@ -32,7 +34,7 @@ def _answered(response) -> dict:
     return json.loads(response.headers["HX-Trigger-After-Settle"])["race-answered"]
 
 
-def test_a_race_is_accepted_from_the_banner_and_the_asker_told(env, rider):  # noqa: F811
+def test_a_race_is_accepted_from_the_banner_and_the_asker_told(env, rider):
     store = env[0]
     bob = store.create_user("bob@example.com")
     store.invite_to_compare(bob, rider.email)
@@ -45,20 +47,20 @@ def test_a_race_is_accepted_from_the_banner_and_the_asker_told(env, rider):  # n
     assert store.get_links(rider)
 
     # The one who accepted knows; the one who asked is told, once.
-    assert "accepted" not in _words(_page(client).select_one("#banners"))
+    assert "racing" not in _words(_page(client).select_one("#banners"))
     asker = _client(bob)
     banner = _page(asker).select_one("#banners")
-    assert "accepted. The race is on!" in _words(banner)
+    assert "You're racing A now!" in _words(banner)
     ids = [i["value"] for i in banner.select("input[name=ids]")]
     # Someone else can't mark it read.
-    client.post("/race-accepted/seen", data={"ids": ids})
-    assert "accepted" in _words(_page(asker).select_one("#banners"))
-    seen = asker.post("/race-accepted/seen", data={"ids": ids, "look": "1"})
+    client.post("/race-started/seen", data={"ids": ids})
+    assert "racing" in _words(_page(asker).select_one("#banners"))
+    seen = asker.post("/race-started/seen", data={"ids": ids, "look": "1"})
     assert seen.headers["HX-Trigger-After-Settle"] == "race-opened"
-    assert "accepted" not in _words(_page(asker).select_one("#banners"))
+    assert "racing" not in _words(_page(asker).select_one("#banners"))
 
 
-def test_several_asks_are_answered_one_at_a_time(env, rider):  # noqa: F811
+def test_several_asks_are_answered_one_at_a_time(env, rider):
     store = env[0]
     for name in ("Bob", "Cam"):
         friend = store.create_user(f"{name.lower()}@example.com")
@@ -78,7 +80,7 @@ def test_several_asks_are_answered_one_at_a_time(env, rider):  # noqa: F811
     assert "See who rides more" not in standings
 
 
-def test_declining_from_the_banner(env, rider):  # noqa: F811
+def test_declining_from_the_banner(env, rider):
     store = env[0]
     bob = store.create_user("bob@example.com")
     store.invite_to_compare(bob, rider.email)
@@ -91,7 +93,7 @@ def test_declining_from_the_banner(env, rider):  # noqa: F811
     assert not store.get_incoming_invites(rider) and not store.get_links(rider)
 
 
-def test_the_race_page_knows_a_rider_without_clipper_has_rides(env, rider):  # noqa: F811
+def test_the_race_page_knows_a_rider_without_clipper_has_rides(env, rider):
     store = env[0]
     bank = store.create_user("bank@example.com")
     client = _client(bank)
@@ -111,18 +113,19 @@ def start():
             "clippertv.web.settings_routes.request_first_import", return_value=True
         ) as start,
         patch(
-            "clippertv.web.settings_routes.validate_and_discover", return_value=["900"]
+            "clippertv.web.settings_routes.validate_and_discover",
+            return_value=[AccountCard("900")],
         ),
     ):
         yield start
 
 
-def _behind(store, rider):  # noqa: F811
+def _behind(store, rider):
     store.record_fetch_success(rider.id, NOW - timedelta(days=9))
     store.record_fetch_failure(rider.id, flag_reauth_at=1)
 
 
-def test_a_fixed_password_fetches_the_missing_days_now(env, rider, start):  # noqa: F811
+def test_a_fixed_password_fetches_the_missing_days_now(env, rider, start):
     store = env[0]
     _behind(store, rider)
     client = _client(rider)
@@ -147,7 +150,7 @@ def test_a_fixed_password_fetches_the_missing_days_now(env, rider, start):  # no
     assert "Getting your rides since" not in client.get("/").text
 
 
-def test_a_failed_catch_up_can_be_tried_again(env, rider, start):  # noqa: F811
+def test_a_failed_catch_up_can_be_tried_again(env, rider, start):
     store = env[0]
     _behind(store, rider)
     client = _client(rider)
@@ -162,7 +165,7 @@ def test_a_failed_catch_up_can_be_tried_again(env, rider, start):  # noqa: F811
     assert catch_up_state(old) == "late"
 
 
-def test_another_clipper_account_gets_its_whole_history(env, rider, start):  # noqa: F811
+def test_another_clipper_account_gets_its_whole_history(env, rider, start):
     store = env[0]
     store.record_fetch_success(rider.id, NOW)
     client = _client(rider)
@@ -180,7 +183,8 @@ def test_another_clipper_account_gets_its_whole_history(env, rider, start):  # n
     assert store.get_user_by_id(rider.id).last_fetched_at is not None
     store.disconnect_clipper(rider.id)
     with patch(
-        "clippertv.web.settings_routes.validate_and_discover", return_value=["901"]
+        "clippertv.web.settings_routes.validate_and_discover",
+        return_value=[AccountCard("901")],
     ):
         client.post("/settings/clipper", data=FORM)
     assert store.get_user_by_id(rider.id).last_fetched_at is None
@@ -189,7 +193,7 @@ def test_another_clipper_account_gets_its_whole_history(env, rider, start):  # n
 # --- Bank cards ---
 
 
-def test_no_rides_last_month_closes_the_upload_nudge(env, rider):  # noqa: F811
+def test_no_rides_last_month_closes_the_upload_nudge(env, rider):
     store = env[0]
     visa = store.create_bank_card(rider.id, "Visa")
     store.create_bank_card(rider.id, "Phone")
@@ -220,7 +224,7 @@ def _opens(client, node) -> str:
     return _words(_page(client, "/partials/rides?" + node["data-rides"]))
 
 
-def test_totals_open_the_rides_they_count(env, rider):  # noqa: F811
+def test_totals_open_the_rides_they_count(env, rider):
     store, conn, _db = env
     client = _client(rider)
     page = _page(client)
@@ -263,8 +267,8 @@ def test_totals_open_the_rides_they_count(env, rider):  # noqa: F811
     assert "December 2026 2 rides" in _opens(client, month)
 
 
-def test_rides_of_a_day_or_a_week(env, rider):  # noqa: F811
-    _ride(env[1], "t3", "2026-12-05T08:00:00")
+def test_rides_of_a_day_or_a_week(env, rider):
+    add_ride(env[1], "t3", "2026-12-05T08:00:00")
     client = _client(rider)
 
     def panel(period):
@@ -278,7 +282,7 @@ def test_rides_of_a_day_or_a_week(env, rider):  # noqa: F811
 # --- What's left ---
 
 
-def test_reach_lists_whats_left_and_whats_been_ridden(env, rider):  # noqa: F811
+def test_reach_lists_whats_left_and_whats_been_ridden(env, rider):
     conn = env[1]
     for trip_id, op, start, end in (
         ("b1", "BART", "Civic Center / UN Plaza", "Fruitvale"),
@@ -291,7 +295,7 @@ def test_reach_lists_whats_left_and_whats_been_ridden(env, rider):  # noqa: F811
             [trip_id, start, end, op],
         )
     conn.commit()
-    _ride(conn, "t4", "2026-12-06T08:00:00")
+    add_ride(conn, "t4", "2026-12-06T08:00:00")
     client = _client(rider)
     buttons = _page(client).select(".route-coverage .cov-num[data-reach]")
     assert len(buttons) == 2

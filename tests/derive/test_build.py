@@ -662,6 +662,13 @@ ENTRY = "Dual-tag entry transaction, maximum fare deducted (purse debit)"
 EXIT = "Dual-tag exit transaction, fare adjustment (purse rebate)"
 
 
+def test_muni_under_its_agencys_name_is_still_muni():
+    stop = "Ortega St & 48th Ave (15828)"
+    built = run(csv=[csv_row(K1, "2026-04-01 09:00", "SFMTA", 2.85, loc=stop)])
+    [b] = built.boardings
+    assert (b.operator, b.mode) == ("Muni", "Muni Bus")
+
+
 def test_each_ferry_is_its_own_operator():
     built = run(
         csv=[
@@ -819,3 +826,41 @@ def test_a_receipt_from_before_a_price_change_does_not_set_the_new_price():
     )
     bikes, _ = _bikes_built([_bike_trip(1, "2026-01-25 08:00", 10)], [old])
     assert [b.fare for b in bikes if b.fare_estimated] == [1.85]  # at $0.17
+
+
+def test_rides_go_under_their_lines_own_name():
+    def tap(when, participant, route, value="$2.50"):
+        return stmt("111", when, "Single Journey", participant, value, route=route)
+
+    built = run(
+        csv=[csv_row("222", "2026-03-01T08:00:00", "AC Transit", 2.5, loc="301")],
+        statements=[
+            tap("2024-04-01T12:00:00", "SF Muni", "CC60", "$8.00"),
+            tap("2024-01-01T12:00:00", "SF Muni", "15BH"),
+            tap("2024-06-01T12:00:00", "AC Transit", "137", "$6.00"),
+            tap("2024-06-02T12:00:00", "AC Transit", "372"),
+            tap("2024-06-04T12:00:00", "AC Transit", "124", "$6.00"),
+            tap("2024-06-05T12:00:00", "AC Transit", "129", "$6.00"),
+            tap("2024-06-03T12:00:00", "Golden Gate Transit", "61", "$1.80"),
+        ],
+    )
+    rides = {b.ts.isoformat()[:10]: b for b in built.boardings}
+    assert {d: (b.operator, b.mode, b.route) for d, b in rides.items()} == {
+        "2024-04-01": ("Muni", "Cable Car", "PH"),
+        "2024-01-01": ("Muni", "Muni Bus", "15"),
+        "2024-06-01": ("Dumbarton Express", "Dumbarton Express", None),
+        "2024-06-02": ("AC Transit", "AC Transit", "372"),
+        "2024-06-04": ("AC Transit", "AC Transit", "NL"),
+        "2024-06-05": ("AC Transit", "AC Transit", "NX"),
+        "2024-06-03": ("Marin Transit", "Marin Transit", "61"),
+        "2026-03-01": ("AC Transit", "AC Transit", "1T"),
+    }
+    assert rides["2026-03-01"].location == "1T"
+    assert built.totals[("111", "2024-06", "Dumbarton Express")].boardings == 1
+
+
+def test_a_tap_at_the_union_square_subway_station_is_metro():
+    (b,) = run(
+        csv=[csv_row("111", "2026-01-01T12:00:00", "Muni", 2.85, loc="Union Square")]
+    ).boardings
+    assert b.mode == "Muni Metro"

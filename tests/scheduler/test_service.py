@@ -1,6 +1,6 @@
 """Tests for the scheduler service."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
 import libsql
@@ -238,7 +238,7 @@ def test_cli_exit_code_failure(mock_run):
 def test_store_failure_fails_only_that_account(
     mock_build, mock_login, mock_download, mock_db, _no_run_log
 ):
-    """A database error while storing fails one account, not the whole run."""
+    """An unknown file or a database error fails one account, not the run."""
     store = _mock_user_store()
     other = User(
         id="user-2",
@@ -267,7 +267,8 @@ def test_store_failure_fails_only_that_account(
 
     results = run_ingestion(days=30)
 
-    assert [r.error for r in results] == [None, None]
+    assert results[0].error and "ride history has no" in results[0].error
+    assert results[1].error is None
     assert [r.new_rows for r in results] == [0, 1]
 
     mock_download.side_effect = [
@@ -596,6 +597,52 @@ def test_first_import_reaches_back_to_history_start(
 
     assert mock_download.call_args.args[1] == HISTORY_START.isoformat()
     assert mock_download.call_args.kwargs["pause"] > 0
+    assert mock_download.call_args.kwargs["chunk_days"] > 30
+
+
+@pytest.mark.parametrize(
+    ("has_rides", "first_fetched_days_ago", "days", "whole_history"),
+    [
+        (False, 1, 7, True),  # nothing yet: Clipper may only be late
+        (True, 1, 7, False),
+        (False, 30, 7, False),  # still nothing after weeks: not every day
+        (False, 30, 65, True),  # but on the weekly run
+    ],
+)
+@patch("clippertv.data.db.get_database")
+@patch("clippertv.scheduler.service.iter_transactions")
+@patch("clippertv.scheduler.service.login")
+@patch("clippertv.scheduler.service._build_user_store")
+def test_an_empty_first_import_is_asked_for_again(
+    mock_build,
+    mock_login,
+    mock_download,
+    mock_turso,
+    has_rides,
+    first_fetched_days_ago,
+    days,
+    whole_history,
+):
+    """Clipper can send an empty history, then all of it hours later."""
+    store = _mock_user_store()
+    now = datetime.now()
+    user = _SAMPLE_USER.model_copy(
+        update={
+            "last_fetched_at": now,
+            "news_from": now - timedelta(days=first_fetched_days_ago),
+        }
+    )
+    store.get_all_users_with_credentials.return_value = [user]
+    store.has_clipper_rides.return_value = has_rides
+    mock_build.return_value = store
+    mock_download.return_value = [_SAMPLE_CSV]
+    mock_turso.return_value = _memory_db()
+
+    run_ingestion(days=days, retry_after=-1)
+
+    asked_from = mock_download.call_args.args[1]
+    assert (asked_from == HISTORY_START.isoformat()) is whole_history
+    assert mock_download.call_args.kwargs["newest_first"] is whole_history
 
 
 @patch("clippertv.data.db.get_database")

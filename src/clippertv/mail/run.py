@@ -60,21 +60,45 @@ class _Letter:
     content: Content
 
 
-def _asks_read() -> Read[list[tuple[str, Ask]]]:
-    """(invitee's email, ask) for every race request waiting for an answer."""
+# Race requests waiting for an answer, and races started through a rider's link
+# that they haven't seen yet.
+ASKED = "s.status = 'pending'"
+JOINED = "s.status = 'accepted' AND s.kind = 'link' AND s.owner_told = 0"
+
+
+def _asks_read(which: str) -> Read[list[tuple[str, Ask]]]:
+    """(invitee's email, who asked or joined) for the shares matching ``which``."""
     return Read(
-        "SELECT s.invitee_email, s.created_at, u.id, u.email, u.name"
+        "SELECT s.invitee_email, COALESCE(s.accepted_at, s.created_at),"
+        " u.id, u.email, u.name, u.handle, s.kind"
         " FROM comparison_shares s JOIN users u ON u.id = s.inviter_user_id"
-        " WHERE s.status = 'pending'",
+        f" WHERE {which}",
         [],
-        5,
+        7,
         lambda rows: [
-            (
-                email,
-                Ask(uid, User(id=uid, email=mail, name=name).public_label, _utc(at)),
-            )
-            for email, at, uid, mail, name in sorted(rows, key=lambda r: r[1])
+            (row[0], _ask(*row[1:])) for row in sorted(rows, key=lambda r: r[1])
         ],
+    )
+
+
+def _ask(
+    at: str, asker_id: str, email: str, name: str | None, handle: str | None, kind: str
+) -> Ask:
+    asker = User(id=asker_id, email=email, name=name, handle=handle)
+    if kind != "ask":
+        asker = asker.seen_by_asker("")  # the rider doesn't learn their email
+    return Ask(asker_id, asker.public_label, _utc(at))
+
+
+def _has_rides_read() -> Read[set[str]]:
+    """Everyone Clipper has ever sent a ride for."""
+    return Read(
+        "SELECT DISTINCT c.user_id FROM clipper_cards c WHERE c.kind = 'clipper'"
+        " AND EXISTS (SELECT 1 FROM raw_csv r"
+        " WHERE r.account_number = c.account_number)",
+        [],
+        1,
+        lambda rows: {row[0] for row in rows},
     )
 
 
@@ -85,15 +109,17 @@ def _utc(stamp: str) -> datetime:
 
 def load_riders(store: UserStore) -> list[Rider]:
     """Everyone, in one round trip: someone without cards can be asked to race."""
-    users, cards, settings, log, asks = read_all(
+    users, cards, settings, log, asks, joined, has_rides = read_all(
         store.client,
         *store.everyone_reads(),
         all_settings_read(),
         log_read(),
-        _asks_read(),
+        _asks_read(ASKED),
+        _asks_read(JOINED),
+        _has_rides_read(),
     )
     return [
-        _rider(user, cards, settings, log, asks)
+        _rider(user, cards, settings, log, asks, joined, user.id in has_rides)
         for user in sorted(users, key=lambda u: u.created_at)
     ]
 
@@ -104,14 +130,17 @@ def _rider(
     settings: dict[str, MailSettings],
     log: Iterable[Logged],
     asks: Iterable[tuple[str, Ask]],
+    joined: Iterable[tuple[str, Ask]],
+    has_clipper_rides: bool,
 ) -> Rider:
     chosen = settings.get(user.id)
     mine = [c for c in cards if c.user_id == user.id]
     return Rider(
         user=user,
         cards=[c for c in mine if not c.hidden],
-        hides_cards=any(c.hidden for c in mine),
+        has_clipper_rides=has_clipper_rides,
         asks=[ask for email, ask in asks if email == user.email.lower()],
+        joined=[ask for email, ask in joined if email == user.email.lower()],
         log=[entry for entry in log if entry.user_id == user.id],
         off=chosen.off if chosen else frozenset(),
     )
@@ -145,12 +174,16 @@ def compose(
         case "import-done":
             clipper = [c.account_number for c in cards if c.kind == "clipper"]
             months = [b for b in ql.monthly_by_category(clipper) if b.count]
-            if not months and (rider.hides_cards or len(cards) > len(clipper)):
-                return None  # they know where their rides are
-            first = min((b.period for b in months), default=None)
+            if not months:
+                return None  # they've hidden the card
+            first = min(b.period for b in months)
             return write.import_done(sum(b.count for b in months), first, site)
+        case "import-empty":
+            return write.import_empty(site)
         case "race":
             return write.race(what.asks, site)
+        case "joined":
+            return write.joined(what.asks, site)
         case "upload":
             return write.upload(what.period, what.waiting_on, site)
         case "month":
@@ -194,6 +227,7 @@ def run_emails(
     *,
     only: str | None = None,
     kinds: Collection[Kind] | None = None,
+    limit: int = DAILY_LIMIT,
 ) -> Report:
     """Send everyone the email they're due at ``now`` (naive UTC), if any.
 
@@ -221,7 +255,7 @@ def run_emails(
     gone = sum(
         1 for r in riders for e in r.log if e.status == "sent" and e.at > day_ago
     )
-    room = max(0, DAILY_LIMIT - gone)
+    room = max(0, limit - gone)
     report.left = len(letters[room:])
     for letter in letters[:room]:
         kind, user = letter.due.kind, letter.rider.user
@@ -268,7 +302,7 @@ def _deliver(
         logs.error("email.refused", e, user_id=user.id, kind=what.kind)
     except TryLater as e:
         finish(db, what.keys, "failed", now)
-        logs.annotate(email_error=str(e))
+        logs.trouble("email_error", e)
     except Stopped:
         release(db, what.keys)
         raise
@@ -301,8 +335,10 @@ def send_samples(
     whats = [
         Due("month", (), period),
         Due("race", (), asks=asks[:1]),
+        Due("joined", (), asks=asks[1:]),
         Due("password", ()),
         Due("import-done", ()),
+        Due("import-empty", ()),
         Due("import-failed", ()),
         *([Due("upload", (), period, waiting_on=waiting)] if waiting else []),
     ]
@@ -358,9 +394,13 @@ def import_is_news(user_id: str) -> bool:
     """Whether a rider's first import just ended and they haven't seen it."""
     from clippertv.mail.rules import import_done
 
-    user = UserStore.from_env().get_user_by_id(user_id)
+    store = UserStore.from_env()
+    user = store.get_user_by_id(user_id)
     now = datetime.now(UTC).replace(tzinfo=None)
-    return bool(user and import_done(Rider(user), now))
+    if user is None:
+        return False
+    rider = Rider(user, has_clipper_rides=store.has_clipper_rides(user_id))
+    return import_done(rider, now) is not None
 
 
 def tell_import_done(user_id: str) -> Report:

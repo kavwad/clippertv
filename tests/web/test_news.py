@@ -6,7 +6,7 @@ from bs4 import BeautifulSoup
 
 from clippertv.data.db import Database
 from clippertv.derive.rebuild import rebuild
-from tests.web.test_dashboard_load import _client, env, rider  # noqa: F401
+from tests.web.test_dashboard_load import _client
 
 
 def _land(conn, *rides) -> None:
@@ -31,7 +31,7 @@ def _strip(client):
     return page.select_one("#news .news"), page
 
 
-def test_news_shows_until_dismissed(env, rider):  # noqa: F811
+def test_news_shows_until_dismissed(env, rider):
     store, conn, _db = env
     _land(conn, HISTORY)
     store.record_fetch_success(rider.id, datetime(2026, 12, 10, 13))
@@ -55,7 +55,7 @@ def test_news_shows_until_dismissed(env, rider):  # noqa: F811
     assert page.select(".ride-first")
 
 
-def test_a_first_import_brings_no_news(env, rider):  # noqa: F811
+def test_a_first_import_brings_no_news(env, rider):
     store, conn, _db = env
     _land(conn, HISTORY, SAMTRANS)
     client = _client(rider)

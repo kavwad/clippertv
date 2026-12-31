@@ -17,9 +17,9 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from clippertv import logs
 
-# A race link names a rider, and logs know riders only by user id. The one in an
-# email's unsubscribe link is a secret.
-_PRIVATE = re.compile(r"^/(race|email)/[^/]+")
+# A race link names a rider (logs know riders only by user id), and its code
+# starts a race. The token in an email's unsubscribe link is a secret.
+_PRIVATE = re.compile(r"^/(race|email)/.+")
 
 
 class RequestLogMiddleware:

@@ -12,21 +12,40 @@ import logging
 import random
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime, timedelta
+from typing import TYPE_CHECKING
 
 import requests
 
 from clippertv import logs
+from clippertv.config import LOCAL_TZ
+from clippertv.ingest.card_checks import (
+    Answer,
+    gaps,
+    has_rides,
+    load_checks,
+    record_answers,
+    windows,
+)
 from clippertv.ingest.clipper import (
+    ORDERS_START,
     ClipperAuthError,
     ClipperSession,
     ClipperUnavailable,
+    fetch_card_type,
+    iter_orders,
     iter_transactions,
     login,
     parse_csv,
+    parse_orders,
 )
-from clippertv.ingest.pipeline import StoreResult, store_rides
+from clippertv.ingest.pipeline import StoreResult, store_orders, store_rides
+
+if TYPE_CHECKING:
+    from clippertv.data.models import User
+    from clippertv.data.user_store import UserStore
 
 # A run reaches back at least ``days``, and further when the last successful
 # fetch is older, so a missed day (or week) backfills on its own. Capped so a
@@ -38,15 +57,46 @@ MAX_CATCHUP_DAYS = 65
 # earlier window is empty, and the start is fixed rather than rolling.
 HISTORY_START = date(2023, 1, 1)
 
-# Seconds (jittered) between one account's CSV chunks. A first import asks for
-# ~48 thirty-day chunks; spacing them keeps the load on Clipper gentle.
+# A first import that finds no rides at all isn't proof there are none: Clipper
+# can send nothing for every month, then have years of rides hours later (seen
+# 2026-12-29). So the whole history is asked for again on each run this many
+# days, then only on the weekly run, until a ride turns up. The first day's
+# extra tries are in first_import.py.
+EMPTY_HISTORY_DAYS = 14
+
+# Seconds (jittered) between one account's CSV chunks, to go easy on Clipper.
 CHUNK_SPACING_SECONDS = 2.0
+
+# A first import asks for about three months at a time (the newest month on its
+# own): 17 requests back to 2023, instead of 48 by the month. A rider with
+# 100 rides or more in three months takes a few more (clipper.ROW_CAP).
+FIRST_IMPORT_CHUNK_DAYS = 91
 
 # During a first import (newest month first), rebuild the derived tables after
 # these chunks and then every ``REBUILD_EVERY`` chunks, so the dashboard fills
 # in while the older months are still downloading. A rebuild takes seconds.
 EARLY_REBUILDS = (1, 3)
-REBUILD_EVERY = 6
+REBUILD_EVERY = 3
+
+# Stretches a first import may leave for later runs when Clipper fails them.
+MAX_SKIPPED = 3
+
+# After its regular fetch, a run asks for up to this many windows of history a
+# card has no answer for (card_checks.py), newest first: back to 2023 in 3 runs.
+GAP_WINDOWS = 6
+GAP_WINDOW_DAYS = 92
+# A card added this recently has its last three months asked for on every run
+# until Clipper sends a ride of its, then its whole history at once (up to this
+# many windows).
+NEW_CARD_DAYS = 14
+NEW_CARD_WINDOWS = 24
+# The whole run spends at most about this long on gaps, so a slow Clipper can't
+# keep the other riders' new rides, or the rebuild, from happening before Modal
+# ends the job (an hour).
+GAP_SECONDS = 900
+
+# Order history unread for this long while rides keep coming needs a look.
+ORDERS_STALE = timedelta(days=7)
 
 
 class _StoreFailed(Exception):
@@ -59,12 +109,16 @@ class _StoreFailed(Exception):
 REAUTH_AFTER_FAILURES = 3
 
 # After the first pass, accounts that failed on Clipper's side get one more
-# try this long after, so a short outage doesn't cost a day.
+# try this long after, so a short outage doesn't cost a day. Not when the first
+# pass took this long already: Clipper is timing out, and Modal's hour is limited.
 RETRY_AFTER_SECONDS = 120
+RETRY_WITHIN_SECONDS = 1200
 
 
 @dataclass
 class IngestionResult:
+    """How one account's fetch went, or one other step of a run (no ``user_id``)."""
+
     account: str
     new_rows: int
     error: str | None = None
@@ -80,13 +134,16 @@ class IngestionResult:
     # Operator and PASS names never stored before this run (see StoreResult).
     new_operators: list[str] = field(default_factory=list)
     new_passes: list[str] = field(default_factory=list)
+    new_orders: list[str] = field(default_factory=list)
 
     @property
     def first_sightings(self) -> list[str]:
         """'operator X' / 'pass Y' for each name seen for the first time."""
-        return [f"operator {o!r}" for o in self.new_operators] + [
-            f"pass {p!r}" for p in self.new_passes
-        ]
+        return (
+            [f"operator {o!r}" for o in self.new_operators]
+            + [f"pass {p!r}" for p in self.new_passes]
+            + [f"order {o!r}" for o in self.new_orders]
+        )
 
 
 def lookback_start(
@@ -107,6 +164,20 @@ def lookback_start(
         floor = today - timedelta(days=MAX_CATCHUP_DAYS) if capped else HISTORY_START
         start = min(start, max(catch_up, floor))
     return start
+
+
+def _history_still_empty(store, user, today: date, days: int) -> bool:
+    """Whether to ask for a fetched user's whole history again.
+
+    True while Clipper has never sent them a ride: daily at first, then only
+    on runs as long as the weekly one.
+    """
+    if user.last_fetched_at is None or user.news_from is None:
+        return False
+    recent = (today - user.news_from.date()).days <= EMPTY_HISTORY_DAYS
+    if not recent and days < MAX_CATCHUP_DAYS:
+        return False
+    return not store.has_clipper_rides(user.id)
 
 
 def _build_user_store():
@@ -278,7 +349,12 @@ def _run(
     if not users:
         return []
 
+    # Newest riders first: they're the ones waiting for history, and the time
+    # for that is limited (GAP_SECONDS).
+    users = sorted(users, key=lambda u: u.created_at, reverse=True)
     today = date.today()
+    began = time.monotonic()
+    gap_time = _GapTime(GAP_SECONDS)
     by_user: dict[str, IngestionResult] = {}
     for i, user in enumerate(users):
         if i and pause:
@@ -292,12 +368,14 @@ def _run(
             dry_run,
             chunk_pause=chunk_pause,
             whole_gap=whole_gap,
+            gap_time=gap_time,
         )
 
     # One more try for accounts Clipper or the network let down. A second
     # failure isn't counted again: one bad morning is one failure.
     retry = [u for u in users if by_user[u.id].retryable]
-    if retry and retry_after >= 0:
+    quick = time.monotonic() - began < RETRY_WITHIN_SECONDS
+    if retry and retry_after >= 0 and quick:
         logs.annotate(retried_user_ids=[u.id for u in retry])
         time.sleep(retry_after)
         for user in retry:
@@ -310,6 +388,7 @@ def _run(
                 count=False,
                 chunk_pause=chunk_pause,
                 whole_gap=whole_gap,
+                gap_time=gap_time,
             )
             # Keep the first outcome only if Clipper failed the same way
             # again; success, or a different kind of error (our parse, the
@@ -336,6 +415,7 @@ def _fetch_user(
     count: bool = True,
     chunk_pause: float = 0.0,
     whole_gap: bool = False,
+    gap_time: _GapTime,
 ) -> IngestionResult:
     """Log in as one user, download their recent rides and store them.
 
@@ -347,7 +427,7 @@ def _fetch_user(
         "ingest.user", user_id=user.id, attempt=1 if count else 2, dry_run=dry_run
     ) as ev:
         result = _fetch(
-            store, user, today, days, dry_run, count, chunk_pause, whole_gap
+            store, user, today, days, dry_run, count, chunk_pause, whole_gap, gap_time
         )
         ev.update(
             rows={"seen": result.seen_rows, "new": result.new_rows},
@@ -368,6 +448,7 @@ def _fetch(
     count: bool,
     chunk_pause: float,
     whole_gap: bool,
+    gap_time: _GapTime,
 ) -> IngestionResult:
     result = IngestionResult(account=user.id, new_rows=0, user_id=user.id)
 
@@ -388,7 +469,7 @@ def _fetch(
                     user.id, flag_reauth_at=REAUTH_AFTER_FAILURES if auth else None
                 )
             except Exception as e:
-                logs.annotate(record_failure_error=f"{type(e).__name__}: {e}")
+                logs.trouble("record_failure_error", e)
                 streak = 0
             logs.annotate(failure_streak=streak)
             result.transient = streak == 1
@@ -413,12 +494,14 @@ def _fetch(
     # The Clipper email stays out of logs and ingest_runs: they use the user id.
     email = creds["username"]
     result.account = email
-    first = user.last_fetched_at is None
+    still_empty = _history_still_empty(store, user, today, days)
+    first = user.last_fetched_at is None or still_empty
     start = lookback_start(
-        today, days, user.last_fetched_at, capped=not whole_gap
+        today, days, None if first else user.last_fetched_at, capped=not whole_gap
     ).isoformat()
     logs.annotate(
         first_import=first,
+        history_still_empty=still_empty,
         window={"start": start, "end": today.isoformat()},
         last_fetched_at=user.last_fetched_at,
     )
@@ -427,6 +510,27 @@ def _fetch(
     # first and rebuilds along the way, so a new user's dashboard fills in
     # from the present backwards while the rest downloads.
     stored = StoreResult()
+    answers: list[Answer] = []
+    skipped: list[str] = []
+    answered_since_skip = False
+
+    def keep(start: date, end: date, text: str) -> None:
+        nonlocal answered_since_skip
+        answered_since_skip = True
+        note(start, end, text)
+
+    def skip_failed(start: date, end: date, exc: Exception) -> bool:
+        # One stretch Clipper can't serve would otherwise stop a first import at
+        # the same place every time. It stays a gap, asked for from the next run
+        # on. Two in a row, or the newest month, means Clipper is down.
+        nonlocal answered_since_skip
+        if not first or not answered_since_skip or len(skipped) == MAX_SKIPPED:
+            return False
+        answered_since_skip = False
+        skipped.append(f"{start} to {end}: {logs.describe(exc)}")
+        return True
+
+    note = _answers_into(answers)
     session = ClipperSession()
     try:
         began = time.perf_counter()
@@ -434,8 +538,19 @@ def _fetch(
         logs.annotate(login_ms=round((time.perf_counter() - began) * 1000))
         if dry_run:
             return result
+        if session.cards is not None:
+            # Before any rides, so a card shows up even if none have come yet.
+            store.sync_listed_cards(user.id, session.cards)
         chunks = iter_transactions(
-            session, start, today.isoformat(), pause=chunk_pause, newest_first=first
+            session,
+            start,
+            today.isoformat(),
+            pause=chunk_pause,
+            newest_first=first,
+            chunk_days=FIRST_IMPORT_CHUNK_DAYS if first else 30,
+            on_answer=keep,
+            # Only if we'd know to come back for it.
+            skip_failed=skip_failed if session.cards else None,
         )
         for n, text in enumerate(chunks, start=1):
             if not still_connected():
@@ -444,28 +559,48 @@ def _fetch(
             try:
                 _add(stored, _store_downloads(store, user.id, [text]))
             except Exception as e:
-                raise _StoreFailed(f"{type(e).__name__}: {e}") from e
+                raise _StoreFailed(logs.describe(e)) from e
+            _record_answers(session, answers, today)
             result.seen_rows = stored.seen
             if first and (n in EARLY_REBUILDS or n % REBUILD_EVERY == 0):
                 _rebuild()
+        # What's left came back empty, so the check above hasn't run for it.
+        if answers and still_connected():
+            _record_answers(session, answers, today)
+        if skipped:
+            logs.annotate(skipped_windows=skipped)
+            logs.warn()
     except _StoreFailed as e:
         # A bad CSV or a database error fails this account, not the run.
         return failed(str(e), auth=None, exc=e.__cause__ or e)
     except ClipperAuthError as e:
         return failed(str(e), auth=True)
-    except (requests.RequestException, ClipperUnavailable) as e:
-        # Clipper or the network failed, not the credentials.
+    except ClipperUnavailable as e:
         return failed(str(e), auth=False)
+    except requests.RequestException as e:
+        # The network failed, not the credentials.
+        return failed(logs.describe(e), auth=False)
     except Exception as e:
-        return failed(f"{type(e).__name__}: {e}", auth=None, exc=e)
+        return failed(logs.describe(e), auth=None, exc=e)
 
     try:
         # Login, download and store succeeded: the data is current as of
         # now, and any reauth flag left by past failures is stale.
         store.record_fetch_success(user.id, datetime.now(UTC))
     except Exception as e:
-        return failed(f"{type(e).__name__}: {e}", auth=None, exc=e)
+        return failed(logs.describe(e), auth=None, exc=e)
 
+    if not first and not whole_gap and still_connected():
+        # Not when a rider is waiting on this run (whole_gap).
+        found = _fill_gaps(
+            store, user, session, today, days, chunk_pause, still_connected, gap_time
+        )
+        _add(stored, found)
+    if still_connected():
+        _read_card_types(store, user, session, again=days >= MAX_CATCHUP_DAYS)
+        result.new_orders = _read_orders(
+            store, user, session, today, days, chunk_pause, still_connected
+        )
     logs.annotate(updated_rows=stored.updated, cards=len(stored.accounts))
     result.new_rows = stored.new
     result.seen_rows = stored.seen
@@ -473,6 +608,222 @@ def _fetch(
     result.new_operators = stored.new_operators
     result.new_passes = stored.new_passes
     return result
+
+
+@dataclass
+class _GapTime:
+    """Seconds a run has left for filling gaps, over all its riders."""
+
+    left: float
+
+
+def _answers_into(answers: list[Answer]) -> Callable[[date, date, str], None]:
+    """An ``on_answer`` that keeps each window and the cards with rides in it."""
+
+    def keep(start: date, end: date, text: str) -> None:
+        try:
+            cards = frozenset(ride.account_number for ride in parse_csv(text))
+        except ValueError:
+            return  # storing it says what's wrong
+        answers.append(Answer(start, end, cards))
+
+    return keep
+
+
+def _last_full_day() -> date:
+    """Yesterday in the Bay Area: today's rides aren't all in yet."""
+    return datetime.now(LOCAL_TZ).date() - timedelta(days=1)
+
+
+def _record_answers(
+    session: ClipperSession, answers: list[Answer], today: date
+) -> None:
+    """Note which days Clipper just answered for, and empty the list.
+
+    Only once their rides are stored. The rides matter more than this note, so
+    a failure is logged and the days are simply asked for again.
+    """
+    from clippertv.data.db import get_database
+
+    accounts = [c.account_number for c in session.cards or ()]
+    if not accounts or not answers:
+        return
+    try:
+        record_answers(get_database(), accounts, answers, _last_full_day(), today)
+    except Exception as e:
+        logs.trouble("card_checks_error", e)
+    answers.clear()
+
+
+def _fill_gaps(
+    store: UserStore,
+    user: User,
+    session: ClipperSession,
+    today: date,
+    days: int,
+    pause: float,
+    still_connected: Callable[[], bool],
+    gap_time: _GapTime,
+) -> StoreResult:
+    """Ask for days a card has no answer for, or too few empty ones to believe.
+
+    The recent rides are already in, so a failure doesn't fail the fetch: what
+    wasn't answered is still a gap on the next run. One window failing doesn't
+    stop the others, or a range Clipper can't serve would block all before it.
+    Two in a row do: then it's Clipper, not the range.
+    """
+    from clippertv.data.db import get_database
+
+    found = StoreResult()
+    accounts = [c.account_number for c in session.cards or ()]
+    if not accounts:
+        return found
+    errors: list[str] = []
+    asked = failed_in_a_row = 0
+
+    def ask(start: date, end: date) -> bool:
+        """Download and store one window; False if there's no point going on."""
+        nonlocal asked, failed_in_a_row
+        if gap_time.left <= 0 or failed_in_a_row == 2:
+            return False
+        asked += 1
+        began = time.monotonic()
+        if pause:
+            time.sleep(random.uniform(pause / 2, pause * 1.5))
+        answers: list[Answer] = []
+        try:
+            for text in iter_transactions(
+                session,
+                start.isoformat(),
+                end.isoformat(),
+                pause=pause,
+                chunk_days=GAP_WINDOW_DAYS,
+                on_answer=_answers_into(answers),
+            ):
+                if not still_connected():
+                    return False
+                _add(found, _store_downloads(store, user.id, [text]))
+                _record_answers(session, answers, today)
+            if answers:  # empty ones, which the check above hasn't run for
+                if not still_connected():
+                    return False
+                _record_answers(session, answers, today)
+            failed_in_a_row = 0
+        except ClipperAuthError as e:
+            errors.append(logs.describe(e))
+            return False  # the session is gone: the rest would fail too
+        except Exception as e:
+            errors.append(logs.describe(e))
+            failed_in_a_row += 1
+        finally:
+            gap_time.left -= time.monotonic() - began
+        return True
+
+    through = _last_full_day()
+    limit = GAP_WINDOWS
+    try:
+        new = {
+            c.account_number
+            for c in store.get_user_clipper_cards(user.id, include_hidden=True)
+            if c.account_number in accounts
+            and (today - c.created_at.date()).days <= NEW_CARD_DAYS
+        }
+        checks = load_checks(get_database(), accounts)
+        if any(not has_rides(checks[account]) for account in new):
+            # Clipper can take hours or days to load a card just added.
+            if not ask(through - timedelta(days=GAP_WINDOW_DAYS - 1), through):
+                return found
+            checks = load_checks(get_database(), accounts)
+        if any(has_rides(checks[account]) for account in new):
+            limit = NEW_CARD_WINDOWS
+        missing = gaps(checks.values(), HISTORY_START, through, today)
+    except Exception as e:
+        logs.annotate(gaps={"errors": [*errors, logs.describe(e)]})
+        logs.warn()
+        return found
+    for start, end in windows(missing, GAP_WINDOW_DAYS, limit):
+        if not ask(start, end):
+            break
+    if errors:
+        logs.warn()
+    settled_in = user.news_from and (today - user.news_from.date()).days > 7
+    if errors and settled_in and days >= MAX_CATCHUP_DAYS:
+        # On the weekly run only: a stretch that keeps failing needs a look.
+        logs.error("ingest.gaps_unfilled", user_id=user.id, errors=errors)
+    if missing:
+        logs.annotate(
+            gaps={
+                "days": sum((end - start).days + 1 for start, end in missing),
+                "windows_asked": asked,
+                "new_rides": found.new,
+                "errors": errors,
+            }
+        )
+    return found
+
+
+def _read_card_types(
+    store: UserStore, user: User, session: ClipperSession, *, again: bool
+) -> None:
+    """Ask Clipper what type each card is, once; ``again`` re-reads them all,
+    since a card can change (a youth card's rider turns 19).
+
+    Nothing a rider sees waits on this, so a failure is only noted.
+    """
+    try:
+        listed = {c.account_number for c in session.cards or ()}
+        for card in store.get_user_clipper_cards(user.id, include_hidden=True):
+            if card.account_number not in listed or (card.card_type and not again):
+                continue
+            kind = fetch_card_type(session, card.account_number)
+            logs.incr("card_types.read" if kind else "card_types.unreadable")
+            if kind and kind != card.card_type:
+                store.set_card_type(card.id, kind)
+    except Exception as e:
+        logs.trouble("card_types_error", e)
+
+
+def _read_orders(
+    store: UserStore,
+    user: User,
+    session: ClipperSession,
+    today: date,
+    days: int,
+    pause: float,
+    still_connected: Callable[[], bool],
+) -> list[str]:
+    """Store what the rider bought since their orders were last read.
+
+    Returns passes and refunds never seen before. The rides are already in, so
+    a failure doesn't fail the fetch: the next run reaches back to the last
+    read. Only one that goes on for ``ORDERS_STALE`` is an error.
+    """
+    from clippertv.data.db import get_database
+
+    last = user.orders_fetched_at
+    start = ORDERS_START
+    if last is not None:
+        back = min(last.date() - timedelta(days=1), today - timedelta(days=days))
+        start = max(start, back)
+    sightings: list[str] = []
+    names = [c.nickname for c in session.cards or [] if c.nickname]
+    try:
+        for text in iter_orders(
+            session, start.isoformat(), today.isoformat(), pause=pause
+        ):
+            if not still_connected():
+                return sightings
+            stored = store_orders(get_database(), parse_orders(text), names)
+            logs.incr("orders.seen", stored.seen)
+            logs.incr("orders.new", stored.new)
+            sightings += stored.first_sightings
+        store.record_orders_fetched(user.id, datetime.now(UTC))
+    except Exception as e:
+        logs.trouble("orders_error", e)
+        now = datetime.now(UTC).replace(tzinfo=None)
+        if last is not None and now - last > ORDERS_STALE:
+            logs.error("ingest.orders_stale", e, user_id=user.id)
+    return sightings
 
 
 def ingest_files(paths: list[str]) -> list[IngestionResult]:
@@ -535,7 +886,7 @@ def _start_run(trigger: str, only: str | None) -> int | None:
             )
         return cur.lastrowid
     except Exception as e:
-        logs.annotate(run_log_error=f"{type(e).__name__}: {e}")
+        logs.trouble("run_log_error", e)
         return None
 
 
@@ -571,7 +922,7 @@ def _finish_run(
                 ],
             )
     except Exception as e:
-        logs.annotate(run_log_error=f"{type(e).__name__}: {e}")
+        logs.trouble("run_log_error", e)
 
 
 REBUILD_TRIES = 2
@@ -593,7 +944,7 @@ def _rebuild() -> IngestionResult | None:
             # The rebuild's own event has the traceback.
             if attempt + 1 == REBUILD_TRIES:
                 return IngestionResult(
-                    account="(rebuild)", new_rows=0, error=f"{type(e).__name__}: {e}"
+                    account="(rebuild)", new_rows=0, error=logs.describe(e)
                 )
             time.sleep(REBUILD_RETRY_SECONDS)
     return None

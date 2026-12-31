@@ -39,11 +39,14 @@ from clippertv.web.auth import all_cards, require_auth
 from clippertv.web.auth_routes import ACCESS_LOGOUT_PATH
 from clippertv.web.clipper_limit import LoginLimiter, get_login_limiter
 from clippertv.web.deps import get_db, get_user_store
-from clippertv.web.race_routes import race_url
+from clippertv.web.race_routes import own_race_url, race_url
 from clippertv.web.routes import catch_up_state, import_state
 from clippertv.web.templating import local_date, make_templates
 
-_TOO_MANY = "Please wait an hour and try again."
+_TOO_MANY = (
+    "ClipperTV has signed in to Clipper too many times in the past hour."
+    " Please try again in an hour."
+)
 
 router = APIRouter(prefix="/settings")
 templates = make_templates()
@@ -91,7 +94,7 @@ def settings_page(
 
 def _sharing_context(user: User, sharing: Sharing) -> dict:
     return {
-        "race_url": race_url(user.handle) if user.handle else None,
+        "race_url": own_race_url(user),
         "race_prefix": race_url("").split("://")[-1],
         "incoming": sharing.incoming,
         "outgoing": sharing.outgoing,
@@ -205,6 +208,18 @@ def turn_race_link_on(
     return _render_sharing(request, store, store.get_user_by_id(user.id) or user)
 
 
+@router.post("/sharing/names", response_class=HTMLResponse)
+def show_name(
+    request: Request,
+    shown: bool = Form(...),
+    user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
+):
+    """Show the rider's first name to friends' friends, or stop."""
+    store.set_name_shown(user.id, shown)
+    return _render_sharing(request, store, store.get_user_by_id(user.id) or user)
+
+
 @router.post("/sharing/{share_id}/accept", response_class=HTMLResponse)
 def accept(
     request: Request,
@@ -299,7 +314,7 @@ def connect_clipper(
     try:
         # The first import finds the cards itself, so a new rider only waits
         # for Clipper to check the password.
-        account_numbers = validate_and_discover(
+        found = validate_and_discover(
             clipper_email, clipper_password, user.last_fetched_at is not None
         )
     except ClipperUnavailable:
@@ -308,13 +323,18 @@ def connect_clipper(
             "Clipper isn't responding right now, so we couldn't check your"
             " account. Please try again in a few minutes.",
         )
-    if account_numbers is None:
+    if found is None:
         return _error_banner(request, "Clipper didn't accept that email and password.")
 
+    account_numbers = [c.account_number for c in found]
+    names = {c.account_number: c.nickname for c in found}
     another = _another_account(store, user, clipper_email, account_numbers)
+    if account_numbers and user.last_fetched_at and not another:
+        # Clipper had nothing for their first import, and now it does.
+        another = not store.has_clipper_rides(user.id)
     store.set_clipper_credentials(user.id, clipper_email, clipper_password)
     if account_numbers:
-        store.discover_and_sync_cards(user.id, account_numbers)
+        store.discover_and_sync_cards(user.id, account_numbers, names)
     if another:
         store.forget_last_fetch(user.id)
     if user.last_fetched_at is None or another:
@@ -446,14 +466,14 @@ def refresh_cards(
         return card_list(_TOO_MANY)
 
     try:
-        account_numbers = validate_and_discover(creds["username"], creds["password"])
+        found = validate_and_discover(creds["username"], creds["password"])
     except ClipperUnavailable:
         # Clipper's problem, not the password: don't flag a re-login.
         return card_list(
             "Clipper isn't responding right now. Please try again in a few minutes."
         )
 
-    if account_numbers is None:
+    if found is None:
         # Same rule as the daily import: one refused login can be Clipper's
         # doing, so ask for a reconnect only after several in a row.
         store.record_fetch_failure(user.id, flag_reauth_at=REAUTH_AFTER_FAILURES)
@@ -462,8 +482,12 @@ def refresh_cards(
             " update it below; otherwise try again later."
         )
 
-    if account_numbers:
-        store.discover_and_sync_cards(user.id, account_numbers)
+    if found:
+        store.discover_and_sync_cards(
+            user.id,
+            [c.account_number for c in found],
+            {c.account_number: c.nickname for c in found},
+        )
     return card_list()
 
 

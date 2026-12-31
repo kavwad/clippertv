@@ -180,3 +180,12 @@ def test_reach_counts_the_ferries_as_one_system():
     # Everywhere else they stay apart.
     assert {r.system for r in s.routes} == {"SF Bay Ferry", "Golden Gate Ferry"}
     assert [op for op, _ in s.system_totals] == ["SF Bay Ferry", "Golden Gate Ferry"]
+
+
+def test_a_ridden_line_gone_from_the_feed_still_counts():
+    def muni(route):
+        return row("Muni", route, None, None, "2025-12", 1, "2025-12-01T12:00:00")
+
+    (lines,) = summarize([muni("7"), muni("E"), muni("LBUS")]).collections
+    assert lines.ridden == {"7", "E"}
+    assert lines.total == len(system_lines("Muni")[1]) + 1

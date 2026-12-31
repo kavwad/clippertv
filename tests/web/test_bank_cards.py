@@ -3,20 +3,13 @@
 from datetime import UTC, datetime
 from unittest.mock import patch
 
-import libsql
 import pytest
 from fastapi.testclient import TestClient
 
-from clippertv.auth.crypto import CredentialEncryption
-from clippertv.data.db import Database
-from clippertv.data.migrate import migrate
 from clippertv.data.queries import QueryLayer
-from clippertv.data.user_store import UserStore
 from clippertv.derive.rebuild import rebuild
 from clippertv.ingest.bankcard import BankStoreResult
-from clippertv.web import auth as web_auth
-from clippertv.web.cf_access import HEADER_NAME, AccessVerifier
-from clippertv.web.deps import get_db, get_queries, get_user_store
+from clippertv.web.cf_access import HEADER_NAME
 from clippertv.web.main import app
 from clippertv.web.settings_routes import _upload_message
 
@@ -25,24 +18,6 @@ CSV = (
     '"N/A","$2.85","Muni","12/12/2026 23:14:28","200000003"\n'
     '"12/12/2026 17:42:40","$5.10","WETA","12/12/2026 17:12:38","200000002"\n'
 )
-
-
-@pytest.fixture
-def env(monkeypatch):
-    conn = libsql.connect(":memory:")
-    migrate(conn)
-    store = UserStore(
-        client=conn, crypto=CredentialEncryption(CredentialEncryption.generate_key())
-    )
-    db = Database(lambda: conn)
-    app.dependency_overrides[get_user_store] = lambda: store
-    app.dependency_overrides[get_queries] = lambda: QueryLayer(conn)
-    app.dependency_overrides[get_db] = lambda: db
-    monkeypatch.setattr(web_auth.EnvConfig, "CF_ACCESS_TEAM_DOMAIN", "t.example")
-    monkeypatch.setattr(web_auth.EnvConfig, "CF_ACCESS_AUD", "aud")
-    monkeypatch.setattr(AccessVerifier, "email_from_token", lambda _self, t: t)
-    yield store, db
-    app.dependency_overrides.clear()
 
 
 def _client(user) -> TestClient:
@@ -60,8 +35,8 @@ def _upload(client, text=CSV, **form):
 
 
 @patch("clippertv.web.settings_routes.request_rebuild")
-def test_uploading_to_a_new_card_stores_its_rides(rebuild_soon, env):
-    store, db = env
+def test_uploading_to_a_new_card_stores_its_rides(rebuild_soon, bank_env):
+    store, db = bank_env
     user = store.create_user("a@example.com")
     client = _client(user)
 
@@ -109,8 +84,8 @@ def test_an_upload_says_what_it_did(stored, said):
 
 
 @patch("clippertv.web.settings_routes.request_rebuild")
-def test_a_clipper_card_csv_is_explained_not_stored(_rebuild, env):
-    store, _db = env
+def test_a_clipper_card_csv_is_explained_not_stored(_rebuild, bank_env):
+    store, _db = bank_env
     user = store.create_user("a@example.com")
     r = _upload(
         _client(user),
@@ -122,16 +97,16 @@ def test_a_clipper_card_csv_is_explained_not_stored(_rebuild, env):
 
 
 @patch("clippertv.web.settings_routes.request_rebuild")
-def test_cannot_upload_to_someone_elses_card(_rebuild, env):
-    store, _db = env
+def test_cannot_upload_to_someone_elses_card(_rebuild, bank_env):
+    store, _db = bank_env
     alice = store.create_user("alice@example.com")
     bob = store.create_user("bob@example.com")
     card = store.create_bank_card(alice.id, "Visa")
     assert _upload(_client(bob), card_id=card.id).status_code == 404
 
 
-def test_the_dashboard_nudges_when_a_bank_card_is_due(env):
-    store, _db = env
+def test_the_dashboard_nudges_when_a_bank_card_is_due(bank_env):
+    store, _db = bank_env
     user = store.create_user("a@example.com")
     store.create_bank_card(user.id, "Amex")  # never uploaded
     # No Clipper account connected: the bank card alone opens the dashboard.
@@ -140,8 +115,8 @@ def test_the_dashboard_nudges_when_a_bank_card_is_due(env):
     assert "bank card rides for Amex!" in r.text
 
 
-def test_settings_explains_where_to_get_the_file(env):
-    store, _db = env
+def test_settings_explains_where_to_get_the_file(bank_env):
+    store, _db = bank_env
     user = store.create_user("a@example.com")
     r = _client(user).get("/settings")
     assert "clippercard.com/bankcardtriphistory" in r.text
@@ -149,8 +124,8 @@ def test_settings_explains_where_to_get_the_file(env):
     assert 'id="new-card-field">' in r.text
 
 
-def test_an_old_bank_upload_does_not_hold_back_the_date(env):
-    store, db = env
+def test_an_old_bank_upload_does_not_hold_back_the_date(bank_env):
+    store, db = bank_env
     user = store.create_user("a@example.com")
     store.discover_and_sync_cards(user.id, ["100"])
     card = store.create_bank_card(user.id, "Visa")
@@ -177,12 +152,12 @@ def test_an_old_bank_upload_does_not_hold_back_the_date(env):
     html = _client(user).get("/").text
     assert "Clipper rides through Dec 20" in html
     # The ride after the upload counts in the headline.
-    assert "<b data-countup>2</b> rides so far" in html
+    assert '<b data-count="rides">2</b> rides so far' in html
 
 
-def test_each_source_has_its_own_date(env):
+def test_each_source_has_its_own_date(bank_env):
     """An old bank upload is compared, dated and labelled on its own."""
-    store, db = env
+    store, db = bank_env
     user = store.create_user("a@example.com")
     store.discover_and_sync_cards(user.id, ["100"])
     card = store.create_bank_card(user.id, "Visa")
@@ -214,14 +189,14 @@ def test_each_source_has_its_own_date(env):
     html = _client(user).get("/").text
     # December: 2 Clipper and 1 Visa. November: Clipper to the 20th (1), Visa
     # to the 10th (1), not its ride on the 15th.
-    assert "<b data-countup>3</b> rides so far" in html
+    assert '<b data-count="rides">3</b> rides so far' in html
     assert ">1 vs. Nov</dd>" in html
     assert "<dt>Clipper card</dt><dd>Through Dec 20</dd>" in html
     assert "<dt>Visa</dt><dd>Updated Dec 10</dd>" in html
 
 
-def test_a_bank_card_only_rider_is_pointed_to_uploads(env):
-    store, _db = env
+def test_a_bank_card_only_rider_is_pointed_to_uploads(bank_env):
+    store, _db = bank_env
     user = store.create_user("a@example.com")
     store.create_bank_card(user.id, "Visa")
     r = _client(user).get("/", follow_redirects=False)
@@ -229,15 +204,15 @@ def test_a_bank_card_only_rider_is_pointed_to_uploads(env):
     assert "Rides you upload or forward show up here" in r.text
 
 
-def test_the_welcome_page_points_bank_card_riders_to_settings(env):
-    store, _db = env
+def test_the_welcome_page_points_bank_card_riders_to_settings(bank_env):
+    store, _db = bank_env
     user = store.create_user("a@example.com")
     r = _client(user).get("/")
     assert 'href="/settings#bank-cards"' in r.text
 
 
-def test_settings_lists_each_card_under_its_own_source(env):
-    store, _ = env
+def test_settings_lists_each_card_under_its_own_source(bank_env):
+    store, _ = bank_env
     user = store.create_user("a@example.com")
     store.discover_and_sync_cards(user.id, ["100000000002"])
     store.create_bank_card(user.id, "Visa 1234")
@@ -249,8 +224,8 @@ def test_settings_lists_each_card_under_its_own_source(env):
     assert html.count('value="Visa 1234"') == 1
 
 
-def test_settings_has_the_anchors_other_pages_link_to(env):
-    store, _ = env
+def test_settings_has_the_anchors_other_pages_link_to(bank_env):
+    store, _ = bank_env
     html = _client(store.create_user("a@example.com")).get("/settings").text
     for anchor in ("clipper-account", "bank-cards", "compare"):
         assert f'id="{anchor}"' in html

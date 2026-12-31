@@ -25,8 +25,8 @@ class Limit:
 
 LIMITS = (
     Limit(
-        "friends-10",
-        10,
+        "friends-25",
+        25,
         """
         SELECT MAX(n) FROM (
             SELECT COUNT(*) AS n FROM (
@@ -38,8 +38,9 @@ LIMITS = (
             ) GROUP BY u
         )
         """,
-        "Someone has this many friends. The Friends chart draws a line each and"
-        " gets hard to read around here: it needs a new design.",
+        "Someone has this many friends. The Race tab lists every one and draws a"
+        " line each: check that the standings aren't too long and the chart still"
+        " reads.",
     ),
     Limit(
         "riders-40",
@@ -50,8 +51,12 @@ LIMITS = (
         " people who left, or move sign-in.",
     ),
     Limit(
-        "ingest-minutes-30",
-        30,
+        # Was 30, spent on 2026-12-30: that run re-asked for everyone's history
+        # and read their orders for the first time. Up to 15 minutes of any run
+        # go to old history (GAP_SECONDS in service.py), so 40 means the rest of
+        # it has grown.
+        "ingest-minutes-40",
+        40,
         """
         SELECT (julianday(finished_at) - julianday(started_at)) * 1440
         FROM ingest_runs

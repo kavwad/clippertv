@@ -4,6 +4,7 @@ from datetime import date
 
 from clippertv.analytics.standings import (
     Racer,
+    all_time,
     headline_period,
     passes,
     standing,
@@ -169,3 +170,32 @@ def test_a_pass_waits_for_both_peoples_full_day():
     mine, theirs = _december((2, 1), (25, 6)), _december((3, 4))
     assert _pass(mine, theirs) is None
     assert _pass(mine, theirs, today=date(2026, 12, 26)) == (True, 25, 3)
+
+
+def _all_time(*racers):
+    months = ("2026-09", "2026-10", "2026-11", "2026-12")
+    return all_time(s for m in months if (s := standing(racers, m, TODAY)))
+
+
+def test_all_time_counts_finished_months_in_first():
+    me = _racer(
+        "Sam", {"2026-09": 5, "2026-10": 9, "2026-11": 9, "2026-12": 99}, me=True
+    )
+    maya = _racer("Maya", {"2026-09": 8, "2026-10": 9, "2026-11": 4})
+    # Theo's data starts in November: he isn't behind for the months before.
+    theo = _racer("Theo", {"2026-11": 7}, span=("2026-11", "2026-11"))
+    result = _all_time(me, maya, theo)
+    assert result.months == 2  # October was a tie; December isn't over
+    # Theo never led, so he isn't listed.
+    assert [(r.name, r.months) for r in result.leaders] == [("Sam", 2), ("Maya", 2)]
+
+
+def test_all_time_best_finish_is_the_latest():
+    me = _racer("Sam", {"2026-09": 5, "2026-10": 6, "2026-11": 1}, me=True)
+    maya = _racer("Maya", {"2026-09": 8, "2026-10": 9, "2026-11": 4})
+    theo = _racer("Theo", {"2026-09": 1, "2026-10": 1, "2026-11": 2})
+    result = _all_time(me, maya, theo)
+    assert result.months == 0
+    assert [(r.name, r.months) for r in result.leaders] == [("Maya", 3), ("Sam", 0)]
+    assert (result.best.place, result.best.period) == ("2nd", "2026-10")
+    assert _all_time(me) is None

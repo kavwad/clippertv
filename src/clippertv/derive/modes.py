@@ -20,6 +20,7 @@ FERRY = "Ferry"  # the three together, where they're counted as one
 OPERATORS = {
     "SF Muni": "Muni",
     "Muni": "Muni",
+    "SFMTA": "Muni",  # its agency, on a rare CSV row
     "Muni Bus": "Muni",
     "Muni Metro": "Muni",
     "Cable Car": "Muni",
@@ -96,6 +97,7 @@ SUBWAY_STATIONS = {
     "Embarcadero",
     "Embarcadero (Muni)",
     "Chinatown",
+    "Union Square",
     "Union Square/Market St",
     "Yerba Buena/Moscone",
     "4th & Brannan",
@@ -193,7 +195,46 @@ def csv_muni_route(start_location: str | None) -> str | None:
 # Operators whose rides have two ends (tap on, tap off) and no line.
 STATION_SYSTEMS = {"BART", "Caltrain", "SMART", *FERRIES}
 # Route codes that name no line (statements' catch-alls).
-NO_LINE = {"", "MTANONE", "NONE", "NBUS", "FERRY", "9999", "LOC"}
+NO_LINE = {"", "MTANONE", "NONE", "NBUS", "FERRY", "9999", "LOC", "LRV"}
+# Codes Clipper files a line under that aren't the line's own name.
+# Muni's come from its internal numbers: 59, 60 and 61 are the cable cars.
+# AC Transit publishes no list, so its codes were read off the rides: 301 is
+# tapped on the 1T's platforms, 105 and 106 charge the transbay fare to and from
+# Berkeley, 151 leaves from Rockridge and Downtown Berkeley. One-letter lines sit
+# at their letter's place (E is 105, F is 106), so 124 and 129 have longer names:
+# 124 runs on weekends too, which leaves only the NL, and 129 is tapped at weekday
+# rush hour, which fits the NX. Codes that could be more than one line (372, 51)
+# stay as they come.
+_LINE_CODES = {
+    ("Muni", "CC59"): "PM",
+    ("Muni", "CC60"): "PH",
+    ("Muni", "CC61"): "CA",
+    ("Muni", "15BH"): "15",
+    ("AC Transit", "105"): "E",
+    ("AC Transit", "106"): "F",
+    ("AC Transit", "124"): "NL",
+    ("AC Transit", "129"): "NX",
+    ("AC Transit", "151"): "51B",
+    ("AC Transit", "301"): "1T",
+}
+DUMBARTON = "Dumbarton Express"
+# AC Transit runs Dumbarton Express, and Clipper files its rides there: every
+# one charges the transbay fare, minutes from Union City BART or on a Palo Alto
+# day. The code doesn't say whether it was the DB or the DB1.
+_DUMBARTON_CODE = ("AC Transit", "137")
+# The 61 is Marin Transit's, at Marin Transit's fare; Golden Gate Transit, which
+# has run some of its buses, has no 61.
+_MARIN_61 = ("Golden Gate Transit", "61")
+
+
+def line_code(op: str, route: str | None) -> tuple[str, str | None]:
+    """(operator, line) a ride belongs under, from the ones Clipper gives."""
+    key = (op, (route or "").strip().upper())
+    if key == _DUMBARTON_CODE:
+        return DUMBARTON, None
+    if key == _MARIN_61:
+        return "Marin Transit", "61"
+    return op, _LINE_CODES.get(key, route)
 
 
 def csv_bus_route(op: str, start_location: str | None) -> str | None:

@@ -11,9 +11,10 @@ import csv
 import io
 import os
 import random
+import re
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
@@ -56,12 +57,15 @@ class ClipperSession(requests.Session):
     """A requests Session for clippercard.com that keeps the CSRF token.
 
     ``login()`` fills in ``csrf_token``; ``download_csv()`` sends it back.
+    It also fills in ``cards``, the ones listed on the page Clipper lands on
+    after signing in: None if that page couldn't be read.
     """
 
     def __init__(self) -> None:
         super().__init__()
         self.headers.update({"User-Agent": USER_AGENT})
         self.csrf_token: str | None = None
+        self.cards: list[AccountCard] | None = None
         # Ride out short blips: connection errors, timeouts, 429 and 5xx get
         # up to three more tries, 2/4/8 s apart (or Retry-After). POSTs too:
         # a login and a CSV request are safe to repeat. The last answer is
@@ -76,12 +80,24 @@ class ClipperSession(requests.Session):
         self.mount("https://", HTTPAdapter(max_retries=retry))
 
 
-_NA_VALUES = {"N/A", "NONE", ""}
-_DATE_FMT = "%m/%d/%Y %H:%M:%S"
+@dataclass(frozen=True)
+class AccountCard:
+    """A card in a Clipper account, and the name its rider gave it there."""
 
-# ---------------------------------------------------------------------------
-# CSV parsing
-# ---------------------------------------------------------------------------
+    account_number: str
+    nickname: str | None = None
+
+
+_NA_VALUES = {"N/A", "NONE", ""}
+# Clipper's order history is right from here on; asked for older months, it
+# sends orders from other dates and leaves amounts out (seen Dec 2026).
+ORDERS_START = date(2025, 12, 1)
+_DATE_FMT = "%m/%d/%Y %H:%M:%S"
+# A download holds at most this many rows. Asked for more, Clipper sends the
+# newest 100 and says nothing (checked against the live site, 2026-12-29).
+ROW_CAP = 100
+
+# --- CSV parsing -------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -124,30 +140,61 @@ def _fare(value: str | None) -> float | None:
     return float(value.replace("$", "").replace(",", ""))
 
 
+def _amount(value: str | None) -> float | None:
+    """An order's dollars, "($3.50)" or "-$3.50" being money back."""
+    text = _text(value)
+    if text is None:
+        return None
+    if text.startswith("(") and text.endswith(")"):
+        text = f"-{text[1:-1]}"
+    return _fare(text)
+
+
+_RIDE_COLUMNS = {
+    "ACCOUNT NUMBER",
+    "END DATE/TIME",
+    "END LOCATION",
+    "FARE",
+    "OPERATOR",
+    "PASS",
+    "START DATE/TIME",
+    "START LOCATION",
+    "TRIP ID",
+}
+
+
 def parse_csv(csv_content: str) -> list[CsvRide]:
     """Parse Clipper's ride-history CSV into one CsvRide per row.
 
     Values are kept as Clipper sent them: only blanks become None, dates
     become datetimes and "$2.85" becomes 2.85. Rows without a TRIP ID are
     skipped, since nothing could tell a re-sent row from a new one.
+
+    Raises ValueError for a file without the columns we know, or a start time
+    we can't read, so a changed format isn't taken for no rides.
     """
     if not csv_content or not csv_content.strip():
         return []
 
     rides = []
     # A UTF-8 byte-order mark would otherwise stick to the first header.
-    text = csv_content.removeprefix("\ufeff")
-    for row in csv.DictReader(io.StringIO(text)):
+    reader = csv.DictReader(io.StringIO(csv_content.removeprefix("\ufeff")))
+    if missing := _RIDE_COLUMNS - set(reader.fieldnames or ()):
+        raise ValueError(f"ride history has no {', '.join(sorted(missing))}")
+    for row in reader:
         trip_id = _text(row.get("TRIP ID"))
         account = _text(row.get("ACCOUNT NUMBER"))
         if not trip_id or not account:
             logs.incr("csv.rows_skipped")
             continue
+        start = _when(row["START DATE/TIME"])
+        if start is None and _text(row["START DATE/TIME"]):
+            raise ValueError("ride history has a START DATE/TIME we can't read")
         rides.append(
             CsvRide(
                 trip_id=trip_id,
                 account_number=account,
-                start_datetime=_when(row.get("START DATE/TIME")),
+                start_datetime=start,
                 end_datetime=_when(row.get("END DATE/TIME")),
                 start_location=_text(row.get("START LOCATION")),
                 end_location=_text(row.get("END LOCATION")),
@@ -159,9 +206,54 @@ def parse_csv(csv_content: str) -> list[CsvRide]:
     return rides
 
 
-# ---------------------------------------------------------------------------
-# Login and download
-# ---------------------------------------------------------------------------
+@dataclass(frozen=True)
+class Order:
+    """One row of Clipper's order-history CSV, without its payment columns."""
+
+    account_number: str
+    order_number: str
+    ordered_at: datetime
+    order_type: str
+    products: str
+    status: str
+    amount: float | None
+
+
+def parse_orders(csv_content: str) -> list[Order]:
+    """Parse Clipper's order-history CSV; rows with no card, order or date skipped.
+
+    Raises ValueError for a file without the columns we know, so a changed
+    format isn't taken for a history with nothing in it.
+    """
+    if not csv_content.strip():
+        return []
+    reader = csv.DictReader(io.StringIO(csv_content.removeprefix("\ufeff")))
+    needed = {"ACCOUNT NUMBER", "ORDER #", "DATE", "AMOUNT", "PRODUCTS"}
+    if missing := needed - set(reader.fieldnames or ()):
+        raise ValueError(f"order history has no {', '.join(sorted(missing))}")
+    orders = []
+    for row in reader:
+        account = _text(row["ACCOUNT NUMBER"])
+        number = _text(row["ORDER #"])
+        when = _when(row["DATE"])
+        if not account or not number or when is None:
+            logs.incr("orders.rows_skipped")
+            continue
+        orders.append(
+            Order(
+                account_number=account,
+                order_number=number,
+                ordered_at=when,
+                order_type=_text(row.get("ORDER TYPE")) or "",
+                products=_text(row["PRODUCTS"]) or "",
+                status=_text(row.get("ORDER STATUS")) or "",
+                amount=_amount(row["AMOUNT"]),
+            )
+        )
+    return orders
+
+
+# --- Login and download ------------------------------------------------------
 
 
 def find_csrf_token(html_text: str) -> str:
@@ -217,7 +309,60 @@ def login(session: ClipperSession, email: str, password: str) -> ClipperSession:
         raise ClipperAuthError("Clipper didn't accept that email and password")
 
     session.csrf_token = find_csrf_token(resp2.text)
+    session.cards = parse_cards(resp2.text)
+    logs.annotate(
+        cards_listed=None if session.cards is None else len(session.cards),
+    )
     return session
+
+
+_CARD_ID = re.compile(r"^card-\d+$")
+# The page prints the end of the card's number after its name: "Work (1234)".
+_NUMBER_END = re.compile(r"\s*\(\s*\d+\s*\)\s*$")
+
+
+def parse_cards(html_text: str) -> list[AccountCard] | None:
+    """The cards on Clipper's signed-in page, or None if it can't be read.
+
+    Each is a ``#card-<account number>`` inside ``#all-cards``, checked against
+    the live site in Dec 2026. An empty list means the page has room for cards
+    and nothing that looks like one, so "no card" is never said of a page
+    whose layout changed.
+    """
+    every = BeautifulSoup(html_text, "html.parser").find(id="all-cards")
+    if every is None:
+        return None
+    cards = []
+    for box in every.find_all(id=_CARD_ID):
+        name = box.select_one(".nickname-txt")
+        text = name.get_text(" ", strip=True) if name else ""
+        text = _NUMBER_END.sub("", " ".join(text.split()))[:50]
+        # A card with no name of its own may show its number there.
+        named = text and not re.search(r"\d{4}", text)
+        cards.append(
+            AccountCard(str(box["id"]).removeprefix("card-"), text if named else None)
+        )
+    if not cards and every.select_one("[id^=card], .nickname-txt"):
+        return None
+    return cards
+
+
+def fetch_card_type(session: ClipperSession, account_number: str) -> str | None:
+    """A card's type on its own page ("Adult", "Senior"); None if it has none."""
+    resp = session.post(
+        f"{HOST}/view-card-details",
+        data={"_csrf": session.csrf_token, "transitAccount": account_number},
+        headers={"Referer": f"{HOST}/dashboard"},
+        timeout=30,
+    )
+    if resp.status_code != 200:
+        raise ClipperUnavailable(f"Could not get card page: {resp.status_code}")
+    page = BeautifulSoup(resp.text, "html.parser")
+    for label in page.find_all("dt"):
+        if label.get_text(strip=True).rstrip(":").casefold() == "card type":
+            value = label.find_next_sibling("dd")
+            return (value.get_text(" ", strip=True)[:50] or None) if value else None
+    return None
 
 
 _BAD_LOGIN_TEXT = "does not match our records"
@@ -238,13 +383,13 @@ def _is_login_page(html_text: str) -> bool:
 
 def validate_and_discover(
     email: str, password: str, discover: bool = True
-) -> list[str] | None:
-    """Validate Clipper credentials and discover associated card account numbers.
+) -> list[AccountCard] | None:
+    """Validate Clipper credentials and find the account's cards.
 
-    Tries a 7-day window first, then 30 days if no cards found. Without
-    ``discover`` it only checks the login, which takes about half as long, and
-    returns an empty list.
-    Returns account_number list on success, or None if Clipper turned the
+    The page Clipper shows after signing in lists them. If it can't be read,
+    or lists none, the last 7 days of rides are searched for cards, then 30.
+    Without ``discover`` that search is skipped, which takes half as long.
+    Returns the cards found, or None if Clipper turned the
     login away (ClipperAuthError). Raises ClipperUnavailable when Clipper
     itself refuses or fails, so callers can say "try later" instead of "wrong
     password" or "no cards". Any other error propagates.
@@ -257,10 +402,10 @@ def validate_and_discover(
         return None
     except requests.RequestException as e:
         # No usable answer from Clipper, so this says nothing about the password.
-        raise ClipperUnavailable(f"Could not reach Clipper: {e}") from e
+        raise ClipperUnavailable(f"Could not reach Clipper: {logs.describe(e)}") from e
 
-    if not discover:
-        return []
+    if session.cards or not discover:
+        return session.cards or []
 
     today = date.today()
 
@@ -276,16 +421,23 @@ def validate_and_discover(
             # credentials and let the daily import find the cards later.
             return []
         except requests.RequestException as e:
-            raise ClipperUnavailable(f"Could not reach Clipper: {e}") from e
+            raise ClipperUnavailable(
+                f"Could not reach Clipper: {logs.describe(e)}"
+            ) from e
 
         if not csv_content:
             continue
 
-        rides = parse_csv(csv_content)
+        try:
+            rides = parse_csv(csv_content)
+        except ValueError as e:
+            # The login worked, so keep it; the import reports a changed file.
+            logs.trouble("card_search_error", e)
+            return []
         if not rides:
             continue
 
-        return sorted({r.account_number for r in rides})
+        return [AccountCard(a) for a in sorted({r.account_number for r in rides})]
 
     return []
 
@@ -298,8 +450,17 @@ def format_clip_date(date_str: str) -> str:
     return f"{dt.strftime('%B')} {dt.day}, {dt.year}"
 
 
-def download_csv(session: ClipperSession, start_date: str, end_date: str) -> str:
-    """Download transaction history as CSV from the Clipper API.
+def _shape(resp: requests.Response) -> str:
+    """What kind of answer came, for an error message: never its text, which could
+    be a page with the rider's name or cards on it."""
+    kind = resp.headers.get("Content-Type", "").partition(";")[0] or "no type"
+    return f"It sent {kind}, {len(resp.text)} characters."
+
+
+def download_csv(
+    session: ClipperSession, start_date: str, end_date: str, *, history: str = "trip"
+) -> str:
+    """Download ride history, or ("order") order history, from the Clipper API.
 
     Args:
         session: Authenticated requests Session.
@@ -323,7 +484,7 @@ def download_csv(session: ClipperSession, start_date: str, end_date: str) -> str
         "Content-Type": "application/json;charset=UTF-8",
         "Accept": "*/*",
         "X-CSRF-TOKEN": csrf_token,
-        "Referer": f"{HOST}/tripHistory",
+        "Referer": f"{HOST}/{history}History",
         "Origin": HOST,
     }
 
@@ -338,7 +499,7 @@ def download_csv(session: ClipperSession, start_date: str, end_date: str) -> str
     attempts = 3
     for attempt in range(attempts):
         resp = session.post(
-            f"{HOST}/download-trip-history/CSV",
+            f"{HOST}/download-{history}-history/CSV",
             json=payload,
             headers=headers,
             timeout=(10, 90),
@@ -354,7 +515,6 @@ def download_csv(session: ClipperSession, start_date: str, end_date: str) -> str
     if is_transient_404:
         raise ClipperUnavailable(
             "CSV download endpoint returned Clipper's 50x page as a 404."
-            f" Response: {resp.text[:200]}"
         )
     if resp.status_code == 404:
         # A known Clipper server fault, not a refused login: the session was
@@ -362,39 +522,62 @@ def download_csv(session: ClipperSession, start_date: str, end_date: str) -> str
         # the "reconnect Clipper" banner up after a bad Clipper day.
         raise ClipperUnavailable(
             "CSV download endpoint returned 404."
-            " This is a known Clipper server issue."
-            f" Response: {resp.text[:200]}"
+            f" This is a known Clipper server issue. {_shape(resp)}"
         )
     if resp.status_code >= 500:
         raise ClipperUnavailable(
-            f"CSV download failed: {resp.status_code} - {resp.text[:200]}"
+            f"CSV download failed: {resp.status_code}. {_shape(resp)}"
         )
     if resp.status_code != 200:
         # Other 4xx after login may mean the session or credentials were
         # refused, so leave it to the caller to treat as a re-login case.
         raise ClipperAuthError(
-            f"CSV download failed: {resp.status_code} - {resp.text[:200]}"
+            f"CSV download failed: {resp.status_code}. {_shape(resp)}"
         )
+
+    if resp.text.lstrip("\ufeff \t\r\n").startswith("<"):
+        raise ClipperUnavailable("Clipper sent a web page instead of a CSV")
 
     if not resp.text:
         # Clipper answers a window with no rides with an empty 200, no header:
         # before 2023, before the account existed, or a month off transit. A
         # first import that took this for an outage stopped at the month
         # before a rider's first ride and never finished.
-        logs.incr("clipper.empty_chunks")
+        logs.incr(
+            "clipper.empty_chunks" if history == "trip" else "orders.empty_chunks"
+        )
     return resp.text
 
 
-def _monthly_chunks(start_date: str, end_date: str) -> list[tuple[str, str]]:
-    """Split a date range into monthly chunks of at most 30 days."""
+def _chunks(start_date: str, end_date: str, days: int = 30) -> list[tuple[str, str]]:
+    """Split a date range into chunks of ``days`` days (and one more), oldest first.
+
+    With chunks longer than a month, the newest month is still one of its own,
+    so the rides a new rider sees first come quickly.
+    """
+    if days > 30:
+        newest = date.fromisoformat(end_date) - timedelta(days=30)
+        if newest > date.fromisoformat(start_date):
+            before = (newest - timedelta(days=1)).isoformat()
+            older = _even_chunks(start_date, before, days)
+            return [*older, (newest.isoformat(), end_date)]
+    return _even_chunks(start_date, end_date, days)
+
+
+def _even_chunks(start_date: str, end_date: str, days: int) -> list[tuple[str, str]]:
     start = date.fromisoformat(start_date)
     end = date.fromisoformat(end_date)
     chunks = []
-    while start < end:
-        chunk_end = min(start + timedelta(days=30), end)
+    while start <= end:
+        chunk_end = min(start + timedelta(days=days), end)
         chunks.append((start.isoformat(), chunk_end.isoformat()))
         start = chunk_end + timedelta(days=1)
     return chunks
+
+
+def _row_count(csv_text: str) -> int:
+    """Rows in a CSV text, not counting its header."""
+    return max(0, sum(1 for row in csv.reader(io.StringIO(csv_text)) if row) - 1)
 
 
 def iter_transactions(
@@ -404,25 +587,70 @@ def iter_transactions(
     *,
     pause: float = 0.0,
     newest_first: bool = False,
+    chunk_days: int = 30,
+    history: str = "trip",
+    on_answer: Callable[[date, date, str], None] | None = None,
+    skip_failed: Callable[[date, date, Exception], bool] | None = None,
 ) -> Iterator[str]:
-    """Download ride history between two dates, one CSV text per chunk.
+    """Download ride (or order) history between two dates, one CSV text per chunk.
 
-    Ranges longer than 30 days are asked for in monthly chunks, since Clipper
-    times out on long ones, with ``pause`` seconds (jittered) between chunks.
+    Ranges longer than ``chunk_days`` are asked for in chunks that long, with
+    ``pause`` seconds (jittered) between them.
     ``newest_first`` asks for the latest month first, so a caller storing as
     it goes has the recent rides early. Each chunk keeps its own header;
     chunks with no text are skipped, and nothing is written to disk.
+
+    A chunk that comes back full (``ROW_CAP``) may be missing its oldest rows,
+    so its two halves are asked for instead, and theirs if they're full too.
+
+    ``on_answer`` is told each window's first and last day and its text,
+    empty ones included, before the text is yielded. ``skip_failed`` is asked
+    whether to go on without a window Clipper or the network failed.
     """
-    chunks = _monthly_chunks(start_date, end_date)
     if newest_first:
-        chunks.reverse()
-    for i, (chunk_start, chunk_end) in enumerate(chunks):
-        if i and pause:
+        chunks = _chunks(start_date, end_date, chunk_days)
+    else:
+        chunks = _even_chunks(start_date, end_date, chunk_days)
+        chunks.reverse()  # taken from the end of the list
+    asked = False
+    while chunks:
+        chunk_start, chunk_end = chunks.pop()
+        if asked and pause:
             time.sleep(random.uniform(pause / 2, pause * 1.5))
-        logs.incr("clipper.chunks")
-        text = download_csv(session, chunk_start, chunk_end)
+        asked = True
+        logs.incr("clipper.chunks" if history == "trip" else "orders.chunks")
+        try:
+            text = download_csv(session, chunk_start, chunk_end, history=history)
+        except (ClipperUnavailable, requests.RequestException) as e:
+            window = (date.fromisoformat(chunk_start), date.fromisoformat(chunk_end))
+            if skip_failed and skip_failed(*window, e):
+                continue
+            raise
+        if _row_count(text) >= ROW_CAP:
+            if chunk_start < chunk_end:
+                logs.incr("clipper.chunks_split")
+                first, last = map(date.fromisoformat, (chunk_start, chunk_end))
+                middle = first + (last - first) // 2
+                older = (chunk_start, middle.isoformat())
+                newer = ((middle + timedelta(days=1)).isoformat(), chunk_end)
+                chunks += [older, newer] if newest_first else [newer, older]
+                continue
+            logs.error("clipper.day_full", history=history, day=chunk_start)
+        if on_answer:
+            on_answer(
+                date.fromisoformat(chunk_start), date.fromisoformat(chunk_end), text
+            )
         if text:
             yield text
+
+
+def iter_orders(
+    session: ClipperSession, start_date: str, end_date: str, *, pause: float = 0.0
+) -> Iterator[str]:
+    """Order history between two dates, one CSV text per chunk, oldest first."""
+    return iter_transactions(
+        session, start_date, end_date, pause=pause, history="order"
+    )
 
 
 def download_transactions(
@@ -432,9 +660,7 @@ def download_transactions(
     return list(iter_transactions(session, start_date, end_date, pause=pause))
 
 
-# ---------------------------------------------------------------------------
-# CLI: download only (ingesting goes through clippertv-ingest)
-# ---------------------------------------------------------------------------
+# --- CLI: download only (ingesting goes through clippertv-ingest) ------------
 
 
 def main(argv: list[str] | None = None) -> int:

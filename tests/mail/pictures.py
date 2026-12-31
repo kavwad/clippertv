@@ -56,6 +56,7 @@ def emails() -> dict[str, str]:
     w.store.mark_import_seen(locked.id, utc(JAN_3, 5))
     w.store.set_needs_reauth(locked.id, True)
     r = Replay(w)
+    w.store.join_race(w.rider("Max", imported=False), new)
     r.ask(w.rider("Zoë", imported=False), locked, utc(JAN_3, 7))
     r.emails(utc(JAN_3, 8))
     r.emails(utc(JAN_3 + timedelta(days=1), 8))
@@ -68,6 +69,7 @@ def emails() -> dict[str, str]:
         "import-failed": stuck,
     }
     found = {name: r.to(rider)[0].message.html for name, rider in who.items()}
+    found["joined"] = r.to(new)[1].message.html
     found["password"], found["race"] = (m.message.html for m in r.to(locked)[:2])
 
     w = World(date(2026, 12, 3))

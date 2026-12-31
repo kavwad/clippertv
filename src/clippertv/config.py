@@ -24,9 +24,9 @@ def _hash_color(name: str) -> str:
     return _hsl_to_hex(hue, saturation, lightness)
 
 
-def _hsl_to_hex(h: int, s: int, l: int) -> str:  # noqa: E741
+def _hsl_to_hex(h: int, saturation: int, lightness: int) -> str:
     """Convert HSL (0-360, 0-100, 0-100) to hex color string."""
-    s_f, l_f = s / 100, l / 100
+    s_f, l_f = saturation / 100, lightness / 100
     c = (1 - abs(2 * l_f - 1)) * s_f
     x = c * (1 - abs((h / 60) % 2 - 1))
     m = l_f - c / 2

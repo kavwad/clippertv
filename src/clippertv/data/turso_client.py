@@ -31,4 +31,5 @@ def connect() -> Any:
         )
 
     # Connect directly to remote (simpler, no cache issues)
-    return libsql.connect(db_url, auth_token=auth_token)  # ty: ignore[missing-attribute]
+    # libsql is a compiled module that ships no types.
+    return libsql.connect(db_url, auth_token=auth_token)  # ty: ignore[missing-attribute] no types

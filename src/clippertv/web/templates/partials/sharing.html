@@ -5,7 +5,7 @@
     <div class="list-row">
         <div class="list-row-main">
             <strong>{{ view.other_label }}</strong>
-            <span class="list-row-sub">{{ view.other_email }}</span>
+            {% if view.other_email %}<span class="list-row-sub">{{ view.other_email }}</span>{% endif %}
         </div>
         <div class="list-row-actions">
             <button class="button button-small"
@@ -28,7 +28,7 @@
     <form class="share-invite-form race-link-form{% if handle_error %} is-editing{% endif %}"
           hx-post="/settings/sharing/link"
           hx-target="#sharing" hx-swap="outerHTML"
-          hx-confirm="Your current link will stop working. Continue?">
+          hx-confirm="Change your link? The current one will stop working.">
         <label class="race-link-field">
             <span>{{ race_prefix }}</span>
             <input type="text" name="handle" maxlength="30" aria-label="Link name" required
@@ -46,13 +46,19 @@
     <button type="button" class="button-text race-link-off"
             hx-post="/settings/sharing/link/off"
             hx-target="#sharing" hx-swap="outerHTML"
-            hx-confirm="Turn off your link? Friends you've added will stay.">Turn off link</button>
+            hx-confirm="Turn off your link? Nobody new can use it to race you. Friends you've added will stay.">Turn off link</button>
     {% else %}
     <p class="text-muted">Your link is off.</p>
     <button type="button" class="button button-secondary"
             hx-post="/settings/sharing/link/on"
             hx-target="#sharing" hx-swap="outerHTML">Turn on link</button>
     {% endif %}
+
+    <h3 class="subhead">Friends of friends</h3>
+    <p class="text-muted">{% if user.name_shown %}Friends of friends can find you by first name and ask to race. You can find them on the Race tab.{% else %}Let friends of friends find you by first name and ask to race. You'll be able to find them too.{% endif %}</p>
+    <button type="button" class="button button-secondary names-switch" hx-post="/settings/sharing/names"
+            hx-vals='{"shown": {{ "false" if user.name_shown else "true" }}}'
+            hx-target="#sharing" hx-swap="outerHTML">{{ "Turn off" if user.name_shown else "Turn on" }}</button>
 
     {% if links %}
     <h3 class="subhead">Friends</h3>
@@ -79,7 +85,7 @@
         </div>
         <button class="button-text danger"
                 hx-post="/settings/sharing/{{ view.share.id }}/remove"
-                hx-target="#sharing" hx-swap="outerHTML">Cancel</button>
+                hx-target="#sharing" hx-swap="outerHTML">Cancel request</button>
     </div>
     {% endfor %}
     {% endif %}

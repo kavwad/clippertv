@@ -9,12 +9,13 @@ from clippertv.data.db import Database
 from clippertv.mail.store import ensure_token, set_switch, settings_by_token
 from clippertv.web.cf_access import HEADER_NAME
 from clippertv.web.main import app
-from clippertv.web.settings_routes import EnvConfig
 from tests.scenarios import Scenario, World, world
 
 
 def _seed(w: World):
-    return w.rider()
+    user = w.rider()
+    w.ride(user, date(2026, 12, 20))
+    return user
 
 
 @pytest.fixture
@@ -104,17 +105,11 @@ def _seen(db: Database, user) -> str | None:
     return row.fetchone()[0]
 
 
-def test_only_someone_looking_has_seen_their_import(
-    user, db, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_only_someone_looking_has_seen_their_import(user, db) -> None:
     client = TestClient(app, headers={HEADER_NAME: user.email})
     client.get("/api/freshness?away=1")  # open, but nobody has touched it
     client.get("/")  # the open page fetching itself again
     assert _seen(db, user) is None
-    monkeypatch.setattr(EnvConfig, "PREVIEW", True)
-    client.get("/api/freshness")  # the preview can't write
-    assert _seen(db, user) is None
-    monkeypatch.setattr(EnvConfig, "PREVIEW", False)
     client.get("/api/freshness")
     seen = _seen(db, user)
     assert seen
@@ -133,4 +128,12 @@ def test_nothing_is_written_while_the_import_runs(user, db) -> None:
     db.execute("UPDATE users SET last_fetched_at = NULL, import_done_at = NULL")
     client = TestClient(app, headers={HEADER_NAME: user.email})
     client.get("/api/freshness")
+    assert _seen(db, user) is None
+
+
+def test_an_empty_dashboard_isnt_the_import_seen(user, db) -> None:
+    """Clipper can send the rides hours later, and they'll want to hear of it."""
+    db.execute("DELETE FROM raw_csv")
+    client = TestClient(app, headers={HEADER_NAME: user.email})
+    client.get("/", headers={"Sec-Fetch-Mode": "navigate"})
     assert _seen(db, user) is None

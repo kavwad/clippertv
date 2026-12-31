@@ -93,6 +93,7 @@ class FareTable:
             dates.sort()
 
     def price(self, from_id: str | None, to_id: str | None, day: date) -> float | None:
+        """The published adult fare that day; None if the pair had none then."""
         if from_id is None or to_id is None:
             return None
         history = self._by_pair.get((from_id, to_id))

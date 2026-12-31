@@ -818,8 +818,13 @@ def bridge() -> str:
     # Towers: two legs and stacked X bracing.
     for s in TOWERS:
         x, k = bridge_x(s), scale(s)
-        y = lambda h, s=s: bridge_y(s, h)  # noqa: E731
-        half = lambda h, k=k: (15 - 4.5 * h) * k  # noqa: E731
+
+        def y(h, s=s):
+            return bridge_y(s, h)
+
+        def half(h, k=k):
+            return (15 - 4.5 * h) * k
+
         levels = [0.02, 0.31, 0.40, 0.56, 0.71, 0.85, 0.98]
         a.line(
             "bridge",

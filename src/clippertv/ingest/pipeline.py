@@ -1,4 +1,4 @@
-"""Store Clipper's ride-history CSV exactly as delivered.
+"""Store Clipper's ride-history and order-history CSVs as delivered.
 
 Each row is upserted into ``raw_csv`` on its TRIP ID: a new trip is inserted,
 and a trip Clipper sends again with a corrected fare or exit is updated.
@@ -8,13 +8,14 @@ are rebuilt from the raw ones.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
 from clippertv.data.db import Database, insert_rows
-from clippertv.ingest.clipper import CsvRide
+from clippertv.derive.passes import is_sale, unfamiliar
+from clippertv.ingest.clipper import CsvRide, Order
 
 _COLUMNS = (
     "trip_id",
@@ -77,13 +78,15 @@ def _existing(db: Database, trip_ids: Sequence[str]) -> dict[str, tuple[Any, ...
     return found
 
 
-def _unseen(db: Database, column: str, values: set[str]) -> list[str]:
+def _unseen(
+    db: Database, column: str, values: set[str], table: str = "raw_csv"
+) -> list[str]:
     """Which of ``values`` no stored row has in ``column`` yet."""
     if not values:
         return []
     marks = ", ".join("?" * len(values))
     rows = db.execute(
-        f"SELECT DISTINCT {column} FROM raw_csv WHERE {column} IN ({marks})",
+        f"SELECT DISTINCT {column} FROM {table} WHERE {column} IN ({marks})",
         sorted(values),
     ).fetchall()
     return sorted(values - {row[0] for row in rows})
@@ -148,3 +151,88 @@ def store_rides(db: Database, rides: Sequence[CsvRide]) -> StoreResult:
         new_operators=new_operators,
         new_passes=new_passes,
     )
+
+
+_ORDER_KEY = ("account_number", "order_number", "ordered_at", "order_type", "products")
+_ORDER_COLUMNS = (*_ORDER_KEY, "order_status", "amount")
+
+
+@dataclass
+class OrdersResult:
+    seen: int = 0
+    new: int = 0
+    # Products that aren't cash, and kinds of refund, never stored before:
+    # worth a person's look, since their names decide what counts as spending.
+    first_sightings: list[str] = field(default_factory=list)
+
+
+def store_orders(
+    db: Database, orders: Sequence[Order], card_names: Collection[str] = ()
+) -> OrdersResult:
+    """Upsert orders into raw_orders; only new and changed rows are written.
+
+    ``card_names`` are the account's card nicknames: an order for a new card
+    lists its name among the products.
+    """
+    if not orders:
+        return OrdersResult()
+    latest = {
+        row[:5]: row
+        for row in (
+            (
+                o.account_number,
+                o.order_number,
+                o.ordered_at.isoformat(),
+                o.order_type,
+                o.products,
+                o.status,
+                o.amount,
+            )
+            for o in orders
+        )
+    }
+    accounts = sorted({key[0] for key in latest})
+    now = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
+    marks = ", ".join("?" * len(accounts))
+    with db.transaction():
+        stored = {
+            tuple(row[:5]): tuple(row)
+            for row in db.execute(
+                f"SELECT {', '.join(_ORDER_COLUMNS)} FROM raw_orders"
+                f" WHERE account_number IN ({marks})",
+                accounts,
+            ).fetchall()
+        }
+        new = [row for key, row in latest.items() if key not in stored]
+        products = _unseen(
+            db,
+            "products",
+            {
+                row[4]
+                for row in new
+                if is_sale(row[3]) and unfamiliar(row[4], card_names)
+            },
+            "raw_orders",
+        )
+        refunds = _unseen(
+            db,
+            "order_type",
+            {row[3] for row in new if "refund" in row[3].casefold()},
+            "raw_orders",
+        )
+        insert_rows(
+            db,
+            "raw_orders",
+            (*_ORDER_COLUMNS, "first_seen", "last_changed"),
+            [(*row, now, now) for row in new],
+        )
+        where = " AND ".join(f"{c} = ?" for c in _ORDER_KEY)
+        for key, row in latest.items():
+            if key in stored and stored[key] != row:
+                db.execute(
+                    "UPDATE raw_orders SET order_status = ?, amount = ?,"
+                    f" last_changed = ? WHERE {where}",
+                    [*row[5:], now, *key],
+                )
+    sightings = sorted({unfamiliar(p, card_names) or p for p in products})
+    return OrdersResult(len(latest), len(new), [*sightings, *refunds])

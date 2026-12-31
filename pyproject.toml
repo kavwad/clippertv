@@ -10,10 +10,10 @@ dependencies = [
     "pyjwt>=2.15.1",
     "cryptography>=51.0.1",
     "python-dotenv>=1.2.4",
-    "fastapi>=0.168.3",
+    "fastapi>=0.168.4",
     "jinja2>=3.1.0",
     "uvicorn>=0.58.0",
-    "python-multipart>=0.0.36",
+    "python-multipart>=0.0.37",
     "tzdata>=2026.6",
     "resvg-py>=0.6.0",
     "boto3>=1.45.8",
@@ -51,6 +51,7 @@ dev = [
     "httpx>=0.29.0",
     "modal>=1.7.1",
     "pytest>=9.2.0",
+    "pytest-xdist>=3.9.0",
     "ruff>=0.17.8",
     "ty>=1.5.0",
 ]
@@ -61,7 +62,12 @@ target-version = "py313"
 line-length = 88
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "SIM"]
+select = [
+    "E", "F", "I", "UP", "B", "SIM",
+    "ERA001",            # code in comments
+    "PGH003", "PGH004",  # a suppression that names no rule
+    "RUF100",            # a noqa that silences nothing
+]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/ingest/test_clipper.py" = ["E501"]

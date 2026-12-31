@@ -175,7 +175,7 @@ def test_the_dashboard_shares_the_race_link(store):
         "Send Copy race link to friends",
     }
     for url in _invites(page).values():
-        assert url.endswith(f"/race/{sam.handle}")
+        assert url.endswith(f"/race/{sam.handle}/{sam.race_code}")
 
     _link(store, sam, _rider(store, "Maya", {"2026-12": 6}))
     page = _page(sam)

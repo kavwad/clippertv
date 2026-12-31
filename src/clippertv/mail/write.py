@@ -24,9 +24,10 @@ from clippertv.mail.render import (
 from clippertv.mail.rules import Ask, local_day
 from clippertv.web.templating import month_name, short_day
 
-ACCOUNT = "You get these when something’s up with your account."
-RACE = "You get these when someone asks to race you."
+ACCOUNT = "You get these when your rides first come in, or when they can’t."
+RACE = "You get these when someone wants to race you or uses your race link."
 MONTHLY = "You get this once a month."
+INSTEAD = "This came instead of your monthly email."
 
 
 def _count(n: int, what: str = "ride") -> str:
@@ -43,17 +44,18 @@ def _names(names: Sequence[str], most: int = 3) -> str:
 
 def password(user: User, site: str) -> Content:
     last = user.last_fetched_at
-    behind = (
-        f"New rides stopped coming in on {short_day(local_day(last))}."
-        if last
-        else "Your rides can’t come in."
-    )
+    enter = "Enter your current clippercard.com password and"
+    if last:
+        behind = f"New rides stopped coming in on {short_day(local_day(last))}."
+        text = f"{behind} {enter} we’ll get the ones you missed."
+    else:
+        text = f"{enter} your rides will start coming in."
     return Content(
-        subject="Your Clipper password needs updating",
-        preview=f"{behind} Enter your current password to catch up.",
+        subject="ClipperTV can’t sign in to Clipper",
+        preview=behind if last else text,
         parts=(
-            Banner("Clipper turned us away", "Your password needs updating"),
-            Text(f"{behind} Enter your current clippercard.com password to catch up."),
+            Banner("Clipper turned down your password"),
+            Text(text),
             Button("Update password", f"{site}/settings#clipper-account"),
         ),
         why=ACCOUNT,
@@ -61,43 +63,46 @@ def password(user: User, site: str) -> Content:
 
 
 def import_failed(site: str) -> Content:
-    trouble = "Clipper hasn’t let us download them two mornings in a row."
     return Content(
         subject="Your rides haven’t come in yet",
-        preview=trouble,
+        preview="Clipper isn’t answering. We’ll try again tomorrow morning.",
         parts=(
-            Banner("Your rides are delayed"),
-            Text(f"{trouble} We’ll try again tomorrow, or you can try now."),
-            Button("Try again", f"{site}/"),
+            Banner("Clipper isn’t answering"),
+            Text(
+                "We’ll try to get your rides again tomorrow morning. You can also try"
+                " now from your dashboard."
+            ),
+            Button("Open dashboard", f"{site}/"),
         ),
         why=ACCOUNT,
     )
 
 
-def import_done(rides: int, first: str | None, site: str) -> Content:
-    """``first`` is the month of the oldest ride, 'YYYY-MM'."""
-    if not rides or not first:
-        return Content(
-            subject="Clipper has no rides for you",
-            preview="If you pay with a bank card or phone, you can add those rides.",
-            parts=(
-                Banner("No rides found"),
-                Text(
-                    "There’s nothing on your Clipper account since January 2023. If"
-                    " you pay with a bank card or phone, you can add those rides"
-                    " yourself."
-                ),
-                Button("Add bank card rides", f"{site}/settings#bank-cards"),
+def import_empty(site: str) -> Content:
+    return Content(
+        subject="We haven’t found any Clipper rides",
+        preview="We’ll keep checking.",
+        parts=(
+            Banner("No rides found"),
+            Text(
+                "Clipper hasn’t sent us any rides, but we’ll keep checking. Tap a bank"
+                " card or phone instead? Upload those rides in Settings."
             ),
-            why=ACCOUNT,
-        )
+            Button("Upload bank card rides", f"{site}/settings#bank-cards"),
+        ),
+        why=ACCOUNT,
+    )
+
+
+def import_done(rides: int, first: str, site: str) -> Content:
+    """``first`` is the month of the oldest ride, 'YYYY-MM'."""
     since = f"Since {month_name(first)} {first[:4]}"
     return Content(
         subject="Your rides are in",
         preview=f"{_count(rides)} since {month_name(first)} {first[:4]}.",
         parts=(
             Banner(_count(rides), since, RED),
-            Text("All your Clipper rides are in. New ones arrive every morning."),
+            Text("We’ll add new ones every morning."),
             Button("See your rides", f"{site}/"),
         ),
         why=ACCOUNT,
@@ -113,35 +118,67 @@ def race(asks: Sequence[Ask], site: str) -> Content:
         preview="See who rides more each month.",
         parts=(
             Banner(f"{who} {want} to race", "", YELLOW, INK),
-            Text("See who rides more each month. You’d only share ride totals."),
-            Button("Accept or decline", f"{site}/"),
+            Text(
+                "See who rides more each month. If you accept, they’ll see your name"
+                " and ride totals, nothing else."
+            ),
+            Button("See request" if len(names) == 1 else "See requests", f"{site}/"),
+        ),
+        why=RACE,
+    )
+
+
+def joined(asks: Sequence[Ask], site: str) -> Content:
+    who = _names([plain(a.name) or "a friend" for a in asks])
+    used = "They used your race link"
+    return Content(
+        subject=f"You’re racing {who} now",
+        preview=f"{used}.",
+        parts=(
+            Banner(f"You’re racing {who}", "", YELLOW, INK),
+            Text(f"{used}, so you can see each other’s ride totals."),
+            Note(
+                "Not someone you know?",
+                "Remove them in Settings",
+                f"{site}/settings#friends",
+            ),
+            Button("See standings", f"{site}/"),
         ),
         why=RACE,
     )
 
 
 def _through(card: ClipperCard) -> str:
-    """'Visa rides are only in through Dec 15.'"""
-    name = plain(card.card_name) or "Bank card"
+    """'We have your Visa rides through Dec 15.'"""
+    name = plain(card.card_name) or "bank card"
     if not card.uploaded_at:
-        return f"{name} rides aren’t in yet."
-    return f"{name} rides are only in through {short_day(local_day(card.uploaded_at))}."
+        return f"We don’t have your {name} rides yet."
+    return (
+        f"We have your {name} rides through {short_day(local_day(card.uploaded_at))}."
+    )
+
+
+def _missing(waiting_on: Sequence[ClipperCard]) -> str:
+    started = any(card.uploaded_at for card in waiting_on)
+    return "Upload the rest" if started else "Upload them"
 
 
 def upload(period: str, waiting_on: Sequence[ClipperCard], site: str) -> Content:
     month = month_name(period)
     december = period.endswith("-12")
     rest = f"your {month} and your {period[:4]} recap" if december else f"your {month}"
-    text = f"{' '.join(map(_through, waiting_on))} Upload the rest to see {rest}."
+    text = (
+        f"{' '.join(map(_through, waiting_on))} {_missing(waiting_on)} to see {rest}."
+    )
     return Content(
         subject=f"Upload your {month} rides",
         preview=text,
         parts=(
-            Banner(f"How was your {month}?", "", RED),
+            Banner(f"Your {month} is missing rides", "", RED),
             Text(text),
             Button("Upload rides", f"{site}/settings#bank-cards"),
         ),
-        why=MONTHLY,
+        why=INSTEAD,
     )
 
 
@@ -176,7 +213,7 @@ def month(m: Month, site: str, *, manage: str, first: bool) -> Content:
     parts: list[Part] = []
     if first:
         parts.append(
-            Note("New: your month in rides, by email.", "Not for you?", manage)
+            Note("New: a monthly email about your rides.", "Turn it off", manage)
         )
     if m.recap:
         parts += _recap_parts(m.recap, site, bool(m.waiting_on))
@@ -203,22 +240,22 @@ def month(m: Month, site: str, *, manage: str, first: bool) -> Content:
             parts.append(Facts(tuple(rows)))
         for card in m.waiting_on:
             parts.append(
-                Note(_through(card), "Upload the rest", f"{site}/settings#bank-cards")
+                Note(_through(card), _missing([card]), f"{site}/settings#bank-cards")
             )
-        parts.append(Button("See all your rides", f"{site}/"))
+        parts.append(Button("See your rides", f"{site}/"))
 
     if m.recap and m.rides:
-        subject = f"Your {name} and your {m.recap.year}"
+        subject = f"Your {m.recap.year} recap is here"
         preview = f"{_count(m.recap.rides)} in {m.recap.year}, {m.rides:,} in {name}."
     elif m.recap:
-        subject = f"Your {m.recap.year}: {_count(m.recap.rides)}"
-        preview = f"Your {m.recap.year} recap is ready."
+        subject = f"Your {m.recap.year} recap is here"
+        preview = f"{_count(m.recap.rides)} in {m.recap.year}."
     else:
         subject = f"Your {name}: {_count(m.rides, what)}"
         if m.record:
             subject = f"{name} was your busiest month yet"
         elif won:
-            subject = f"You won {name}!"
+            subject = f"You won {name}’s race!"
         preview = f"{_count(m.rides, what)} in {name}."
     return Content(subject, preview, tuple(parts), MONTHLY)
 

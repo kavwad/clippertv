@@ -83,6 +83,7 @@ window.addEventListener('themechange', () => {
             scale.grid.color = Chart.defaults.borderColor;
         }
         chart.data.datasets.forEach(colorSeries);
+        chart.paintRace?.();
         chart.update('none');
     }
 });
@@ -92,6 +93,17 @@ function destroyChart(name) {
         charts[name].destroy();
         charts[name] = null;
     }
+}
+
+// Legend entries that dim the names not lit up on the chart, where Chart.js
+// would strike them out.
+function legendNames(datasets, lit, pointStyle) {
+    const ink = getComputedStyle(document.body).color;
+    return datasets.map((series, i) => ({
+        text: series.label, datasetIndex: i, lineWidth: 0,
+        fillStyle: series.backgroundColor, pointStyle,
+        fontColor: lit(series, i) ? ink : Chart.defaults.color,
+    }));
 }
 
 // "1st" over each month the rider won among friends, in the page's place tag
@@ -230,7 +242,17 @@ function loadCharts() {
                             const label = legend.chart.data.datasets[item.datasetIndex].label;
                             hiddenSeries.set(label, !legend.chart.isDatasetVisible(item.datasetIndex));
                         },
-                        labels: { boxHeight: 9, boxWidth: 9, padding: 18, pointStyle: 'rect' }
+                        labels: {
+                            boxHeight: 9, boxWidth: 9, padding: 18,
+                            // A hidden one has no bars at all, so its square fades too.
+                            generateLabels: chart => legendNames(
+                                datasets, (_, i) => chart.isDatasetVisible(i), 'rect'
+                            ).map(item => chart.isDatasetVisible(item.datasetIndex)
+                                ? item : {
+                                    ...item,
+                                    fillStyle: Chart.helpers.color(item.fillStyle).alpha(.4).rgbString(),
+                                }),
+                        }
                     },
                     tooltip: {
                         // Transit rides and their total, then Lyft Bike
@@ -299,7 +321,7 @@ function loadCharts() {
         } catch (error) {
             if (key !== metric) return;
             if (error instanceof SignedOut && signInAgain()) return;
-            status.textContent = 'Activity unavailable. Select the metric again to retry.';
+            status.textContent = 'The chart didn’t load. Pick Rides or Spending to try again.';
         }
         status.className = 'text-muted';
     }
@@ -322,8 +344,8 @@ function loadComparisonChart() {
             const bike = data.bike.labels.length > 0;
             document.getElementById('race-transit').hidden = !transit;
             document.getElementById('race-bike').hidden = !bike;
-            if (transit) raceChart('comparison', 'race-transit', data, 2.4, 1.1);
-            if (bike) raceChart('bikeComparison', 'race-bike', data.bike, 4, 1.6);
+            if (transit) raceChart('comparison', 'race-transit', data, data.me, 2.4, 1.1);
+            if (bike) raceChart('bikeComparison', 'race-bike', data.bike, data.me, 4, 1.6);
             if (transit && bike) {
                 panel.querySelector('#race-transit h3').textContent = 'Transit rides per month';
             }
@@ -347,7 +369,24 @@ function loadComparisonChart() {
         });
 }
 
-function raceChart(name, sectionId, data, wide, narrow) {
+// More lines than this and the race fades all but the viewer's, the top three
+// in the standings above it, and whoever is tapped.
+const CROWD = 6;
+const racePicks = new Map();  // name -> lit or not, once tapped
+
+function raceLeaders() {
+    const board = document.querySelector('[data-board-for]:not([hidden])');
+    return [...board?.querySelectorAll('.lane-name') ?? []].slice(0, 3).map(e => e.title);
+}
+
+function repaintRaces() {
+    for (const chart of [charts.comparison, charts.bikeComparison]) {
+        chart?.paintRace();
+        chart?.update('none');
+    }
+}
+
+function raceChart(name, sectionId, data, own, wide, narrow) {
     // Already drawn once: this is newer data, so skip the entrance.
     const quiet = Boolean(charts[name]);
     destroyChart(name);
@@ -359,6 +398,35 @@ function raceChart(name, sectionId, data, wide, narrow) {
         ...themedSeries(series),
         pointRadius: series.data.filter(count => count !== null).length === 1 ? 4 : 0,
     }));
+    const crowded = datasets.length > CROWD;
+    // The standings are about transit; the bike race goes by its own rides.
+    const total = series => series.data.reduce((sum, count) => sum + count, 0);
+    const riders = [...datasets].sort((a, b) => total(b) - total(a)).slice(0, 3).map(d => d.label);
+    const leaders = () => name === 'bikeComparison' ? riders : raceLeaders();
+    const stands = label => !crowded || label === own
+        || (racePicks.get(label) ?? leaders().includes(label));
+    const toggle = label => {
+        if (label === own) return;
+        racePicks.set(label, !stands(label));
+        repaintRaces();
+    };
+    const paint = () => {
+        if (!crowded) return;
+        for (const series of datasets) {
+            const mine = series.label === own;
+            const lit = stands(series.label);
+            // backgroundColor keeps their own color, for the legend.
+            const color = lit ? series.backgroundColor : Chart.defaults.color + '40';
+            Object.assign(series, {
+                borderColor: color,
+                pointBackgroundColor: color,
+                borderWidth: mine ? 4 : lit ? 3 : 1.5,
+                pointHoverRadius: lit ? 4 : 0,
+                order: mine ? 0 : lit ? 1 : 2,
+            });
+        }
+    };
+    paint();
     charts[name] = new Chart(section.querySelector('canvas'), {
         type: 'line',
         data: { labels: data.labels, datasets },
@@ -367,6 +435,16 @@ function raceChart(name, sectionId, data, wide, narrow) {
             ...(quiet && { animation: false }),
             maintainAspectRatio: true,
             aspectRatio: window.innerWidth < 640 ? narrow : wide,
+            ...(crowded && {
+                onClick(event, _, chart) {
+                    if (event.y > chart.chartArea.bottom) return;
+                    const near = chart.getElementsAtEventForMode(
+                        event.native, 'nearest', { axis: 'xy', intersect: false }, false)[0];
+                    if (near && Math.hypot(near.element.x - event.x, near.element.y - event.y) < 16) {
+                        toggle(datasets[near.datasetIndex].label);
+                    }
+                },
+            }),
             elements: {
                 line: { cubicInterpolationMode: 'monotone', borderWidth: 2.5 },
                 point: { radius: 0, hoverRadius: 4 },
@@ -379,8 +457,18 @@ function raceChart(name, sectionId, data, wide, narrow) {
                 legend: {
                     position: 'bottom',
                     align: 'start',
-                    labels: { boxWidth: 8, boxHeight: 8, padding: 14 },
-                }
+                    labels: {
+                        boxWidth: 8, boxHeight: 8, padding: 14,
+                        ...(crowded && {
+                            generateLabels: () => legendNames(
+                                datasets, series => stands(series.label), 'rectRounded'),
+                        }),
+                    },
+                    ...(crowded && {
+                        onClick: (event, item) => toggle(item.text),
+                    }),
+                },
+                tooltip: { filter: item => stands(item.dataset.label) },
             },
             scales: {
                 x: {
@@ -396,6 +484,7 @@ function raceChart(name, sectionId, data, wide, narrow) {
             }
         }
     });
+    charts[name].paintRace = paint;
 }
 
 // Rides panel: chart bars, table cells and stops all open it with filters.
@@ -760,6 +849,7 @@ function showBoard(key) {
     document.querySelectorAll('[data-board]').forEach(btn => {
         btn.setAttribute('aria-pressed', String(btn.dataset.board === key));
     });
+    repaintRaces();
 }
 
 document.body.addEventListener('click', event => {
@@ -800,7 +890,21 @@ document.body.addEventListener('race-answered', async event => {
     if (open) openRace('month');
 });
 
-// The notice that a friend accepted, followed to the standings.
+// Whether to see friends' friends, answered: the question goes, and a yes shows
+// who they are, under the standings.
+document.body.addEventListener('names-answered', async event => {
+    document.getElementById('names-ask')?.remove();
+    await refreshNow();
+    const people = document.getElementById('people');
+    if (!event.detail.shown || !people) return;
+    openRace('month');
+    if (people.children.length) people.scrollIntoView({ block: 'center' });
+});
+
+// Someone picked from that list had picked the rider too: they're racing.
+document.body.addEventListener('friend-added', refreshNow);
+
+// The notice that a race started, followed to the standings.
 document.body.addEventListener('race-opened', async () => {
     await refreshNow();
     openRace('month');
@@ -1197,36 +1301,58 @@ function showView() {
 
 document.addEventListener('click', event => {
     const button = event.target.closest('[data-show-view]');
-    if (!button) return;
+    if (!button || button.dataset.showView === topView) return;
+    const before = new Map(shownNumbers().map(el => [el.dataset.count, finalText(el)]));
     topView = button.dataset.showView;
     showView();
+    shownNumbers().forEach(el => {
+        const from = before.get(el.dataset.count);
+        if (!from) return;
+        // As many digits as it ends with all along, so the words beside it stay put.
+        const digits = String(parseNumber(finalText(el))).length;
+        const least = digits > 1 ? 10 ** (digits - 1) : 0;
+        countTo(el, Math.max(least, Math.min(10 ** digits - 1, parseNumber(from))), 450);
+    });
 });
 
-// Crisp count-up for hero totals (rides & spend) on first paint.
-function animateHeroNumbers() {
+// The numbers at the top count to their value: from zero when the page opens,
+// from the last view's number when the switch is used.
+const counting = new WeakMap(); // number on the move -> the text it ends on
+
+const shownNumbers = () => [...document.querySelectorAll('[data-view]:not([hidden]) [data-count]')];
+const finalText = el => counting.get(el)?.text ?? el.textContent.trim();
+const parseNumber = text => parseInt(text.replace(/[$,]/g, ''), 10);
+
+function countTo(el, from, duration) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    document.querySelectorAll('[data-countup]').forEach(el => {
-        if (el.dataset.counted) return;
-        el.dataset.counted = '1';
-        const raw = el.textContent.trim();
-        const match = raw.match(/^(\$?)([\d,]+)$/);
-        if (!match) return;
-        const prefix = match[1];
-        const target = parseInt(match[2].replace(/,/g, ''), 10);
-        if (!target || target < 2) return;
-        const duration = 650;
-        const start = performance.now();
-        function frame(now) {
-            const t = Math.min(1, (now - start) / duration);
-            const eased = 1 - Math.pow(1 - t, 3);
-            const current = Math.round(target * eased);
-            el.textContent = prefix + current.toLocaleString('en-US');
-            if (t < 1) requestAnimationFrame(frame);
-            else el.textContent = raw;
+    const text = finalText(el);
+    const prefix = text.startsWith('$') ? '$' : '';
+    const target = parseNumber(text);
+    const run = { text };
+    counting.set(el, run);
+    // Digits differ in width: hold the line as wide as it will end.
+    const line = el.closest('dt');
+    el.textContent = text;
+    if (line) line.style.cssText = `width: ${line.getBoundingClientRect().width}px; white-space: nowrap`;
+    const began = performance.now();
+    function frame(now) {
+        if (counting.get(el) !== run) return; // started over
+        const t = Math.min(1, Math.max(0, (now - began) / duration));
+        const eased = 1 - Math.pow(1 - t, 3);
+        el.textContent = prefix + Math.round(from + (target - from) * eased).toLocaleString('en-US');
+        if (t < 1) {
+            requestAnimationFrame(frame);
+        } else {
+            el.textContent = text;
+            line?.removeAttribute('style');
+            counting.delete(el);
         }
-        el.textContent = prefix + '0';
-        requestAnimationFrame(frame);
-    });
+    }
+    frame(began);
+}
+
+function animateHeroNumbers() {
+    shownNumbers().filter(el => el.closest('.totals')).forEach(el => countTo(el, 0, 650));
 }
 
 // Scroll-triggered entrance for framed print plates below the fold.

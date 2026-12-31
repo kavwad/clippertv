@@ -2,15 +2,18 @@
 
 import json
 import re
+import secrets
 import unicodedata
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
 from ..auth.crypto import CredentialEncryption
+from ..ingest.clipper import AccountCard
 from .db import Read, read_all
-from .models import ClipperCard, ComparisonShare, ShareView, User
+from .models import Acquaintance, ClipperCard, ComparisonShare, ShareView, User
 
 NEWS_REMEMBERED = 100  # dismissed news keys kept per rider
 
@@ -39,7 +42,8 @@ def _row_to_user(row) -> User:
     Expected columns: id, email, name, credentials_encrypted,
     needs_reauth, created_at, updated_at,
     last_fetched_at, fetch_failures, handle, news_from, news_seen, catch_up_at,
-    bike_member_since, import_done_at, import_seen_at
+    bike_member_since, clipper_card_count, orders_fetched_at, race_code,
+    name_shown, import_done_at, import_seen_at
     """
     return User(
         id=row[0],
@@ -56,8 +60,12 @@ def _row_to_user(row) -> User:
         news_seen=_parse_list(row[11]) or [],
         catch_up_at=_parse_optional_dt(row[12]),
         bike_member_since=row[13],
-        import_done_at=_parse_optional_dt(row[14]),
-        import_seen_at=_parse_optional_dt(row[15]),
+        clipper_card_count=row[14],
+        orders_fetched_at=_parse_optional_dt(row[15]),
+        race_code=row[16],
+        name_shown=None if row[17] is None else bool(row[17]),
+        import_done_at=_parse_optional_dt(row[18]),
+        import_seen_at=_parse_optional_dt(row[19]),
     )
 
 
@@ -65,6 +73,7 @@ _USER_COLUMNS = (
     "id, email, name, credentials_encrypted, needs_reauth,"
     " created_at, updated_at, last_fetched_at, fetch_failures,"
     " handle, news_from, news_seen, catch_up_at, bike_member_since,"
+    " clipper_card_count, orders_fetched_at, race_code, name_shown,"
     " import_done_at, import_seen_at"
 )
 
@@ -79,11 +88,13 @@ def _row_to_card(row) -> ClipperCard:
         hidden=bool(row[5]),
         kind=row[6],
         uploaded_at=_parse_optional_dt(row[7]),
+        card_type=row[8],
     )
 
 
 _CARD_COLUMNS = (
-    "id, user_id, account_number, card_name, created_at, hidden, kind, uploaded_at"
+    "id, user_id, account_number, card_name, created_at, hidden, kind, uploaded_at,"
+    " card_type"
 )
 
 
@@ -111,12 +122,14 @@ def _row_to_share(row) -> ComparisonShare:
         via_handle=row[6],
         accepted_at=_parse_optional_dt(row[7]),
         told=bool(row[8]),
+        kind=row[9],
+        owner_told=bool(row[10]),
     )
 
 
 _SHARE_COLUMNS = (
     "id, inviter_user_id, invitee_email, invitee_user_id, status, created_at,"
-    " via_handle, accepted_at, told"
+    " via_handle, accepted_at, told, kind, owner_told"
 )
 
 InviteResult = Literal[
@@ -130,6 +143,10 @@ _HANDLE = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?")
 _DEFAULT_HANDLE = re.compile(r"rider\d*")
 
 
+# What a card is called until its rider names it.
+_UNNAMED_CARD = re.compile(r"Card \d+")
+
+
 class HandleError(ValueError):
     """Why a race link name can't be used, in words for the rider."""
 
@@ -140,6 +157,8 @@ _RIDE_TABLES = (
     "raw_statement",
     "raw_monthly",
     "raw_bankcard",
+    "raw_orders",
+    "card_checks",
     "manual_trips",
     "trips",
     "boardings",
@@ -157,12 +176,48 @@ class Sharing:
     links: list[ShareView]
 
     def news_for(self, user: User) -> list[ShareView]:
-        """Links ``user`` asked for and doesn't know were accepted."""
+        """Races ``user`` doesn't know have started.
+
+        They asked or picked and were accepted, or someone used their link.
+        """
         return [
             v
             for v in self.links
-            if v.share.inviter_user_id == user.id and not v.share.told
+            if not (
+                v.share.told
+                if v.share.inviter_user_id == user.id
+                else v.share.owner_told
+            )
         ]
+
+
+@dataclass(frozen=True)
+class People:
+    """Who a rider may know, for them to pick from: their friends' friends."""
+
+    known: list[Acquaintance]
+    # Friends' friends in all, named or not.
+    total: int
+
+    @property
+    def unnamed(self) -> int:
+        """How many haven't chosen to show their name."""
+        return self.total - sum(p.friend is not None for p in self.known)
+
+
+def _other_as_seen(
+    share: ComparisonShare, other: User, *, mine: bool
+) -> tuple[User, str | None]:
+    """The other person in a share as this user knows them, and their email.
+
+    ``mine``: this user is the inviter. The email is None if they never
+    learned it.
+    """
+    if mine and share.via_handle is not None:
+        return other.seen_by_asker(share.via_handle), None
+    if not mine and share.kind != "ask":
+        return other.seen_by_asker(""), None
+    return other, other.email
 
 
 def _width(columns: str) -> int:
@@ -317,7 +372,8 @@ class UserStore:
         now = datetime.now().isoformat()
         self.client.execute(
             "UPDATE users SET credentials_encrypted = NULL, needs_reauth = 0,"
-            " fetch_failures = 0, updated_at = ? WHERE id = ?",
+            " fetch_failures = 0, clipper_card_count = NULL, updated_at = ?"
+            " WHERE id = ?",
             [now, user_id],
         )
         self.client.commit()
@@ -360,8 +416,8 @@ class UserStore:
         # Emails: theirs, and those that told others about their race requests.
         self.client.execute("DELETE FROM email_settings WHERE user_id = ?", [user.id])
         self.client.execute(
-            "DELETE FROM email_log WHERE user_id = ? OR key LIKE ?",
-            [user.id, f"race:%:{user.id}"],
+            "DELETE FROM email_log WHERE user_id = ? OR key LIKE ? OR key LIKE ?",
+            [user.id, f"race:%:{user.id}", f"joined:%:{user.id}"],
         )
         self.client.execute("DELETE FROM clipper_cards WHERE user_id = ?", [user.id])
         self.client.execute(
@@ -422,6 +478,8 @@ class UserStore:
     def set_handle(self, user_id: str, handle: str) -> None:
         """Set the name in the user's race link; blank turns the link off.
 
+        A new name comes with a new code, so a link sent before stops working.
+
         Raises HandleError if the name isn't allowed or someone else has it.
         """
         val = handle.strip().lower() or None
@@ -439,8 +497,15 @@ class UserStore:
             raise HandleError(f"{val} is taken. Try another.")
         try:
             self.client.execute(
-                "UPDATE users SET handle = ?, updated_at = ? WHERE id = ?",
-                [val, datetime.now().isoformat(), user_id],
+                "UPDATE users SET race_code = CASE WHEN handle IS ? THEN race_code"
+                " ELSE ? END, handle = ?, updated_at = ? WHERE id = ?",
+                [
+                    val,
+                    secrets.token_hex(5) if val else None,
+                    val,
+                    datetime.now().isoformat(),
+                    user_id,
+                ],
             )
             self.client.commit()
         except ValueError:
@@ -519,9 +584,12 @@ class UserStore:
         self.client.commit()
 
     def mark_import_seen(self, user_id: str, at: datetime) -> None:
-        """The rider has the dashboard open and their first import is in (UTC)."""
+        """The rider has the dashboard open (UTC). Counts once it has Clipper rides."""
         self.client.execute(
-            "UPDATE users SET import_seen_at = ? WHERE id = ?",
+            "UPDATE users SET import_seen_at = ? WHERE id = ? AND EXISTS"
+            " (SELECT 1 FROM clipper_cards c"
+            " JOIN raw_csv r ON r.account_number = c.account_number"
+            " WHERE c.user_id = users.id AND c.kind = 'clipper')",
             [at.strftime("%Y-%m-%d %H:%M:%S"), user_id],
         )
         self.client.commit()
@@ -530,6 +598,7 @@ class UserStore:
         """Start over: a different Clipper account needs its whole history."""
         self.client.execute(
             "UPDATE users SET last_fetched_at = NULL, catch_up_at = NULL,"
+            " clipper_card_count = NULL, orders_fetched_at = NULL,"
             " import_done_at = NULL, import_seen_at = NULL WHERE id = ?",
             [user_id],
         )
@@ -581,19 +650,36 @@ class UserStore:
     # --- Clipper Cards ---
 
     def discover_and_sync_cards(
-        self, user_id: str, account_numbers: list[str]
+        self,
+        user_id: str,
+        account_numbers: list[str],
+        names: Mapping[str, str | None] | None = None,
     ) -> list[ClipperCard]:
         """Create card records for newly discovered account numbers.
 
         Skips account numbers that already exist for this user.
-        New cards get generated names ("Card 1", "Card 2", ...). A hidden card
-        counts as existing, so the import never brings it back.
+        A card goes by its name at Clipper (``names``), else a generated one
+        ("Card 1", "Card 2", ...); one renamed here keeps that name. A hidden
+        card counts as existing, so the import never brings it back.
         Returns all cards for the user after sync.
         """
         if self.get_user_by_id(user_id) is None:
             return []  # deleted while an import was running
         existing = self.get_user_clipper_cards(user_id, include_hidden=True)
         existing_accounts = {c.account_number for c in existing}
+        names = names or {}
+        for card in existing:
+            name = names.get(card.account_number)
+            if (
+                name
+                and card.kind == "clipper"
+                and _UNNAMED_CARD.fullmatch(card.card_name)
+                and name != card.card_name
+            ):
+                self.client.execute(
+                    "UPDATE clipper_cards SET card_name = ? WHERE id = ?",
+                    [name, card.id],
+                )
         next_num = sum(1 for c in existing if c.kind == "clipper") + 1
 
         for acct in account_numbers:
@@ -607,12 +693,42 @@ class UserStore:
                     (id, user_id, account_number, card_name, created_at)
                 VALUES (?, ?, ?, ?, ?)
                 """,
-                [card_id, user_id, acct, f"Card {next_num}", now],
+                [card_id, user_id, acct, names.get(acct) or f"Card {next_num}", now],
             )
             next_num += 1
 
         self.client.commit()
         return self.get_user_clipper_cards(user_id, include_hidden=True)
+
+    def sync_listed_cards(self, user_id: str, listed: list[AccountCard]) -> None:
+        """Match a rider's cards to the ones their Clipper account lists."""
+        self.discover_and_sync_cards(
+            user_id,
+            [c.account_number for c in listed],
+            {c.account_number: c.nickname for c in listed},
+        )
+        self.client.execute(
+            "UPDATE users SET clipper_card_count = ?"
+            " WHERE id = ? AND clipper_card_count IS NOT ?",
+            [len(listed), user_id, len(listed)],
+        )
+        self.client.commit()
+
+    def set_card_type(self, card_id: str, card_type: str) -> None:
+        """Keep Clipper's name for the fares a card gets."""
+        self.client.execute(
+            "UPDATE clipper_cards SET card_type = ? WHERE id = ?",
+            [card_type, card_id],
+        )
+        self.client.commit()
+
+    def record_orders_fetched(self, user_id: str, at: datetime) -> None:
+        """Note when a rider's Clipper order history was last read."""
+        self.client.execute(
+            "UPDATE users SET orders_fetched_at = ? WHERE id = ?",
+            [at.strftime("%Y-%m-%d %H:%M:%S"), user_id],
+        )
+        self.client.commit()
 
     def create_bank_card(self, user_id: str, card_name: str) -> ClipperCard:
         """Add a contactless bank card, named by the rider.
@@ -690,6 +806,16 @@ class UserStore:
         )
         return [_row_to_card(row) for row in result.fetchall()]
 
+    def has_clipper_rides(self, user_id: str) -> bool:
+        """Whether Clipper has ever sent this user a ride (hidden cards count)."""
+        row = self.client.execute(
+            "SELECT EXISTS (SELECT 1 FROM clipper_cards c"
+            " JOIN raw_csv r ON r.account_number = c.account_number"
+            " WHERE c.user_id = ? AND c.kind = 'clipper')",
+            [user_id],
+        ).fetchone()
+        return bool(row and row[0])
+
     def update_card_name(self, card_id: str, card_name: str) -> None:
         """Rename a Clipper card."""
         self.client.execute(
@@ -755,7 +881,12 @@ class UserStore:
         return "asked" if asked else "open"
 
     def invite_to_compare(
-        self, inviter: User, email: str, *, via_handle: str | None = None
+        self,
+        inviter: User,
+        email: str,
+        *,
+        via_handle: str | None = None,
+        kind: Literal["ask", "pick"] = "ask",
     ) -> InviteResult:
         """Invite someone, by email, to a mutual comparison link.
 
@@ -783,7 +914,8 @@ class UserStore:
         # A share in the other direction: they invited us (or we're linked).
         result = self.client.execute(
             "SELECT s.id, s.inviter_user_id, s.invitee_email, s.invitee_user_id,"
-            " s.status, s.created_at, s.via_handle, s.accepted_at, s.told"
+            " s.status, s.created_at, s.via_handle, s.accepted_at, s.told,"
+            " s.kind, s.owner_told"
             " FROM comparison_shares s JOIN users u ON u.id = s.inviter_user_id"
             " WHERE lower(u.email) = ? AND s.invitee_email = ?",
             [target, _normalize_email(inviter.email)],
@@ -798,14 +930,15 @@ class UserStore:
 
         self.client.execute(
             "INSERT INTO comparison_shares"
-            " (id, inviter_user_id, invitee_email, status, created_at, via_handle)"
-            " VALUES (?, ?, ?, 'pending', ?, ?)",
+            " (id, inviter_user_id, invitee_email, status, created_at, via_handle,"
+            " kind) VALUES (?, ?, ?, 'pending', ?, ?, ?)",
             [
                 str(uuid.uuid4()),
                 inviter.id,
                 target,
                 datetime.now().isoformat(),
                 via_handle,
+                kind,
             ],
         )
         self.client.commit()
@@ -828,9 +961,165 @@ class UserStore:
         self.client.commit()
         return True
 
+    def join_race(self, user: User, owner: User) -> bool:
+        """Start racing the owner of a race link opened with its code.
+
+        They sent it, which is their yes. False if the two already race.
+        """
+        if user.id == owner.id or owner.id in dict(self._linked_users(user.id)):
+            return False
+        theirs = self._pending_between(owner, user)
+        if theirs:
+            return self.accept_invite(user, theirs)
+        now = datetime.now().isoformat()
+        # An ask or a pick of theirs from before starts now.
+        self.client.execute(
+            "INSERT INTO comparison_shares"
+            " (id, inviter_user_id, invitee_email, invitee_user_id, status,"
+            " created_at, accepted_at, via_handle, told, kind, owner_told)"
+            " VALUES (?, ?, ?, ?, 'accepted', ?, ?, ?, 1, 'link', 0)"
+            " ON CONFLICT (inviter_user_id, invitee_email) DO UPDATE SET"
+            " invitee_user_id = excluded.invitee_user_id, status = 'accepted',"
+            " accepted_at = excluded.accepted_at, told = 1, owner_told = 0,"
+            " via_handle = excluded.via_handle, kind = 'link'"
+            " WHERE status = 'pending'",
+            [
+                str(uuid.uuid4()),
+                user.id,
+                _normalize_email(owner.email),
+                owner.id,
+                now,
+                now,
+                owner.handle or "",
+            ],
+        )
+        self.client.commit()
+        return True
+
+    def _pending_between(self, inviter: User, invitee: User) -> str | None:
+        """The id of an ask or pick from one to the other, still unanswered."""
+        row = self.client.execute(
+            "SELECT id FROM comparison_shares WHERE status = 'pending'"
+            " AND inviter_user_id = ? AND invitee_email = ?",
+            [inviter.id, _normalize_email(invitee.email)],
+        ).fetchone()
+        return row[0] if row else None
+
+    def set_name_shown(self, user_id: str, shown: bool) -> None:
+        """Whether friends' friends see the rider's first name and can pick them."""
+        self.client.execute(
+            "UPDATE users SET name_shown = ? WHERE id = ?", [int(shown), user_id]
+        )
+        self.client.commit()
+
+    def people_read(self, user: User) -> Read[list[tuple[str, str | None, str]]]:
+        """Friends' friends, once per friend shared: id, name if shown, friend's id.
+
+        Not the user, nor anyone they already race.
+        """
+        friends = (
+            "SELECT CASE WHEN inviter_user_id = ? THEN invitee_user_id"
+            " ELSE inviter_user_id END AS id FROM comparison_shares"
+            " WHERE status = 'accepted'"
+            " AND (inviter_user_id = ? OR invitee_user_id = ?)"
+        )
+        mine = [user.id] * 3
+        pairs = (
+            "SELECT inviter_user_id AS friend, invitee_user_id AS other"
+            " FROM comparison_shares WHERE status = 'accepted'"
+            " UNION SELECT invitee_user_id, inviter_user_id"
+            " FROM comparison_shares WHERE status = 'accepted'"
+        )
+        return Read(
+            "SELECT u.id, CASE WHEN u.name_shown = 1 THEN u.name END, p.friend"
+            f" FROM ({pairs}) p JOIN users u ON u.id = p.other"
+            f" WHERE p.friend IN ({friends}) AND u.id != ? AND u.id NOT IN ({friends})",
+            [*mine, user.id, *mine],
+            3,
+            lambda rows: [(r[0], r[1], r[2]) for r in rows],
+        )
+
+    def people_from(
+        self,
+        user: User,
+        sharing: Sharing,
+        rows: list[tuple[str, str | None, str]],
+    ) -> People:
+        """Who the user may know, those who picked them first, then by name.
+
+        Names go both ways: someone who doesn't show theirs sees nobody's,
+        only who has picked them.
+        """
+        picked = {v.other_id: v.share.id for v in sharing.outgoing}
+        picked_you = {v.other_id: v for v in sharing.incoming if v.share.kind == "pick"}
+        friends = {v.other_id: v.other_label for v in sharing.links}
+        known: dict[str, Acquaintance] = {}
+        for other_id, name, friend_id in sorted(rows, key=lambda r: (r[0], r[2])):
+            if other_id in known or not (name and name.strip() and user.name_shown):
+                continue
+            theirs = picked_you.pop(other_id, None)
+            known[other_id] = Acquaintance(
+                id=other_id,
+                name=name.split()[0],
+                friend=friends.get(friend_id),
+                state="picked_you"
+                if theirs
+                else ("picked" if other_id in picked else "open"),
+                share_id=picked.get(other_id),
+            )
+        # They picked the user, then stopped showing their name (or the user did).
+        for other_id, view in picked_you.items():
+            known[other_id or ""] = Acquaintance(
+                id=other_id or "", name=view.other_label, state="picked_you"
+            )
+        order = sorted(
+            known.values(), key=lambda p: (p.state != "picked_you", p.name.lower())
+        )
+        return People(order, len({row[0] for row in rows}))
+
+    def get_people(self, user: User) -> People:
+        """Who the user may know, in one round trip."""
+        shares, people, rows = read_all(
+            self.client, *self.sharing_reads(user), self.people_read(user)
+        )
+        return self.people_from(user, self.sharing_from(user, shares, people), rows)
+
+    def pick(self, user: User, other_id: str) -> InviteResult | None:
+        """Pick someone the user may know; if they picked each other, they race.
+
+        None if that person isn't on the user's list.
+        """
+        if other_id not in {p.id for p in self.get_people(user).known}:
+            return None
+        other = self.get_user_by_id(other_id)
+        if other is None:
+            return None
+        theirs = self._pending_between(other, user)
+        if theirs:
+            self.accept_invite(user, theirs)
+            return "accepted"
+        return self.invite_to_compare(
+            user, other.email, via_handle=other.handle or "", kind="pick"
+        )
+
+    def unpick(self, user: User, other_id: str) -> None:
+        """Take a pick back, unless it has started a race."""
+        self.client.execute(
+            "DELETE FROM comparison_shares WHERE status = 'pending'"
+            " AND inviter_user_id = ? AND invitee_email ="
+            " (SELECT lower(email) FROM users WHERE id = ?)",
+            [user.id, other_id],
+        )
+        self.client.commit()
+
     def mark_told(self, user: User, share_ids: list[str]) -> None:
-        """The user has seen that these people accepted their asks to race."""
+        """The user has seen that these races have started."""
         for share_id in share_ids:
+            self.client.execute(
+                "UPDATE comparison_shares SET owner_told = 1"
+                " WHERE id = ? AND invitee_user_id = ? AND status = 'accepted'",
+                [share_id, user.id],
+            )
             self.client.execute(
                 "UPDATE comparison_shares SET told = 1"
                 " WHERE id = ? AND inviter_user_id = ? AND status = 'accepted'",
@@ -906,9 +1195,7 @@ class UserStore:
                 other = by_id.get(other_id or "")
                 if other is None:
                     continue
-                email: str | None = other.email
-                if share.via_handle and mine:
-                    other, email = other.seen_by_asker(share.via_handle), None
+                other, email = _other_as_seen(share, other, mine=mine)
                 sharing.links.append(
                     ShareView(
                         share=share,
@@ -921,23 +1208,32 @@ class UserStore:
             if share.invitee_email == _normalize_email(user.email):
                 inviter = by_id.get(share.inviter_user_id)
                 if inviter:
+                    inviter, email = _other_as_seen(share, inviter, mine=False)
                     sharing.incoming.append(
                         ShareView(
                             share=share,
                             other_label=inviter.public_label,
-                            other_email=inviter.email,
+                            other_id=inviter.id,
+                            other_email=email,
                         )
                     )
             if share.inviter_user_id == user.id:
                 label, email = share.invitee_email, share.invitee_email
-                if share.via_handle:
+                owner_id = None
+                if share.via_handle is not None:
                     owner = by_email.get(share.invitee_email)
-                    label = share.via_handle
+                    label = share.via_handle or "A friend"
                     if owner:
+                        owner_id = owner.id
                         label = owner.seen_by_asker(share.via_handle).public_label
                     email = None
                 sharing.outgoing.append(
-                    ShareView(share=share, other_label=label, other_email=email)
+                    ShareView(
+                        share=share,
+                        other_label=label,
+                        other_id=owner_id,
+                        other_email=email,
+                    )
                 )
         return sharing
 
@@ -989,9 +1285,7 @@ class UserStore:
             )
             if friend is None:
                 continue
-            seen = friend
-            if asked and share.via_handle:
-                seen = friend.seen_by_asker(share.via_handle)
+            seen, _ = _other_as_seen(share, friend, mine=asked)
             theirs = [c for c in friends_cards if c.user_id == friend.id]
             seen = seen.model_copy(update={"linked_at": share.accepted_at})
             racing[friend.id] = seen, theirs

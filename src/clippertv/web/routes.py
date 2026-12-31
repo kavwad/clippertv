@@ -6,7 +6,7 @@ import dataclasses
 import hashlib
 import json
 from collections import Counter, defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Literal
 
@@ -38,6 +38,7 @@ from clippertv.analytics.standings import (
     CURRENT_DAYS,
     Racer,
     Standing,
+    all_time,
     headline_period,
     live_month,
     passes,
@@ -57,13 +58,14 @@ from clippertv.data.db import read_all
 from clippertv.data.domain import AggregateBucket
 from clippertv.data.models import ClipperCard, User
 from clippertv.data.queries import Freshness, QueryLayer, RideFilter, to_yearly
-from clippertv.data.user_store import Sharing, UserStore
+from clippertv.data.user_store import People, Sharing, UserStore
 from clippertv.derive.modes import LYFT_BIKE
 from clippertv.ingest.bankcard import due_for_upload
+from clippertv.scheduler.first_import import still_checking
 from clippertv.scheduler.service import HISTORY_START
 from clippertv.web.auth import all_cards, require_auth, visible_cards
 from clippertv.web.deps import get_queries, get_user_store
-from clippertv.web.race_routes import race_url
+from clippertv.web.race_routes import own_race_url
 from clippertv.web.rider_colors import rider_color
 from clippertv.web.rides import ALL_TRANSIT, panel_context
 from clippertv.web.templating import agency_color, make_templates
@@ -282,7 +284,7 @@ def dashboard_context(
             "costs": _activity_chart(monthly, as_of, value="fare"),
         },
         "race": race,
-        "race_url": race_url(user.handle) if user.handle else None,
+        "race_url": own_race_url(user),
         "stats": stats_dict,
         # Someone with only Lyft Bike rides gets "Name's rides", not "transit".
         "bike_only": bike_only,
@@ -317,7 +319,7 @@ def dashboard(
         _import_seen(user, store)
     shown = [c for c in cards if not c.hidden]
     accounts = [c.account_number for c in shown]
-    fresh, sharing, people = read_now(user, shown, ql, store)
+    fresh, sharing, people, known = read_now(user, shown, ql, store)
     ql = ql.snapshot(fresh.rebuilt)
     ctx = dashboard_context(user, shown, ql, fresh, people)
     ctx["user"] = user
@@ -325,12 +327,16 @@ def dashboard(
     if ctx["stats"] is None:
         # Hidden cards count: "no rides found" is only for an account without.
         ctx["has_cards"] = bool(cards)
+        ctx["clipper_cards"] = sum(c.kind == "clipper" for c in cards)
+        now = datetime.now(UTC).replace(tzinfo=None)
+        ctx["still_checking"] = still_checking(user, now)
     # Friends with nothing to count yet: linked, so say why they're not racing.
     racing = {p.id for p, _ in people if not import_state(p)}
     waiting = [v.other_label for v in sharing.links if v.other_id not in racing]
     ctx["waiting_friends"] = waiting
     ctx["has_friends"] = bool(sharing.links)
-    notices = _notices(user, shown, sharing)
+    ctx["people"] = known
+    notices = _notices(user, shown, sharing, known)
     ctx |= notices
     ctx["banners"] = _notices_key(user, notices)
     ctx["import_state"] = import_state(user)
@@ -364,37 +370,52 @@ def _import_line(back_to: str | None, today: date) -> dict:
 
 def read_now(
     user: User, cards: list[ClipperCard], ql: QueryLayer, store: UserStore
-) -> tuple[Freshness, Sharing, list[tuple[User, list[ClipperCard]]]]:
+) -> tuple[Freshness, Sharing, list[tuple[User, list[ClipperCard]]], People]:
     """What a page can't remember from last time, in one round trip.
 
-    How current the rider's data is, their invites, and who they race: the
-    rider with ``cards`` (the ones they show), then their friends.
+    How current the rider's data is, their invites, who they race (the rider
+    with ``cards``, the ones they show, then their friends), and who they may
+    know.
     """
     accounts = [c.account_number for c in cards]
-    fresh, shares, people, theirs = read_all(
+    fresh, shares, people, theirs, known = read_all(
         ql.conn,
         ql.freshness_read(accounts),
         *store.sharing_reads(user),
         store.friends_cards_read(user),
+        store.people_read(user),
     )
+    sharing = store.sharing_from(user, shares, people)
     return (
         fresh,
-        store.sharing_from(user, shares, people),
+        sharing,
         store.racing_from(user, cards, shares, people, theirs),
+        store.people_from(user, sharing, known),
     )
 
 
-def _notices(user: User, cards: list[ClipperCard], sharing: Sharing) -> dict:
+def _notices(
+    user: User, cards: list[ClipperCard], sharing: Sharing, known: People
+) -> dict:
     """What the dashboard's banners ask of the rider (partials/banners.html)."""
     notices: dict = {
         "race_asks": [
             {"id": v.share.id, "name": v.other_label, "email": v.other_email}
             for v in sharing.incoming
+            if v.share.kind == "ask"
         ],
-        "race_accepted": [
-            {"id": v.share.id, "name": v.other_label} for v in sharing.news_for(user)
+        "race_started": [
+            {
+                "id": v.share.id,
+                "name": v.other_label,
+                "by_link": v.share.kind == "link",
+            }
+            for v in sharing.news_for(user)
         ],
     }
+    # Asked once, of riders with rides: the list is under their standings.
+    if user.name_shown is None and cards and not import_state(user):
+        notices["names_ask"] = known.total
     now = datetime.now(UTC).replace(tzinfo=None)
     if names := [c.card_name for c in due_for_upload(cards, now)]:
         notices["bank_nudge"] = {
@@ -457,7 +478,11 @@ def _banners(
     request: Request, user: User, cards: list[ClipperCard], store: UserStore
 ) -> Response:
     """The dashboard's banners as they stand after the rider acted on one."""
-    notices = _notices(user, cards, store.get_sharing(user))
+    shares, people, known = read_all(
+        store.client, *store.sharing_reads(user), store.people_read(user)
+    )
+    sharing = store.sharing_from(user, shares, people)
+    notices = _notices(user, cards, sharing, store.people_from(user, sharing, known))
     return templates.TemplateResponse(
         request, "partials/banners.html", {"user": user, **notices}
     )
@@ -473,7 +498,9 @@ def answer_race_ask(
     store: UserStore = Depends(get_user_store),
 ):
     """Answer a friend's ask to race from the dashboard's banner."""
-    asks = {v.share.id for v in store.get_sharing(user).incoming}
+    asks = {
+        v.share.id for v in store.get_sharing(user).incoming if v.share.kind == "ask"
+    }
     accepted = False
     if share_id in asks:
         if answer == "accept":
@@ -489,8 +516,8 @@ def answer_race_ask(
     return response
 
 
-@router.post("/race-accepted/seen", response_class=HTMLResponse)
-def seen_race_accepted(
+@router.post("/race-started/seen", response_class=HTMLResponse)
+def seen_race_started(
     request: Request,
     ids: list[Annotated[str, Field(max_length=60)]] = Form(..., max_length=50),
     look: bool = Form(False),
@@ -498,7 +525,7 @@ def seen_race_accepted(
     cards: list[ClipperCard] = Depends(visible_cards),
     store: UserStore = Depends(get_user_store),
 ):
-    """Close the notice that a friend accepted; ``look`` opens the standings."""
+    """Close the notice that a race started; ``look`` opens the standings."""
     store.mark_told(user, ids)
     response = _banners(request, user, cards, store)
     if look:
@@ -553,13 +580,13 @@ def get_freshness(
         _import_seen(user, store)
     accounts = [c.account_number for c in cards]
     state = import_state(user)
-    fresh, sharing, _people = read_now(user, cards, ql, store)
+    fresh, sharing, _people, known = read_now(user, cards, ql, store)
     return {
         "version": fresh.version,
         "pending": fresh.pending or catch_up_state(user) == "running",
         "state": state,
         "back_to": ql.first_period(accounts) if state else None,
-        "banners": _notices_key(user, _notices(user, cards, sharing)),
+        "banners": _notices_key(user, _notices(user, cards, sharing, known)),
     }
 
 
@@ -640,6 +667,7 @@ def get_comparison_data(
         **_race_chart(transit, viewer_window(transit.own, bike.own), colors),
         "bike": _race_chart(bike, viewer_window(bike.own, transit.own), colors),
         "friends": True,
+        "me": _rider_label(user, {}),
     }
 
 
@@ -658,7 +686,7 @@ def _standings(
     people: list[tuple[User, list[ClipperCard]]],
     ql: QueryLayer,
     current_period: str,
-    months: Iterable[str],
+    months: Sequence[str],
     lyft: bool,
 ) -> dict:
     """Where the rider stands among friends, for each spot that says so.
@@ -676,6 +704,7 @@ def _standings(
         "headline": None,
         "year": None,
         "boards": [],
+        "all_time": None,
         "passes": [],
         "won": None,
     }
@@ -703,6 +732,9 @@ def _standings(
     year = int(current_period[:4]) - current_period.endswith("-01")
     race["headline"] = headline
     race["year"] = race["places"].get(current_period[:4])
+    # Like the switch at the top: not for someone with nothing before this year.
+    if min(months) < str(year):
+        race["all_time"] = all_time(s for p, s in race["places"].items() if len(p) == 7)
     race["passes"] = passes(racers, today)
     last_month = race["places"].get(f"{today.replace(day=1) - timedelta(days=1):%Y-%m}")
     race["won"] = last_month if last_month and last_month.won else None
@@ -886,7 +918,7 @@ def get_whole_table(
     The page itself carries only the first few rows of each: all of them were
     most of its size, and few visits look at the rest.
     """
-    fresh, _sharing, people = read_now(user, cards, ql, store)
+    fresh, _sharing, people, _known = read_now(user, cards, ql, store)
     ctx = dashboard_context(user, cards, ql.snapshot(fresh.rebuilt), fresh, people)
     if ctx["stats"] is None:
         raise HTTPException(404, "No rides yet")
@@ -1125,6 +1157,7 @@ def _top_views(
         views.append(this)
     if first < f"{year}-01":
         ever = view(ALL_TIME, "All time", "", date.fromisoformat(f"{first}-01"), until)
+        ever["led"] = race["all_time"]
         ever["since"] = datetime.strptime(first, "%Y-%m").strftime("%b %Y")
         views.append(ever)
     return views

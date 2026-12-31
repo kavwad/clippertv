@@ -6,6 +6,7 @@ import pytest
 
 from clippertv.auth.crypto import CredentialEncryption
 from clippertv.data.user_store import UserStore
+from clippertv.ingest.clipper import AccountCard
 
 
 @pytest.fixture
@@ -197,6 +198,29 @@ class TestClipperCardStore:
 
         assert len(cards) == 2
         assert cards[1].card_name == "Card 2"
+
+    def test_a_card_takes_its_clipper_name_until_renamed_here(self, user_store):
+        user = user_store.create_user(_unique_email("nicknames"))
+        user_store.discover_and_sync_cards(user.id, ["511", "512", "513"])
+        mine = user_store.get_user_clipper_cards(user.id)
+        user_store.update_card_name(mine[1].id, "Commute")
+
+        listed = [
+            AccountCard("511", "Work"),
+            AccountCard("512", "Verso"),
+            AccountCard("513"),
+            AccountCard("514", "Spare"),
+        ]
+        for _ in range(2):
+            user_store.sync_listed_cards(user.id, listed)
+            cards = user_store.get_user_clipper_cards(user.id)
+            assert {c.account_number: c.card_name for c in cards} == {
+                "511": "Work",
+                "512": "Commute",
+                "513": "Card 3",
+                "514": "Spare",
+            }
+        assert user_store.get_user_by_id(user.id).clipper_card_count == 4
 
     def test_update_card_name(self, user_store):
         """Test renaming a card."""

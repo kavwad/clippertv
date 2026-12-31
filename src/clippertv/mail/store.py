@@ -20,9 +20,11 @@ class Switch:
 
 # The switches in Settings, by their column in ``email_settings``.
 SWITCHES = {
-    "month": Switch("Your month", "Rides and spending, once a month"),
-    "race": Switch("Race requests", "When someone wants to race you"),
-    "account": Switch("Account", "First import done, or Clipper password trouble"),
+    "month": Switch("Your month", "Your rides, spending and race, once a month"),
+    "race": Switch("Races", "When someone wants to race you or uses your link"),
+    "account": Switch(
+        "Clipper account", "When your rides first come in, or when they can’t"
+    ),
 }
 
 MAX_ATTEMPTS = 5

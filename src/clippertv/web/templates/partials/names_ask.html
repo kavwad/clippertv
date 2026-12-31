@@ -1,0 +1,11 @@
+{# Asks to let friends of friends find the rider by first name, and see theirs.
+   The answer brings the list itself (people.html) into #people. #}
+<form class="{{ form_class }}" hx-post="/people/names" hx-target="#people" hx-swap="outerHTML">
+    {% if not user.name %}
+    <input type="text" name="name" class="input" required maxlength="50"
+           placeholder="Your first name" aria-label="Your first name"
+           autocomplete="given-name" autocapitalize="words">
+    {% endif %}
+    <button type="submit" class="button{{ small }}" name="answer" value="yes">Let them find me</button>
+    <button type="submit" class="button-text" name="answer" value="no" formnovalidate>No thanks</button>
+</form>

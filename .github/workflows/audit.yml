@@ -28,6 +28,7 @@ concurrency:
 jobs:
   audit:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       issues: write
@@ -37,6 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: main # a run started by hand on a branch must not open or close main's issue
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
@@ -101,10 +103,14 @@ jobs:
       - name: Get the app token for the fix PR
         id: fix
         if: steps.audit.outputs.fixable == 'true' && vars.AUDIT_APP_ID != ''
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ vars.AUDIT_APP_ID }}
           private-key: ${{ secrets.AUDIT_APP_PRIVATE_KEY }}
+          # Only what the fix PR needs, whatever else the app is installed with.
+          permission-contents: write
+          permission-pull-requests: write
+
       # Rebuilds `audit/fix` from main each run, so the PR always holds today's
       # fix against today's main. The cap binds only the packages fix.sh names,
       # so the PR lists every version the upgrade moved.
@@ -162,5 +168,5 @@ jobs:
         if: steps.audit.outputs.found == '0'
         run: |
           for issue in $(gh issue list --label "$LABEL" --state open --json number --jq '.[].number'); do
-            gh issue close "$issue" --comment "main audits clean as of ${GITHUB_SHA}."
+            gh issue close "$issue" --comment "main audits clean as of $(git rev-parse HEAD)."
           done

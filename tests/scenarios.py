@@ -25,6 +25,7 @@ import argparse
 import contextlib
 import logging
 import os
+import random
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -136,6 +137,19 @@ class World:
         ]
         store_download(Database(lambda: self.conn), user.id, rows)
 
+    def bike_from_history(self, user: User, day: date) -> None:
+        """A Lyft Bike ride known only from the history page, so with no stops."""
+        from clippertv.ingest.lyft_bike import store_history
+
+        row = {
+            "day": f"{day:%B} {day.day}, {day.year}",
+            "start_time": "1:21 PM",
+            "duration": "6 min",
+            "price": "$1.11",
+            "bike": "111-2222",
+        }
+        store_history(Database(lambda: self.conn), user.id, [row])
+
     def bank(self, user: User, uploaded: date, *days: date) -> None:
         card = self.store.create_bank_card(user.id, "Visa")
         rides = [
@@ -223,6 +237,20 @@ def _(w: World) -> User:
 def _(w: World) -> User:
     user = _regular(w)
     w.bike(user, date(2026, 5, 2), date(2026, 12, 3), date(2026, 12, 9))
+    return user
+
+
+@scenario(
+    "rides-without-stops",
+    "Latest rides have no stops or line: each row says so",
+    shows=("Lyft Bike",),
+    page=("$1.11", "Unknown route", "Unknown line"),
+)
+def _(w: World) -> User:
+    user = _regular(w)
+    w.bike_from_history(user, date(2026, 12, 26))
+    w.ride(user, date(2026, 12, 26), "Marin Transit", None, at="15:00")
+    w.ride(user, date(2026, 12, 26), "SF Bay Ferry", None, at="17:30")
     return user
 
 
@@ -540,6 +568,78 @@ def _(w: World) -> User:
     return user
 
 
+@scenario(
+    "clipper-sent-nothing",
+    "First import just finished with nothing: we keep asking",
+    views=(),
+    page=("Clipper hasn't sent any rides yet",),
+)
+def _(w: World) -> User:
+    user = w.store.create_user("robin@example.com")
+    w.store.update_user_name(user.id, "Robin")
+    w.store.set_clipper_credentials(user.id, "c@example.com", "pw")
+    w.store.record_fetch_success(user.id, datetime.now(UTC))
+    return user
+
+
+@scenario(
+    "no-card-at-clipper",
+    "First import just finished: the Clipper account has no card",
+    views=(),
+    page=("There's no card in your Clipper account",),
+)
+def _(w: World) -> User:
+    user = w.rider()
+    w.conn.execute("DELETE FROM clipper_cards")
+    w.store.sync_listed_cards(user.id, [])
+    return user
+
+
+@scenario(
+    "people-you-may-know",
+    "A friend's friends to pick from: one picked them, one hides their name",
+    page=(
+        "Rosa Wants to race you",
+        "Theo Maya's friend",
+        "You'll see 1 more once they let people find them",
+    ),
+)
+def _(w: World) -> User:
+    user, maya = _regular(w), _regular(w, "Maya")
+    theo, rosa, owen = w.rider("Theo"), w.rider("Rosa"), w.rider("Owen")
+    w.race(maya, user, theo, rosa, owen)
+    for person in (user, theo, rosa):
+        w.store.set_name_shown(person.id, True)
+    now = {u.id: u for u in map(w.store.get_user_by_id, (user.id, rosa.id)) if u}
+    w.store.pick(now[rosa.id], user.id)
+    return now[user.id]
+
+
+@scenario(
+    "first-to-show-their-name",
+    "Said yes to seeing friends' friends before any of them did",
+    page=("2 friends of friends are on ClipperTV. You'll see them here",),
+)
+def _(w: World) -> User:
+    user, maya = _regular(w), _regular(w, "Maya")
+    w.race(maya, user, w.rider("Theo"), w.rider("Rosa"))
+    w.store.set_name_shown(user.id, True)
+    found = w.store.get_user_by_id(user.id)
+    assert found is not None
+    return found
+
+
+@scenario(
+    "asked-about-friends-friends",
+    "Hasn't been asked yet whether friends' friends can see their name",
+    page=("1 friend of a friend is on ClipperTV",),
+)
+def _(w: World) -> User:
+    user, maya = _regular(w), _regular(w, "Maya")
+    w.race(maya, user, w.rider("Theo"))
+    return user
+
+
 @scenario("nobody-yet", "Signed in, nothing connected", views=(), page=("Clipper",))
 def _(w: World) -> User:
     return w.store.create_user("robin@example.com")
@@ -566,7 +666,12 @@ def _(w: World) -> User:
     return user
 
 
-@scenario("winning", "First of three", shows=("1st", "ahead of"))
+@scenario(
+    "winning",
+    "First of three",
+    shows=("1st", "ahead of", "months won"),
+    page=("Months won: you",),
+)
 def _(w: World) -> User:
     user = _regular(w)
     maya, theo = w.rider("Maya"), w.rider("Theo")
@@ -598,6 +703,42 @@ def _(w: World) -> User:
 def _(w: World) -> User:
     user = _regular(w)
     w.race(user, w.rider("Maya", imported=False))
+    return user
+
+
+@scenario(
+    "never-first",
+    "Always behind: all time shows their best finish",
+    shows=("Best:",),
+)
+def _(w: World) -> User:
+    user = _regular(w)
+    maya, theo = w.rider("Maya"), w.rider("Theo")
+    w.rides(maya, date(2024, 9, 3), date(2026, 12, 26), 1)
+    w.rides(theo, date(2025, 9, 1), date(2026, 12, 26), 1)
+    w.race(user, maya, theo)
+    return user
+
+
+@scenario(
+    "many-friends",
+    "Ten friends: the Race chart lights up the top three and fades the rest",
+    shows=("7th", "behind"),
+)
+def _(w: World) -> User:
+    user = _regular(w)
+    names = ["Maya", "Theo", "Priya", "Owen", "Lucia"]
+    names += ["Desmond", "Hana", "Felix", "Imani", "Jonah"]
+    friends = [w.rider(name) for name in names]
+    luck = random.Random(1)  # the same every time
+    for n, friend in enumerate(friends):
+        rate = 0.3 + n * 0.08
+        for day in range((date(2026, 12, 26) - date(2025, 1, 1)).days + 1):
+            if day % 30 == 0:
+                busy = rate * luck.uniform(0.6, 1.4)
+            if luck.random() < busy:
+                w.ride(friend, date(2025, 1, 1) + timedelta(days=day))
+    w.race(user, *friends)
     return user
 
 

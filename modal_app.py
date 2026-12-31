@@ -7,6 +7,8 @@ portable ``clippertv`` package; this file just wires these workloads onto Modal:
 - ``keep_warm`` — cron that drops the dashboard's warm container overnight.
 - ``ingest`` — the daily Clipper ingestion as a native scheduled function.
 - ``backup`` — a nightly encrypted copy of the database in R2, after the ingest.
+- ``retry_empty_imports`` — every 15 minutes, asks again for a history that came
+  back empty.
 - ``first_import`` — a new user's whole history, started when they connect Clipper.
 - ``emails`` — the emails riders are due, every morning after the ingest.
 - ``import_email`` — tells a new rider their first import is done.
@@ -33,10 +35,11 @@ app = modal.App("clippertv")
 def _commit() -> str:
     """The commit being deployed, so every log line can name it.
 
-    CI sets GITHUB_SHA; a deploy from a checkout asks git. Inside a container
-    the image's own GIT_COMMIT answers, so the image is defined the same way.
+    A deploy asks git (not GITHUB_SHA: in deploy.yml that's the tip of main, which
+    may not be the commit checked out). Inside a container the image's own
+    GIT_COMMIT answers, so the image is defined the same way.
     """
-    sha = os.environ.get("GITHUB_SHA") or os.environ.get("GIT_COMMIT")
+    sha = os.environ.get("GIT_COMMIT")
     if sha or not modal.is_local():
         return sha or ""
     try:
@@ -281,7 +284,8 @@ def ingest(weekly: bool = False, only: str = "") -> dict[str, int]:
     # A new rider is watching, and most of the time goes to the database: each
     # rebuild along the way took about a minute from "us" (Dec 2026).
     region=DB_REGION,
-    # ~48 thirty-day chunks, spaced ~2 s apart, plus Clipper's own retries.
+    # ~17 three-month chunks (more for a busy rider), spaced ~2 s apart, plus
+    # Clipper's own retries.
     timeout=1800,
     # One import at a time: users connecting together queue up rather than
     # signing in to Clipper side by side.
@@ -306,6 +310,30 @@ def first_import(user_id: str) -> dict[str, int]:
         "new_rows": sum(r.new_rows for r in results),
         "failures": sum(1 for r in results if r.error),
     }
+
+
+@app.function(
+    image=image,
+    secrets=[clippertv_secret],
+    region=DB_REGION,
+    # As often as the shortest wait (scheduler/first_import.py, FIRST_GAP).
+    # Nearly always one query and nothing to do.
+    schedule=modal.Cron("*/15 * * * *"),
+)
+def retry_empty_imports() -> int:
+    """Ask Clipper again for new riders whose whole history came back empty."""
+    from datetime import UTC, datetime
+
+    from clippertv import logs
+    from clippertv.data.user_store import UserStore
+    from clippertv.scheduler.first_import import retry_empty_histories
+
+    logs.configure("retry_empty_imports")
+    with logs.event("import.retry") as ev:
+        now = datetime.now(UTC).replace(tzinfo=None)
+        started = retry_empty_histories(UserStore.from_env(), now)
+        ev["started_user_ids"] = started
+    return len(started)
 
 
 @app.function(

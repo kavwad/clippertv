@@ -164,6 +164,8 @@ def test_everyone_sees_themselves_in_gold(store, people):
         everyone = data["datasets"] + data["bike"]["datasets"]
         gold = {d["label"] for d in everyone if d["borderColor"] == OWN}
         assert gold == {user.public_label}
+        # The chart keeps this line bold when it fades a crowd.
+        assert data["me"] == user.public_label
 
 
 def test_no_lyft_bike_no_bike_race(store, people):
@@ -282,8 +284,7 @@ def test_dashboard_with_card_before_first_import(store):
     user = _connected_user(store, "new@example.com")
     store.discover_and_sync_cards(user.id, ["444"])
     html = _client(store, user).get("/").text
-    assert "No rides yet" in html
-    assert 'href="/settings">Settings</a>' in html
+    assert "No rides found" in html
     assert "Monthly activity" not in html
 
 
