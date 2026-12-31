@@ -107,6 +107,15 @@ that filled them is in git history (`src/clippertv/ingest/backfill.py`, removed 
 - `growth.py` - `check_growth()`: after the daily ingest, pages once per limit we're close to outgrowing (25 friends, 40 riders on Cloudflare's free 50, import times near Modal's cut-offs). Numbers and reasons are in `LIMITS`; `growth_pages` remembers what has paged
 - `__main__.py` - `python -m clippertv.scheduler` support
 
+### Emails (`src/clippertv/mail/`)
+Emails to riders, through Resend (`RESEND_API_KEY`). The `emails` cron runs at 8 AM Pacific, and at 9 for whatever didn't go; `import_email` tells a new rider their first import is done, 2 minutes after it is. **`RIDERS_GET_EMAIL` in `run.py` is the master switch**: while it's off the cron only logs who would get what. `modal run modal_app.py::emails --only kavwad` really sends one user what they're due, `--samples` one of each kind.
+- `rules.py` - Pure functions: what a rider is due and why nobody gets too many (its docstring lists the rules: one email a day, one per wrong password, a first import that found nothing only after a day, one ever per person asking to race and per person joining by race link, the month from the 3rd to the 7th once the data is in). Someone whose only rides are on a bank card that's behind is asked to upload, once per lapse, instead of being sent a low number
+- `month.py` - The month's numbers (`build_month()`), December's with the year's recap on top. No station names or ride times in any email
+- `write.py` - The words. `render.py` - An email is a list of parts, rendered as HTML (tables, inline styles) and plain text. Its two pictures (the logo, the skyline) come from `scripts/build_email_art.py`. `plain()` makes other people's names safe: they can't carry a link
+- `send.py` - `Resend` (same idempotency key for every try) in production, `Folder` (`tmp/emails/`) anywhere else
+- `store.py` - `email_settings` (three switches, on by default, and the secret in unsubscribe links) and `email_log` (every email, by a key that says what it was about). A key is claimed before sending, so a crash can lose an email but never doubles it
+`web/email_routes.py` is `/email/<token>`, a public path in Access: opening it changes nothing (mail scanners open links), the button or Gmail's own unsubscribe does. `users.import_seen_at` is set once, when a rider looks at the dashboard after their first import (`/api/freshness`, not with `away=1`: nobody has touched the page for 2 minutes).
+
 ### Data Layer (`src/clippertv/data/`)
 - `domain.py` - Typed dataclasses (Trip, AggregateBucket, RiderSummary)
 - `migrate.py` - Migration runner (`clippertv-migrate`); applied versions live in `schema_migrations`
@@ -190,7 +199,7 @@ opens one (timed; an exception marks it `outcome=error` with the traceback); cod
 to the open event with `logs.annotate()` / `logs.incr()` / `logs.fail()`. Events: `request` (one
 per web request, from `web/request_log.py`; `request_id` is Cloudflare's `cf-ray`; the route's
 pattern, status, `user_id`, query parameter names only), `ingest.run`, `ingest.user` (one per
-fetch attempt), `ingest.cron` (what the health check was told), `import.retry`, `backup`, `growth.check`, `rebuild`, `keep_warm`, `warm`,
+fetch attempt), `ingest.cron` (what the health check was told), `import.retry`, `backup`, `growth.check`, `rebuild`, `keep_warm`, `warm`, `email.run`, `email.import`,
 `lyft.import`, `stations.refresh`. `Database` counts `db.statements` / `db.ms` onto whatever
 event is open. Every line carries `service`, `environment` (production/preview/local),
 `commit` (`GIT_COMMIT`, baked into the Modal image at deploy), `region` and `instance`.
@@ -254,6 +263,7 @@ Hosted on **Modal** (serverless; warm by day, scale-to-zero overnight). Entry po
   whole history came back empty.
 - `rebuild` — not scheduled; rebuilds the derived tables by hand.
 
+- `emails` — cron at 08:00 and 09:00 `America/Los_Angeles`; `import_email` is spawned by `first_import` (see Emails).
 - `backup` — daily cron at 06:00 `America/Los_Angeles`, after the ingest (see Backups).
 
 **Backups** (`src/clippertv/data/backup.py`): the whole database, every night, to the private R2
@@ -304,7 +314,7 @@ uv run modal run modal_app.py::ingest --only kavwad   # one user only
   (uv_sync installs deps but not the local package).
 - **Secrets**: a Modal secret named `clippertv` supplies `TURSO_DATABASE_URL`,
   `TURSO_AUTH_TOKEN`, `ENCRYPTION_KEY`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `APP_URL`, `INBOUND_SECRET`
-  (shared with the tap-email Worker) (+ optional `HEALTHCHECK_URL`, and `ONCALL_URL` /
+  (shared with the tap-email Worker) (+ optional `HEALTHCHECK_URL`, `RESEND_API_KEY` (sending only), and `ONCALL_URL` /
   `ONCALL_TOKEN` for paging). `clippertv-backup` holds `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`,
   `R2_SECRET_ACCESS_KEY` (a token for that one bucket) and `R2_BUCKET`.
 - **Public URL**: `https://clippertv.app` via a Cloudflare Worker reverse
@@ -313,8 +323,8 @@ uv run modal run modal_app.py::ingest --only kavwad   # one user only
   Cloudflare Access protects that hostname and handles sign-in; the Worker
   forwards Access's JWT header to Modal, and the app rejects requests without a
   valid one (so hitting `*.modal.run` directly gets the "not signed in" page).
-  Three public path overrides in that Access app let chat apps unfurl links:
-  `/` (exact), `/static/*` and `/race/*` (without the last, race links still
+  Public path overrides in that Access app let chat apps unfurl links and riders
+  unsubscribe from emails (`/email/*`): `/` (exact), `/static/*` and `/race/*` (without the last, race links still
   work, but friends see Access's sign-in page first). Signed out, `/` answers 200 with the signed-out
   page and its link preview tags (`og:*`, `twitter:card` in `base.html`); its
   "Tap on" goes to `/login`, which Access still protects. Signed in, the
@@ -353,6 +363,7 @@ uv run modal run modal_app.py::ingest --only kavwad   # one user only
 - Scheduler: `tests/scheduler/` (service, CLI). After changing the import, run `uv run python -m tests.scheduler.import_simulation 100`: months of daily runs for made-up riders against a Clipper that fails, sends blanks by mistake, posts late and goes down, reporting any ride that never arrived. Add each new way Clipper misbehaves to it
 - Data: `tests/data/` (schema, queries)
 - Analytics: `tests/analytics/` (pass costs, categories, comparison, summary)
+- Emails: `tests/mail/` replays the scenarios and email stories a morning at a time (`replay.py`); add one for every "what if someone...". `python -m tests.mail.pictures` (with playwright) draws each email
 - Ingest: `tests/ingest/` (CSV parsing, pipeline)
 - Auth: `tests/test_auth.py` (encryption), `tests/web/` (Cloudflare Access)
 - User store: `tests/test_user_store.py`

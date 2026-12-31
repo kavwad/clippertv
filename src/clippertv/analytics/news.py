@@ -134,6 +134,7 @@ def latest_news(
     through: date,
     seen: Keys[str] = (),
     passes: Iterable[Pass] = (),
+    current: int = CURRENT,
 ) -> list[News]:
     """The rider's unseen news as of ``through``, biggest first.
 
@@ -141,7 +142,7 @@ def latest_news(
     their rides per day and month; ``reach`` and ``systems`` how much of each
     system, and how many of all systems, they've ridden. ``since`` is None for
     a rider whose history isn't in yet: they have no news. ``passes`` are
-    ``standings.passes``.
+    ``standings.passes``. ``current`` is how many days back news goes.
     """
     if since is None:
         return []
@@ -159,7 +160,7 @@ def latest_news(
         _busiest_day(days),
         *(_first(f, reach, systems) for f in places),
     ]
-    oldest = max(since, through - timedelta(days=CURRENT))
+    oldest = max(since, through - timedelta(days=current))
     news = [n for n in found if n and n.day > oldest]
     # A record month brings record weeks and days with it: one is enough.
     busiest = [n for n in news if n.title.startswith("Busiest ")]

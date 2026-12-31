@@ -57,6 +57,10 @@ EVENTS = {
     "auth.misconfigured": "error: half of the Cloudflare Access settings are missing",
     "backup": "one nightly backup",
     "clipper.day_full": "error: one day has more rides than a download can hold",
+    "email.compose_failed": "error: one rider's email couldn't be written",
+    "email.import": "one new rider told their rides are in",
+    "email.refused": "error: Resend won't take an email",
+    "email.run": "the morning's emails to riders",
     "growth.check": "the daily look at the limits we could outgrow",
     "growth.limit": "error: a limit came close",
     "import.retry": "one look for new riders whose history came back empty",
@@ -163,6 +167,11 @@ def _flatten(fields: dict[str, Any], prefix: str = "") -> Iterator[tuple[str, An
 def _quote(value: Any) -> str:
     text = value if isinstance(value, str) else json.dumps(value, default=str)
     return json.dumps(text) if (" " in text or not text) else text
+
+
+def in_production() -> bool:
+    """Whether this is the live app, not the preview, a test or a laptop."""
+    return _environment("")["environment"] == "production"
 
 
 def configure(service: str, *, level: int = logging.INFO) -> None:

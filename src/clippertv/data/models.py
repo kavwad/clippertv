@@ -55,6 +55,12 @@ class User(BaseModel):
     news_seen: list[str] = Field(
         default_factory=list, description="Keys of the news they've dismissed"
     )
+    import_done_at: datetime | None = Field(
+        None, description="When their first import finished (naive UTC)"
+    )
+    import_seen_at: datetime | None = Field(
+        None, description="When they first opened the dashboard after that"
+    )
     bike_member_since: str | None = Field(
         None,
         description="Lyft Bike membership, for pricing rides with no receipt: the"

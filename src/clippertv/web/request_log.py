@@ -18,8 +18,8 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from clippertv import logs
 
 # A race link names a rider (logs know riders only by user id), and its code
-# starts a race.
-_RACE_HANDLE = re.compile(r"^(/race/).+")
+# starts a race. The token in an email's unsubscribe link is a secret.
+_PRIVATE = re.compile(r"^/(race|email)/.+")
 
 
 class RequestLogMiddleware:
@@ -37,7 +37,7 @@ class RequestLogMiddleware:
             # Cloudflare's ray id ties this line to the Worker's and Access's.
             "request_id": headers.get("cf-ray") or logs.new_request_id(),
             "method": scope["method"],
-            "path": _RACE_HANDLE.sub(r"\1<handle>", scope["path"]),
+            "path": _PRIVATE.sub(r"/\1/<handle>", scope["path"]),
             "query_keys": sorted({p.split("=", 1)[0] for p in query.split("&") if p}),
             "htmx": headers.get("hx-request") == "true",
             "country": headers.get("cf-ipcountry"),

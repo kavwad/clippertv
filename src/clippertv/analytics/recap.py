@@ -194,7 +194,7 @@ def build_recap(
     new = [f for f in firsts(counted) if f.ts.year == year]
     summary = summarize(this_year)
     taken = [r for r in rides if r.ts.year == year and r.source != "manual"]
-    top = _top(this_year)
+    top = most_ridden(this_year)
     day_counts = {day: n for day, n in days if day.year == year}
     return Recap(
         year=year,
@@ -225,7 +225,7 @@ def _counted(rows: Sequence[tuple]) -> Sequence[tuple]:
     return [r for r in rows if r[0] != LYFT_BIKE] or rows
 
 
-def _top(rows: Sequence[tuple]) -> Top:
+def most_ridden(rows: Sequence[tuple]) -> Top:
     """The most ridden line, or the most ridden system if you tap on and off
     there: which line isn't recorded, and the usual pair of stations can give
     away home and work."""

@@ -10,14 +10,16 @@ portable ``clippertv`` package; this file just wires these workloads onto Modal:
 - ``retry_empty_imports`` — every 15 minutes, asks again for a history that came
   back empty.
 - ``first_import`` — a new user's whole history, started when they connect Clipper.
+- ``emails`` — the emails riders are due, every morning after the ingest.
+- ``import_email`` — tells a new rider their first import is done.
 
 Deploy:   uv run modal deploy modal_app.py    # CI does this on push to main
 Spike:    uv run modal run modal_app.py::ingest    # one-off ingest, no schedule
           uv run modal run modal_app.py::ingest --weekly   # the long run
 Secrets:  a Modal secret named "clippertv" supplies TURSO_DATABASE_URL,
           TURSO_AUTH_TOKEN, ENCRYPTION_KEY, CF_ACCESS_TEAM_DOMAIN, CF_ACCESS_AUD
-          (+ optional APP_URL,
-          HEALTHCHECK_URL); create or edit it in the Modal dashboard. A second
+          (+ optional APP_URL, HEALTHCHECK_URL,
+          RESEND_API_KEY); create or edit it in the Modal dashboard. A second
           one, "clippertv-backup", supplies the backup bucket's R2_ACCOUNT_ID,
           R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and R2_BUCKET.
 """
@@ -149,6 +151,10 @@ DAILY_LOOKBACK_DAYS = 7
 # Clipper corrected an older fare, and retries accounts waiting on a re-login.
 WEEKLY_RUN_DAY = 0
 WEEKLY_LOOKBACK_DAYS = 65
+# How long a new rider's open dashboard has to show their rides before they're
+# emailed about them: the page checks every few seconds during an import, and
+# every minute after.
+IMPORT_EMAIL_WAIT = 120
 # Seconds between accounts' logins (jittered), so several accounts don't sign
 # in to Clipper back to back.
 LOGIN_SPACING_SECONDS = 20
@@ -299,6 +305,7 @@ def first_import(user_id: str) -> dict[str, int]:
     # Its ingest.run and ingest.user events say how it went.
     logs.configure("first_import")
     results = import_user(user_id, DAILY_LOOKBACK_DAYS)
+    import_email.spawn(user_id)
     return {
         "new_rows": sum(r.new_rows for r in results),
         "failures": sum(1 for r in results if r.error),
@@ -383,6 +390,44 @@ def backup() -> str:
             f"backup failed: {type(e).__name__}",
         )
         raise
+
+
+@app.function(
+    image=image,
+    secrets=[clippertv_secret],
+    # After the ingest, and an hour later for whatever didn't go or wasn't in.
+    schedule=modal.Cron("0 8,9 * * *", timezone="America/Los_Angeles"),
+    region=DB_REGION,
+    timeout=900,
+    max_containers=1,
+)
+def emails(only: str = "", samples: bool = False) -> dict[str, int]:
+    """Send riders the emails they're due (``clippertv.mail``).
+
+    ``modal run modal_app.py::emails --only kavwad`` sends one user theirs;
+    with ``--samples``, one of each kind.
+    """
+    from clippertv import logs
+    from clippertv.mail.run import run
+
+    logs.configure("emails")  # the run emits its own event
+    return dict(run(only=only, samples=samples).sent)
+
+
+@app.function(image=image, secrets=[clippertv_secret], region=DB_REGION, timeout=300)
+def import_email(user_id: str) -> int:
+    """Tell a new rider their first import is done, unless they're watching."""
+    import time
+
+    from clippertv import logs
+    from clippertv.mail.run import import_is_news, tell_import_done
+
+    logs.configure("emails")
+    if not import_is_news(user_id):
+        return 0
+    # An open dashboard says so within seconds.
+    time.sleep(IMPORT_EMAIL_WAIT)
+    return sum(tell_import_done(user_id).sent.values())
 
 
 def _unreadable_lyft_emails() -> str:

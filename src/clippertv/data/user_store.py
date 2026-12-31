@@ -43,7 +43,7 @@ def _row_to_user(row) -> User:
     needs_reauth, created_at, updated_at,
     last_fetched_at, fetch_failures, handle, news_from, news_seen, catch_up_at,
     bike_member_since, clipper_card_count, orders_fetched_at, race_code,
-    name_shown
+    name_shown, import_done_at, import_seen_at
     """
     return User(
         id=row[0],
@@ -64,6 +64,8 @@ def _row_to_user(row) -> User:
         orders_fetched_at=_parse_optional_dt(row[15]),
         race_code=row[16],
         name_shown=None if row[17] is None else bool(row[17]),
+        import_done_at=_parse_optional_dt(row[18]),
+        import_seen_at=_parse_optional_dt(row[19]),
     )
 
 
@@ -71,7 +73,8 @@ _USER_COLUMNS = (
     "id, email, name, credentials_encrypted, needs_reauth,"
     " created_at, updated_at, last_fetched_at, fetch_failures,"
     " handle, news_from, news_seen, catch_up_at, bike_member_since,"
-    " clipper_card_count, orders_fetched_at, race_code, name_shown"
+    " clipper_card_count, orders_fetched_at, race_code, name_shown,"
+    " import_done_at, import_seen_at"
 )
 
 
@@ -325,18 +328,19 @@ class UserStore:
 
     def get_riders(self) -> list[tuple[User, list[ClipperCard]]]:
         """Every user who has cards, with all their cards."""
-        users, cards = read_all(
-            self.client,
-            Read(
-                f"SELECT {_USER_COLUMNS} FROM users",
-                [],
-                _width(_USER_COLUMNS),
-                lambda rows: [_row_to_user(r) for r in rows],
-            ),
-            _cards_read("1", []),
-        )
+        users, cards = read_all(self.client, *self.everyone_reads())
         owned = [(u, [c for c in cards if c.user_id == u.id]) for u in users]
         return [(user, mine) for user, mine in owned if mine]
+
+    def everyone_reads(self) -> tuple[Read[list[User]], Read[list[ClipperCard]]]:
+        """Every user, and every card."""
+        users = Read(
+            f"SELECT {_USER_COLUMNS} FROM users",
+            [],
+            _width(_USER_COLUMNS),
+            lambda rows: [_row_to_user(r) for r in rows],
+        )
+        return users, _cards_read("1", [])
 
     def get_user_by_id(self, user_id: str) -> User | None:
         """Find user by ID."""
@@ -409,6 +413,12 @@ class UserStore:
             "tap_addresses",
         ):
             self.client.execute(f"DELETE FROM {table} WHERE user_id = ?", [user.id])
+        # Emails: theirs, and those that told others about their race requests.
+        self.client.execute("DELETE FROM email_settings WHERE user_id = ?", [user.id])
+        self.client.execute(
+            "DELETE FROM email_log WHERE user_id = ? OR key LIKE ? OR key LIKE ?",
+            [user.id, f"race:%:{user.id}", f"joined:%:{user.id}"],
+        )
         self.client.execute("DELETE FROM clipper_cards WHERE user_id = ?", [user.id])
         self.client.execute(
             "DELETE FROM comparison_shares WHERE inviter_user_id = ?"
@@ -547,13 +557,16 @@ class UserStore:
     def record_fetch_success(self, user_id: str, at: datetime) -> None:
         """Note a successful Clipper fetch (``at`` in UTC); clear failure state.
 
-        The first one also marks where the rider's news starts.
+        The first one also marks where the rider's news starts, and is the end
+        of an import they may be waiting to hear about.
         """
         stamp = at.strftime("%Y-%m-%d %H:%M:%S")
         self.client.execute(
             "UPDATE users SET last_fetched_at = ?, fetch_failures = 0,"
-            " needs_reauth = 0, news_from = COALESCE(news_from, ?) WHERE id = ?",
-            [stamp, stamp, user_id],
+            " needs_reauth = 0, news_from = COALESCE(news_from, ?),"
+            " import_done_at = CASE WHEN last_fetched_at IS NULL THEN ?"
+            " ELSE import_done_at END WHERE id = ?",
+            [stamp, stamp, stamp, user_id],
         )
         self.client.commit()
 
@@ -572,11 +585,23 @@ class UserStore:
         )
         self.client.commit()
 
+    def mark_import_seen(self, user_id: str, at: datetime) -> None:
+        """The rider has the dashboard open (UTC). Counts once it has Clipper rides."""
+        self.client.execute(
+            "UPDATE users SET import_seen_at = ? WHERE id = ? AND EXISTS"
+            " (SELECT 1 FROM clipper_cards c"
+            " JOIN raw_csv r ON r.account_number = c.account_number"
+            " WHERE c.user_id = users.id AND c.kind = 'clipper')",
+            [at.strftime("%Y-%m-%d %H:%M:%S"), user_id],
+        )
+        self.client.commit()
+
     def forget_last_fetch(self, user_id: str) -> None:
         """Start over: a different Clipper account needs its whole history."""
         self.client.execute(
             "UPDATE users SET last_fetched_at = NULL, catch_up_at = NULL,"
-            " clipper_card_count = NULL, orders_fetched_at = NULL WHERE id = ?",
+            " clipper_card_count = NULL, orders_fetched_at = NULL,"
+            " import_done_at = NULL, import_seen_at = NULL WHERE id = ?",
             [user_id],
         )
         self.client.commit()

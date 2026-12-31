@@ -1217,6 +1217,7 @@ async function refreshNow() {
 const FAST_CHECK = 5000;
 const SLOW_CHECK = 60000;
 const IDLE_AFTER = 30 * 60000;
+const AWAY_AFTER = 2 * 60000;
 
 function watchFreshness() {
     const shown = () => document.getElementById('freshness').dataset;
@@ -1240,7 +1241,9 @@ function watchFreshness() {
         checking = true;
         lastCheck = Date.now();
         try {
-            const now = await getJson('/api/freshness', { cache: 'no-store' });
+            // Open but left alone, the page may not be on anyone's screen.
+            const away = Date.now() - lastActive > AWAY_AFTER;
+            const now = await getJson(`/api/freshness${away ? '?away=1' : ''}`, { cache: 'no-store' });
             const { version, import: state, backTo, banners } = shown();
             const changed = now.version !== version || now.banners !== banners || (state === 'running'
                 && (now.state !== 'running' || (now.back_to || '') !== backTo));
