@@ -761,6 +761,19 @@ def period_places(
     return {period: place for period, place in found.items() if place}
 
 
+def transit_racers(
+    user: User,
+    people: list[tuple[User, list[ClipperCard]]],
+    ql: QueryLayer,
+    today: date,
+) -> list[Racer]:
+    """Everyone in the transit race, for ``standing()``; empty while the
+    rider's first import runs."""
+    if import_state(user):
+        return []
+    return _racers(user, people, ql, lyft=False, today=today)
+
+
 def _racers(
     user: User,
     people: list[tuple[User, list[ClipperCard]]],

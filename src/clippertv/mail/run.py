@@ -23,7 +23,8 @@ from clippertv.data.models import ClipperCard, User
 from clippertv.data.queries import QueryLayer
 from clippertv.data.user_store import UserStore
 from clippertv.mail import write
-from clippertv.mail.month import build_month, previous
+from clippertv.mail.month import build_first_import, build_month, previous
+from clippertv.mail.race import race_now
 from clippertv.mail.render import Content, to_html, to_text
 from clippertv.mail.rules import SWITCH_FOR, Ask, Due, Kind, Rider, due, local_day
 from clippertv.mail.send import Message, Refused, Sender, Stopped, TryLater
@@ -146,8 +147,8 @@ def _rider(
     )
 
 
-def _manage_url(token: str, kind: Kind, site: str) -> str:
-    return f"{site}/email/{token}?kind={SWITCH_FOR[kind]}"
+def _manage_url(token: str, site: str) -> str:
+    return f"{site}/email/{token}"
 
 
 def _unsubscribe_url(token: str, kind: Kind, site: str) -> str:
@@ -170,17 +171,18 @@ def compose(
             return write.password(user, site)
         case "import-done":
             clipper = [c.account_number for c in cards if c.kind == "clipper"]
-            months = [b for b in ql.monthly_by_category(clipper) if b.count]
-            if not months:
-                return None  # they've hidden the card
-            first = min(b.period for b in months)
-            return write.import_done(sum(b.count for b in months), first, site)
+            found = build_first_import(clipper, ql)
+            # None: they've hidden the card.
+            return write.import_done(found, site) if found else None
         case "import-empty":
             return write.import_empty(user, site)
         case "race":
-            return write.race(what.asks, site)
+            alone = race_now(user, [(user, cards)], ql, local_day(now))
+            return write.race(what.asks, alone, site)
         case "joined":
-            return write.joined(what.asks, site)
+            people = store.get_comparison_cards(user, cards)
+            now_racing = race_now(user, people, ql, local_day(now))
+            return write.joined(what.asks, now_racing, site)
         case "upload":
             return write.upload(what.period, what.waiting_on, site)
         case "month":
@@ -197,7 +199,7 @@ def compose(
 def _message(
     rider: Rider, kind: Kind, content: Content, key: str, token: str, site: str
 ) -> Message:
-    manage = _manage_url(token, kind, site)
+    manage = _manage_url(token, site)
     return Message(
         to=rider.user.email,
         subject=content.subject,
@@ -322,11 +324,13 @@ def send_samples(
         period = f"{today:%Y-%m}"
     fresh = replace(rider, log=())
     waiting = tuple(c for c in rider.cards if c.kind == "bank")[:1]
-    asks = (Ask("", "Maya", now), Ask("", "Theo", now))
+    people = store.get_comparison_cards(rider.user, list(rider.cards))
+    friends = [Ask(p.id, p.public_label, now) for p, _ in people if p.id != only]
+    asks = (*friends[:1], Ask("", "Maya", now), Ask("", "Theo", now))
     whats = [
         Due("month", (), period),
-        Due("race", (), asks=asks[:1]),
-        Due("joined", (), asks=asks[1:]),
+        Due("race", (), asks=asks[1:2]),
+        Due("joined", (), asks=asks[:1]),
         Due("password", ()),
         Due("import-done", ()),
         Due("import-empty", ()),

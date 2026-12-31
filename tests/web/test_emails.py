@@ -40,8 +40,8 @@ def _off(db: Database, token: str) -> set[str]:
 def test_unsubscribing_needs_no_sign_in_but_does_need_the_button(user, db) -> None:
     token = ensure_token(db, user.id)
     client = TestClient(app)
-    page = client.get(f"/email/{token}?kind=month")
-    assert page.status_code == 200 and "Unsubscribe from “Your month”" in page.text
+    page = client.get(f"/email/{token}")
+    assert page.status_code == 200 and "Unsubscribe from all" in page.text
     assert user.email not in page.text and "Robin" not in page.text
     assert _off(db, token) == set()  # a mail scanner opening it changes nothing
 
@@ -50,17 +50,21 @@ def test_unsubscribing_needs_no_sign_in_but_does_need_the_button(user, db) -> No
         f"/email/{token}/unsubscribe?kind=month",
         data={"List-Unsubscribe": "One-Click"},
     )
-    assert done.status_code == 200 and "You’re unsubscribed" in done.text
+    assert done.status_code == 200 and "unsubscribed from “Your month”" in done.text
     assert _off(db, token) == {"month"}
     client.post(f"/email/{token}/unsubscribe?kind=month")  # twice is fine
     assert _off(db, token) == {"month"}
-    assert "Unsubscribe from" not in client.get(f"/email/{token}?kind=month").text
 
 
-def test_an_unknown_kind_turns_everything_off(user, db) -> None:
+def test_one_button_turns_everything_off(user, db) -> None:
     token = ensure_token(db, user.id)
-    TestClient(app).post(f"/email/{token}/unsubscribe")
+    client = TestClient(app)
+    done = client.post(f"/email/{token}/unsubscribe")
     assert _off(db, token) == {"month", "race", "account"}
+    assert "You’re unsubscribed from all emails." in done.text
+    # Nothing left to turn off, but each can come back.
+    assert "Unsubscribe from all" not in done.text
+    assert done.text.count('role="switch"') == 3 and " checked\n" not in done.text
 
 
 def test_the_switches_work_from_the_email_too(user, db) -> None:

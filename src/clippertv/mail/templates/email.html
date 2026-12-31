@@ -27,7 +27,11 @@
 </td></tr>
 <tr><td height="18" style="font-size:0; line-height:0;">&nbsp;</td></tr>
 {% elif p.part == "text" %}
-<tr><td align="left" style="padding-bottom:18px; font:400 17px/1.45 {{ face }}; color:{{ ink }};">{{ p.text }}</td></tr>
+<tr><td align="left" style="padding-bottom:18px; font:400 17px/1.45 {{ face }}; color:{{ ink }};">
+{%- if p.link %}
+{% set before, _, after = p.text.partition(p.link) %}
+{{ before }}<a href="{{ p.url }}" style="color:#006963; text-decoration:underline;">{{ p.link }}</a>{{ after }}
+{%- else %}{{ p.text }}{% endif %}</td></tr>
 {% elif p.part == "note" %}
 <tr><td align="left" style="padding-bottom:18px; font:400 15px/1.45 {{ face }}; color:#566a70;">{{ p.text }} <a href="{{ p.url }}" style="color:#006963; text-decoration:underline;">{{ p.link }}</a></td></tr>
 {% elif p.part == "facts" %}
@@ -40,6 +44,31 @@
 <td align="right" valign="top" style="padding:10px 0; {{ line }}font:700 15px/1.4 {{ face }}; color:{{ ink }};">{{ row[1] }}
 {% if row[2] %}<div style="padding-top:2px; font:400 14px/1.45 {{ face }}; color:#566a70;">{{ row[2] }}</div>{% endif %}
 </td>
+</tr>
+{% endfor %}
+</table>
+</td></tr>
+{% elif p.part == "bars" %}
+<tr><td style="padding-bottom:22px;">
+<div style="padding-bottom:6px; font:600 15px/1.4 {{ face }}; color:{{ ink }};">{{ p.title }}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+{% for row in p.rows %}
+{% set line = "border-bottom:1px solid #dfded1; " %}
+{% set number = "font-family:" ~ poster ~ "; font-weight:800; " %}
+<tr>
+<td align="center" width="40" height="43" style="{{ line }}{{ number }}font-size:17px; line-height:20px; text-transform:uppercase; color:#566a70; white-space:nowrap;">
+{%- if row.me %}<span style="display:inline-block; padding:0 8px 1px; background:{{ row.color }}; color:{{ ink }}; font-size:15px; transform:skewX(-12deg);">{{ row.place }}</span>{% else %}{{ row.place }}{% endif %}</td>
+<td align="left" width="27%" style="{{ line }}padding:0 14px; font:{{ 700 if row.me else 400 }} 15px/1.3 {{ face }}; color:{{ ink }}; word-break:break-word;">{{ row.name }}</td>
+<td align="left" style="{{ line }}">
+{# The train's own width comes off the track, so the line ahead of it is a bit
+   under its share; the leader's fills the track. #}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+{% if row.rides %}<td valign="middle"{% if row.share < 1 %} width="{{ [(row.share * 92) | round | int, 1] | max }}%"{% endif %} style="font-size:0; line-height:0;"><div style="height:4px; border-radius:2px 0 0 2px; background:{{ row.color }};"></div></td>{% endif %}
+<td valign="middle" width="16" style="width:16px; font-size:0; line-height:0;"><div style="width:8px; height:8px; border:4px solid {{ row.color }}; border-radius:50%; background:{{ row.color if row.me else cream }};"></div></td>
+{% if row.share < 1 %}<td valign="middle" style="font-size:0; line-height:0;"><div style="height:2px; background:#dfded1;"></div></td>{% endif %}
+</tr></table>
+</td>
+<td align="right" width="34" style="{{ line }}{{ number }}padding-left:14px; font-size:21px; line-height:24px; color:{{ ink }}; white-space:nowrap;">{{ "{:,}".format(row.rides) }}</td>
 </tr>
 {% endfor %}
 </table>

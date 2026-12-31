@@ -15,6 +15,7 @@ from clippertv.analytics.news import News, latest_news
 from clippertv.analytics.recap import Recap, Top, most_ridden, open_years
 from clippertv.analytics.routes import summarize
 from clippertv.analytics.standings import Standing
+from clippertv.analytics.streaks import best_streak
 from clippertv.data.models import ClipperCard, User
 from clippertv.data.queries import QueryLayer
 from clippertv.data.user_store import UserStore
@@ -42,6 +43,39 @@ class Month:
     race: Standing | None
     waiting_on: Sequence[ClipperCard]  # bank cards not in ``rides`` in full
     recap: Recap | None = None  # with December's
+
+
+@dataclass(frozen=True)
+class FirstImport:
+    """What a new rider's whole history came to."""
+
+    rides: int
+    first: str  # the month of the oldest ride, 'YYYY-MM'
+    systems: int
+    top: Top | None
+    busiest: tuple[str, int] | None  # month and rides, with more than one month
+    streak: int  # most days in a row, 0 if never enough to mention
+
+
+def build_first_import(accounts: list[str], ql: QueryLayer) -> FirstImport | None:
+    """None without rides."""
+    months: Counter[str] = Counter()
+    for b in ql.monthly_by_category(accounts):
+        if b.count:
+            months[b.period] += b.count
+    if not months:
+        return None
+    rows = ql.route_counts(accounts)
+    busiest = max(months.items(), key=lambda m: (m[1], m[0]))
+    streak = best_streak([day for day, _ in ql.rides_by_day(accounts)], "days")
+    return FirstImport(
+        rides=months.total(),
+        first=min(months),
+        systems=len({r[0] for r in rows}),
+        top=most_ridden(rows) if rows else None,
+        busiest=busiest if len(months) > 1 else None,
+        streak=streak.length if streak else 0,
+    )
 
 
 def previous(period: str) -> str:
