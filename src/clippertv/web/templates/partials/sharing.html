@@ -24,14 +24,16 @@
     <p class="banner banner-error" role="alert">{{ handle_error }}</p>
     {% endif %}
     {% if race_url %}
-    {# Locked until Edit; then Save and Cancel replace the others (base.html). #}
+    {# The whole link, as Copy gives it, until Edit; then just the name, with Save
+       and Cancel (base.html). A new name gets a new code. #}
     <form class="share-invite-form race-link-form{% if handle_error %} is-editing{% endif %}"
           hx-post="/settings/sharing/link"
           hx-target="#sharing" hx-swap="outerHTML"
           hx-confirm="Change your link? The current one will stop working.">
         <label class="race-link-field">
-            <span>{{ race_prefix }}</span>
-            <input type="text" name="handle" maxlength="30" aria-label="Link name" required
+            <span class="race-link-whole">{{ race_url.split("://")[-1] }}</span>
+            <span data-editing>{{ race_prefix }}</span>
+            <input type="text" name="handle" data-editing maxlength="30" aria-label="Link name" required
                    autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false"
                    value="{{ handle_tried or user.handle }}"{% if not handle_error %} readonly{% endif %}>
         </label>

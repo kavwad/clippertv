@@ -2446,13 +2446,18 @@ tbody tr:hover td {
     margin-top: 0.5rem;
 }
 
+.race-link-field .race-link-whole {
+    color: var(--ink);
+    overflow-wrap: anywhere;
+}
+
 .race-link-field:has([readonly]) {
     background: var(--hairline);
 }
 
 /* Edit, Copy and Share; Save and Cancel while the name is being edited. */
 .race-link-form:not(.is-editing) [data-editing],
-.race-link-form.is-editing :is([data-edit], [data-copy], [data-share]) {
+.race-link-form.is-editing :is([data-edit], [data-copy], [data-share], .race-link-whole) {
     display: none;
 }
 
