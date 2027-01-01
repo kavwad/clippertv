@@ -21,9 +21,10 @@ import csv
 import io
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from clippertv.config import LOCAL_TZ
 from clippertv.data.db import Database, insert_rows
 from clippertv.data.models import ClipperCard
 from clippertv.ingest.clipper import _fare, _text, _when
@@ -240,18 +241,51 @@ def store_bank_rides(
     return result
 
 
+def _here(at: datetime) -> datetime:
+    """A naive UTC time, in the Bay Area."""
+    return at.replace(tzinfo=UTC).astimezone(LOCAL_TZ)
+
+
+def _midnight(here: datetime) -> datetime:
+    return here.replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def month_start(now: datetime) -> datetime:
+    """When this month began in the Bay Area. Naive UTC in and out."""
+    first = _midnight(_here(now)).replace(day=1)
+    return first.astimezone(UTC).replace(tzinfo=None)
+
+
+def last_month(now: datetime) -> str:
+    """The name of the month before this one. ``now`` is naive UTC."""
+    return f"{_here(now).replace(day=1) - timedelta(days=1):%B}"
+
+
+def no_rides_in(card: ClipperCard) -> str | None:
+    """The month the rider said they had no rides in, if that's the latest news.
+
+    Saying so counts as an upload the moment the next month began, a time no
+    real upload has.
+    """
+    at = card.uploaded_at
+    if card.kind != "bank" or at is None or at != month_start(at):
+        return None
+    return last_month(at)
+
+
 def due_for_upload(cards: Sequence[ClipperCard], now: datetime) -> list[ClipperCard]:
     """Visible bank cards not uploaded since last month ended.
 
-    Once a month starts, last month's rides are all on Clipper's page, so a
-    card whose last upload came before this month's first day is due (as is
-    one never uploaded). ``now`` and ``uploaded_at`` are both naive UTC.
+    Once a month starts in the Bay Area, last month's rides are all on
+    Clipper's page, so a card whose last upload came before this month's first
+    day is due (as is one never uploaded). ``now`` and ``uploaded_at`` are both
+    naive UTC.
     """
-    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    started = month_start(now)
     return [
         c
         for c in cards
         if c.kind == "bank"
         and not c.hidden
-        and (c.uploaded_at is None or c.uploaded_at < month_start)
+        and (c.uploaded_at is None or c.uploaded_at < started)
     ]

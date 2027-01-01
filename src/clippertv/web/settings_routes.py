@@ -20,6 +20,8 @@ from clippertv.ingest.bankcard import (
     BankStoreResult,
     NotBankCardCsv,
     due_for_upload,
+    last_month,
+    month_start,
     parse_bankcard_csv,
     store_bank_rides,
 )
@@ -262,11 +264,11 @@ def rename_card(
     card_name = card_name.strip()[:50]
     if card_name:
         store.update_card_name(card_id, card_name)
-    card = store.get_clipper_card(card_id)
+        card = card.model_copy(update={"card_name": card_name})
     return templates.TemplateResponse(
         request,
         "partials/card_row.html",
-        {"card": card},
+        {"card": card, **_bank_context([card], {})},
     )
 
 
@@ -285,10 +287,11 @@ def set_card_visibility(
         return Response("Card not found", status_code=404)
 
     store.set_card_hidden(card_id, hidden)
+    card = card.model_copy(update={"hidden": hidden})
     return templates.TemplateResponse(
         request,
         "partials/card_row.html",
-        {"card": store.get_clipper_card(card_id)},
+        {"card": card, **_bank_context([card], {})},
     )
 
 
@@ -680,13 +683,12 @@ def _bank_context(
     cards: list[ClipperCard], rides: dict[str, tuple[str, str, int]]
 ) -> dict:
     bank_cards = [c for c in cards if c.kind == "bank"]
+    now = datetime.now(UTC).replace(tzinfo=None)
     return {
         "bank_cards": bank_cards,
         "bank_rides": rides,
-        "bank_due": {
-            c.id
-            for c in due_for_upload(bank_cards, datetime.now(UTC).replace(tzinfo=None))
-        },
+        "bank_due": {c.id for c in due_for_upload(bank_cards, now)},
+        "last_month": last_month(now),
     }
 
 
@@ -759,6 +761,31 @@ def upload_bank_history(
         user,
         message=_upload_message(card.card_name, stored),
         updating=changed,
+    )
+
+
+@router.post("/bank-cards/{card_id}/no-rides", response_class=HTMLResponse)
+def no_bank_rides(
+    request: Request,
+    card_id: str,
+    user: User = Depends(require_auth),
+    store: UserStore = Depends(get_user_store),
+):
+    """The dashboard banner's "I didn't ride", from the card's row in Settings."""
+    now = datetime.now(UTC).replace(tzinfo=None)
+    cards = store.get_user_clipper_cards(user.id, include_hidden=True)
+    if card_id not in {c.id for c in cards if c.kind == "bank"}:
+        return Response("Card not found", status_code=404)
+    if card_id in {c.id for c in due_for_upload(cards, now)}:
+        store.mark_uploaded(card_id, month_start(now))
+        cards = store.get_user_clipper_cards(user.id, include_hidden=True)
+    return templates.TemplateResponse(
+        request,
+        "partials/bank_no_rides.html",
+        {
+            "card": next(c for c in cards if c.id == card_id),
+            **_bank_context(cards, store.bank_card_rides(user.id)),
+        },
     )
 
 

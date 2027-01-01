@@ -216,8 +216,7 @@ def _month(rider: Rider, now: datetime, today: date) -> list[Due]:
     if waiting and not clipper and len(waiting) == len(banks):
         # Every ride they'd have is on a card we haven't heard about. Ask once,
         # not month after month: only those who kept it up until now.
-        first = datetime(before.year, before.month, 1)
-        if any(c.uploaded_at and c.uploaded_at >= first for c in waiting):
+        if any(c.uploaded_at and local_day(c.uploaded_at) >= before for c in waiting):
             key = f"upload:{user.id}:{period}"
             return [Due("upload", (key,), period, waiting_on=waiting)]
         return []
