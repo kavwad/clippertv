@@ -16,6 +16,7 @@ from fastapi import Request
 from fastapi.templating import Jinja2Templates
 
 from clippertv.config import LOCAL_TZ, EnvConfig, config
+from clippertv.ingest.bankcard import no_rides_in
 
 WEB_DIR = Path(__file__).parent
 STATIC_DIR = WEB_DIR / "static"
@@ -125,6 +126,7 @@ def make_templates() -> Jinja2Templates:
     names: dict[str, Any] = templates.env.globals
     names["static"] = static_url
     templates.env.filters["short_date"] = short_date
+    templates.env.filters["no_rides_in"] = no_rides_in
     # Link previews need absolute URLs.
     names["public_url"] = EnvConfig.APP_URL.rstrip("/")
     names["month_name"] = month_name

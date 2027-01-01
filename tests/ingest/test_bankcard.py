@@ -202,8 +202,8 @@ def _card(kind="bank", uploaded_at=None, hidden=False) -> ClipperCard:
 def test_a_bank_card_is_due_once_a_new_month_starts():
     now = datetime(2026, 12, 19, 12, 0)
     assert due_for_upload([_card()], now)  # never uploaded
-    assert not due_for_upload([_card(uploaded_at=datetime(2026, 12, 1, 0, 5))], now)
-    assert due_for_upload([_card(uploaded_at=datetime(2026, 11, 30, 23, 0))], now)
+    assert not due_for_upload([_card(uploaded_at=datetime(2026, 12, 1, 8, 0))], now)
+    assert due_for_upload([_card(uploaded_at=datetime(2026, 12, 1, 7, 59))], now)
     assert not due_for_upload([_card(hidden=True)], now)
     assert not due_for_upload([_card(kind="clipper")], now)
 

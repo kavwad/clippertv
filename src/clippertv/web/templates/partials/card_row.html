@@ -15,7 +15,13 @@
                    aria-label="Card name"
                    title="Click to rename">
         </form>
-        <span class="list-row-sub{% if card.kind == 'clipper' %} mono{% endif %}">{% if card.kind == 'bank' %}{% if card.uploaded_at %}Last uploaded {{ card.uploaded_at.isoformat() | short_date }}{% else %}Bank card{% endif %}{% elif card.kind == 'lyft' %}Lyft Bike rides{% else %}{{ card.account_number }}{% if card.card_type and card.card_type != "Adult" %} ({{ card.card_type }}){% endif %}{% endif %}{% if card.hidden %} (hidden from the dashboard){% endif %}</span>
+        <span class="list-row-sub{% if card.kind == 'clipper' %} mono{% endif %}">{% if card.kind == 'bank' %}{% if card | no_rides_in %}No rides in {{ card | no_rides_in }}{% elif card.uploaded_at %}Last uploaded {{ card.uploaded_at.isoformat() | short_date }}{% else %}Bank card{% endif %}{% elif card.kind == 'lyft' %}Lyft Bike rides{% else %}{{ card.account_number }}{% if card.card_type and card.card_type != "Adult" %} ({{ card.card_type }}){% endif %}{% endif %}{% if card.hidden %} (hidden from the dashboard){% endif %}</span>
+        {% if bank_due and card.id in bank_due %}
+        <button type="button" class="button-text no-rides"
+                hx-post="/settings/bank-cards/{{ card.id }}/no-rides"
+                hx-target="#card-{{ card.id }}"
+                hx-swap="outerHTML">I didn’t ride with it in {{ last_month }}</button>
+        {% endif %}
     </div>
     {% if card.hidden %}
     <button class="button-text"

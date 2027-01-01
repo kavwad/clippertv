@@ -71,7 +71,7 @@ Dev/deploy tooling is in the `dev` dependency-group: `pytest`, `pytest-xdist`, `
   `store_bank_rides()` upserts into `raw_bankcard` on (user, TRIP ID) for one bank card (rows are
   per uploader, so a made-up file can't touch another rider's; trips already on the rider's own
   Clipper card are left out; picking another of your bank cards moves them),
-  `due_for_upload()` (no upload since last month ended drives the dashboard nudge, which "I didn't ride transit in November" closes by counting the card as uploaded on the 1st). A bank card is a
+  `due_for_upload()` (no upload since last month ended in the Bay Area drives the dashboard nudge, which "I didn't ride transit in November", there or on the card in Settings, closes by counting the card as uploaded the moment this month began). A bank card is a
   `clipper_cards` row with `kind = 'bank'` and a made-up `bank-...` account_number
 - `lyft_bike.py` - Lyft Bike (Bay Wheels) rides, which aren't on Clipper. A rider's Lyft data
   download (account.lyft.com/privacy/data: `lyft_bike_scooters.csv`, times and coordinates, no

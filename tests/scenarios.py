@@ -150,11 +150,11 @@ class World:
         }
         store_history(Database(lambda: self.conn), user.id, [row])
 
-    def bank(self, user: User, uploaded: date, *days: date) -> None:
-        card = self.store.create_bank_card(user.id, "Visa")
+    def bank(self, user: User, uploaded: date, *days: date, name: str = "Visa") -> None:
+        card = self.store.create_bank_card(user.id, name)
         rides = [
             BankRide(
-                trip_id=f"b{n}",
+                trip_id=f"{name}{n}",
                 start_datetime=datetime(day.year, day.month, day.day, 9),
                 end_datetime=None,
                 fare=2.85,
@@ -183,6 +183,8 @@ class Scenario:
     about: str
     seed: Callable[[World], User]
     today: date = DEC_27
+    # Bay Area hour and minute the page is opened.
+    at: tuple[int, int] = (12, 0)
     # The switch's choices; none for a page without one.
     views: tuple[str, ...] = ("December", "2026", "All time")
     # Text at the top of the page (the totals and the boxes under them).
@@ -546,6 +548,23 @@ def _(w: World) -> User:
 
 
 @scenario(
+    "bank-cards-due",
+    "Two bank cards to upload, now that December is over",
+    today=date(2027, 1, 1),
+    views=("December", "2026", "All time"),
+    page=(
+        "Upload your December bank card rides for Visa and Phone!",
+        "I didn’t ride with Visa in December",
+    ),
+)
+def _(w: World) -> User:
+    user = _regular(w)
+    for name in ("Visa", "Phone"):
+        w.bank(user, date(2026, 12, 2), date(2026, 11, 20), name=name)
+    return user
+
+
+@scenario(
     "importing",
     "First import under way: December and November are in",
     views=("December", "2026"),
@@ -753,8 +772,8 @@ def world(which: Scenario) -> Iterator[User]:
         @classmethod
         def now(cls, tz=None):
             day = which.today
-            noon = datetime(day.year, day.month, day.day, 12, tzinfo=LOCAL_TZ)
-            return noon.astimezone(tz) if tz else noon.replace(tzinfo=None)
+            opened = datetime(day.year, day.month, day.day, *which.at, tzinfo=LOCAL_TZ)
+            return opened.astimezone(tz) if tz else opened.replace(tzinfo=None)
 
     made = World(which.today)
     user = which.seed(made)

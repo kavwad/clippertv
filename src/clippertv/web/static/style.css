@@ -2406,6 +2406,11 @@ tbody tr:hover td {
     color: var(--muted);
 }
 
+.list-row-main .no-rides {
+    align-self: flex-start;
+    margin-top: 6px;
+}
+
 .list-row-actions {
     display: flex;
     align-items: center;
@@ -2613,9 +2618,13 @@ html:not(.can-share) .share-button {
     margin-top: 8px;
 }
 
+/* Outlined like Settings' text buttons, and the size of the button beside it. */
 .banner .button-text {
     color: inherit;
-    padding-inline: 4px;
+    border: 1px solid currentColor;
+    font-size: 0.8rem;
+    font-weight: 600;
+    padding: 0.35rem 0.8rem;
 }
 
 /* ---------- Empty / signed-out ---------- */

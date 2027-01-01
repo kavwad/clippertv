@@ -60,7 +60,7 @@ from clippertv.data.models import ClipperCard, User
 from clippertv.data.queries import Freshness, QueryLayer, RideFilter, to_yearly
 from clippertv.data.user_store import People, Sharing, UserStore
 from clippertv.derive.modes import LYFT_BIKE
-from clippertv.ingest.bankcard import due_for_upload
+from clippertv.ingest.bankcard import due_for_upload, last_month, month_start
 from clippertv.scheduler.first_import import still_checking
 from clippertv.scheduler.service import HISTORY_START
 from clippertv.web.auth import all_cards, require_auth, visible_cards
@@ -419,7 +419,7 @@ def _notices(
     now = datetime.now(UTC).replace(tzinfo=None)
     if names := [c.card_name for c in due_for_upload(cards, now)]:
         notices["bank_nudge"] = {
-            "month": (now.replace(day=1) - timedelta(days=1)).strftime("%B"),
+            "month": last_month(now),
             "due": [
                 {"id": c.id, "name": c.card_name} for c in due_for_upload(cards, now)
             ],
@@ -544,8 +544,7 @@ def no_bank_rides(
     """No rides on a bank card last month: as good as an upload on the 1st."""
     now = datetime.now(UTC).replace(tzinfo=None)
     if card_id in {c.id for c in due_for_upload(cards, now)}:
-        first = datetime(now.year, now.month, 1, tzinfo=LOCAL_TZ)
-        store.mark_uploaded(card_id, first.astimezone(UTC))
+        store.mark_uploaded(card_id, month_start(now))
         cards = [c for c in store.get_user_clipper_cards(user.id) if not c.hidden]
     return _banners(request, user, cards, store)
 
